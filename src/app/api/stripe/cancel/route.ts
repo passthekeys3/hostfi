@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { stripe } from '@/lib/stripe';
 import { createClient } from '@/lib/supabase/server';
+import { getServiceClient } from '@/lib/supabase/service';
 import { createRateLimiter } from '@/lib/rate-limit';
+import { findCustomerAndLiveSubscription } from '@/lib/stripe-sync';
 
 const isRateLimited = createRateLimiter('stripe-cancel', 3, 60_000);
 
@@ -21,32 +23,53 @@ export async function POST(request: NextRequest) {
       }, { status: 503 });
     }
 
-    // Get authenticated user
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    // Get user's subscription ID
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('stripe_subscription_id')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile?.stripe_subscription_id) {
-      return NextResponse.json({ error: 'No active subscription' }, { status: 400 });
     }
 
     if (!stripe) {
       return NextResponse.json({ error: 'Stripe not configured' }, { status: 503 });
     }
 
+    const admin = getServiceClient();
+    const reader = admin ?? supabase;
+
+    const { data: profile } = await reader
+      .from('profiles')
+      .select('stripe_subscription_id, stripe_customer_id')
+      .eq('id', user.id)
+      .single();
+
+    let subscriptionId = profile?.stripe_subscription_id as string | null | undefined;
+    if (!subscriptionId) {
+      const lookup = await findCustomerAndLiveSubscription(stripe, {
+        existingCustomerId: profile?.stripe_customer_id,
+        email: user.email,
+      });
+      subscriptionId = lookup.liveSubscription?.id ?? null;
+    }
+
+    if (!subscriptionId) {
+      return NextResponse.json({ error: 'No active subscription' }, { status: 400 });
+    }
+
     // Cancel at period end (user keeps access until billing period ends)
     const response = await stripe.subscriptions.update(
-      profile.stripe_subscription_id,
+      subscriptionId,
       { cancel_at_period_end: true }
     );
+
+    if (admin) {
+      await admin
+        .from('profiles')
+        .update({
+          stripe_subscription_id: subscriptionId,
+          subscription_status: 'canceled',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id);
+    }
 
     return NextResponse.json({
       success: true,

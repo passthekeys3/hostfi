@@ -9,7 +9,7 @@ export function usePlan(): { plan: Plan; loading: boolean } {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const loadPlan = async () => {
       try {
         const { createClient } = await import("@/lib/supabase/client");
         const supabase = createClient();
@@ -22,8 +22,15 @@ export function usePlan(): { plan: Plan; loading: boolean } {
         // Plan fetch failed — default to free
       }
       if (!cancelled) setLoading(false);
-    })();
-    return () => { cancelled = true; };
+    };
+
+    loadPlan();
+    const handlePlanUpdated = () => { loadPlan(); };
+    window.addEventListener('hostfi:plan-updated', handlePlanUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hostfi:plan-updated', handlePlanUpdated);
+    };
   }, []);
 
   return { plan, loading };

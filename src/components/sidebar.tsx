@@ -67,7 +67,7 @@ function SidebarUser() {
   const router = useRouter();
 
   useEffect(() => {
-    (async () => {
+    const loadUser = async () => {
       try {
         const { createClient } = await import("@/lib/supabase/client");
         const supabase = createClient();
@@ -83,7 +83,12 @@ function SidebarUser() {
       } catch (error) {
         console.error("Failed to load user profile:", error);
       }
-    })();
+    };
+
+    loadUser();
+    const handlePlanUpdated = () => { loadUser(); };
+    window.addEventListener('hostfi:plan-updated', handlePlanUpdated);
+    return () => window.removeEventListener('hostfi:plan-updated', handlePlanUpdated);
   }, []);
 
   const handleLogout = async () => {
