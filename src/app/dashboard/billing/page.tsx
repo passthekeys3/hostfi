@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Check, CreditCard, Zap, Crown, Building2, ArrowRight, Shield, AlertCircle, Mail } from "lucide-react";
+import { Check, CreditCard, Zap, Crown, Building2, ArrowRight, Shield, AlertCircle, Mail, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type BillingPeriod = "monthly" | "annual";
@@ -85,6 +85,12 @@ const PLANS = [
   },
 ];
 
+function notifyPlanUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("hostfi:plan-updated"));
+  }
+}
+
 export default function BillingPage() {
   const [billing, setBilling] = useState<BillingPeriod>("monthly");
   const [userPlan, setUserPlan] = useState<UserPlan>({
@@ -94,53 +100,160 @@ export default function BillingPage() {
   });
   const [upgrading, setUpgrading] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [openingPortal, setOpeningPortal] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Load real plan from Supabase
+  const loadProfilePlan = async () => {
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+    if (!supabase) return;
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("plan, subscription_status")
+      .eq("id", user.id)
+      .single();
+    setUserPlan({
+      plan: (profile?.plan as PlanId) || "free",
+      subscriptionStatus: (profile?.subscription_status as SubscriptionStatus) || null,
+      stripeConfigured: true,
+    });
+  };
+
+  // Single ordered initialization: verify Stripe checkout return before loading profile
+  // so initial DB reads never race with and overwrite a just-completed upgrade.
   useEffect(() => {
+    let cancelled = false;
+
     (async () => {
+      const params = new URLSearchParams(window.location.search);
+      const upgrade = params.get("upgrade");
+      const sessionId = params.get("session_id");
+
+      if (upgrade === "success" || upgrade === "cancelled") {
+        window.history.replaceState({}, "", "/dashboard/billing");
+      }
+
       try {
-        const { createClient } = await import("@/lib/supabase/client");
-        const supabase = createClient();
-        if (!supabase) { setLoading(false); return; }
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) { setLoading(false); return; }
-        const { data: profile } = await supabase.from('profiles').select('plan, subscription_status').eq('id', user.id).single();
-        setUserPlan({
-          plan: (profile?.plan as PlanId) || "free",
-          subscriptionStatus: (profile?.subscription_status as SubscriptionStatus) || null,
-          stripeConfigured: true,
-        });
+        if (upgrade === "success") {
+          setSyncing(true);
+          const res = await fetch("/api/stripe/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(sessionId ? { sessionId } : {}),
+          });
+          const data = await res.json();
+
+          if (!cancelled) {
+            if (res.ok && data.plan && data.plan !== "free") {
+              const planLabel = PLANS.find((p) => p.id === data.plan)?.name || data.plan;
+              setUserPlan({
+                plan: data.plan as PlanId,
+                subscriptionStatus: (data.subscriptionStatus as SubscriptionStatus) || "active",
+                stripeConfigured: true,
+              });
+              setSuccessMessage(`Successfully upgraded to ${planLabel}! Your new plan is now active.`);
+              if (data.duplicateSubscriptionsFound) {
+                setDuplicateWarning(true);
+              }
+              notifyPlanUpdated();
+            } else if (res.ok && data.pending) {
+              await loadProfilePlan();
+              setErrorMessage(
+                'Your payment is still being finalized by Stripe. Click "Sync Billing Status" in a moment instead of paying again.'
+              );
+            } else {
+              await loadProfilePlan();
+              setErrorMessage(
+                data.error ||
+                  'We could not confirm your upgrade automatically yet. Click "Sync Billing Status" below instead of paying again.'
+              );
+            }
+          }
+          if (!cancelled) setSyncing(false);
+        } else {
+          await loadProfilePlan();
+        }
       } catch (error) {
         console.error("Failed to load billing info:", error);
+        if (!cancelled) {
+          setSyncing(false);
+          if (upgrade === "success") {
+            setErrorMessage(
+              'We could not confirm your upgrade automatically yet. Click "Sync Billing Status" below instead of paying again.'
+            );
+          }
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      setLoading(false);
     })();
-  }, []);
 
-  // Check for upgrade success/cancel from URL params
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const upgrade = params.get("upgrade");
-    const plan = params.get("plan");
-
-    if (upgrade === "success" && plan) {
-      setSuccessMessage(`Successfully upgraded to ${plan}! Your new plan is now active.`);
-      setUserPlan((prev) => ({ ...prev, plan: plan as PlanId, subscriptionStatus: "active" }));
-      window.history.replaceState({}, "", "/dashboard/billing");
-    } else if (upgrade === "cancelled") {
-      window.history.replaceState({}, "", "/dashboard/billing");
-    }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const currentPlan = userPlan.plan;
 
+  const handleSyncBilling = async () => {
+    setSyncing(true);
+    setSuccessMessage(null);
+    setErrorMessage(null);
+
+    try {
+      const res = await fetch("/api/stripe/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErrorMessage(data.error || "Failed to sync billing status. Please try again.");
+        return;
+      }
+
+      if (data.plan) {
+        setUserPlan((prev) => ({
+          ...prev,
+          plan: data.plan as PlanId,
+          subscriptionStatus: (data.subscriptionStatus as SubscriptionStatus) ?? null,
+        }));
+      }
+
+      if (data.duplicateSubscriptionsFound) {
+        setDuplicateWarning(true);
+      }
+
+      if (data.synced) {
+        const planLabel = PLANS.find((p) => p.id === data.plan)?.name || data.plan;
+        setSuccessMessage(`Billing synced — your ${planLabel} plan is active.`);
+        notifyPlanUpdated();
+      } else {
+        setSuccessMessage("Billing status is up to date.");
+      }
+    } catch (error) {
+      console.error("Failed to sync billing status:", error);
+      setErrorMessage("Failed to sync billing status. Please try again.");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const handleUpgrade = async (planId: PlanId) => {
-    if (planId === "free" || planId === currentPlan) return;
+    if (planId === "free" || planId === currentPlan || upgrading) return;
 
     setUpgrading(planId);
     setSuccessMessage(null);
+    setErrorMessage(null);
+
+    let navigating = false;
 
     try {
       const res = await fetch("/api/stripe/checkout", {
@@ -151,23 +264,72 @@ export default function BillingPage() {
 
       const data = await res.json();
 
-      if (data.error) {
-        if (data.error.includes('not configured')) {
+      if (data.alreadySubscribed) {
+        setUserPlan((prev) => ({
+          ...prev,
+          plan: (data.plan as PlanId) || prev.plan,
+          subscriptionStatus: (data.subscriptionStatus as SubscriptionStatus) || "active",
+        }));
+        setSuccessMessage(data.message || "Your plan is already active — we've synced your account.");
+        notifyPlanUpdated();
+      } else if (data.error) {
+        if (data.plan) {
+          setUserPlan((prev) => ({
+            ...prev,
+            plan: data.plan as PlanId,
+            subscriptionStatus: (data.subscriptionStatus as SubscriptionStatus) || prev.subscriptionStatus,
+          }));
+          notifyPlanUpdated();
+        }
+        if (data.error.includes("not configured")) {
           setUserPlan((prev) => ({ ...prev, stripeConfigured: false }));
-          setSuccessMessage("Stripe is not configured yet. Billing will be available once Stripe is set up.");
+          setErrorMessage("Stripe is not configured yet. Billing will be available once Stripe is set up.");
         } else {
-          setSuccessMessage(data.error);
+          setErrorMessage(data.error);
         }
       } else if (data.url) {
+        navigating = true;
         window.location.href = data.url;
       } else {
-        setSuccessMessage(data.error || "Something went wrong. Please try again.");
+        setErrorMessage("Something went wrong. Please try again.");
       }
     } catch (error) {
-      console.error('Failed to start checkout:', error);
-      setSuccessMessage("Failed to start checkout. Please try again.");
+      console.error("Failed to start checkout:", error);
+      setErrorMessage("Failed to start checkout. Please try again.");
     } finally {
-      setUpgrading(null);
+      if (!navigating) {
+        setUpgrading(null);
+      }
+    }
+  };
+
+  const handleOpenPortal = async () => {
+    if (openingPortal) return;
+    setOpeningPortal(true);
+    setSuccessMessage(null);
+    setErrorMessage(null);
+
+    let navigating = false;
+    try {
+      const res = await fetch("/api/stripe/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json();
+
+      if (data.url) {
+        navigating = true;
+        window.location.href = data.url;
+      } else {
+        setErrorMessage(data.error || "Unable to open the billing portal right now.");
+      }
+    } catch (error) {
+      console.error("Failed to open billing portal:", error);
+      setErrorMessage("Unable to open the billing portal right now.");
+    } finally {
+      if (!navigating) {
+        setOpeningPortal(false);
+      }
     }
   };
 
@@ -178,6 +340,7 @@ export default function BillingPage() {
 
     setCancelling(true);
     setSuccessMessage(null);
+    setErrorMessage(null);
 
     try {
       const res = await fetch("/api/stripe/cancel", {
@@ -187,19 +350,19 @@ export default function BillingPage() {
 
       const data = await res.json();
 
-      if (data.error && data.error.includes('not configured')) {
-        setSuccessMessage("Stripe is not configured yet. Cancellation will be available once billing is set up.");
+      if (data.error && data.error.includes("not configured")) {
+        setErrorMessage("Stripe is not configured yet. Cancellation will be available once billing is set up.");
       } else if (data.error) {
-        setSuccessMessage(data.error);
+        setErrorMessage(data.error);
       } else if (data.success) {
         setSuccessMessage("Your subscription has been cancelled. You'll keep access until the end of your billing period.");
         setUserPlan((prev) => ({ ...prev, subscriptionStatus: "canceled" }));
       } else {
-        setSuccessMessage(data.error || "Failed to cancel subscription.");
+        setErrorMessage(data.error || "Failed to cancel subscription.");
       }
     } catch (error) {
-      console.error('Failed to cancel subscription:', error);
-      setSuccessMessage("Failed to cancel subscription. Please try again.");
+      console.error("Failed to cancel subscription:", error);
+      setErrorMessage("Failed to cancel subscription. Please try again.");
     } finally {
       setCancelling(false);
     }
@@ -230,6 +393,31 @@ export default function BillingPage() {
         </div>
       )}
 
+      {/* Error / warning message */}
+      {errorMessage && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+          <p className="text-sm text-amber-800">{errorMessage}</p>
+        </div>
+      )}
+
+      {/* Duplicate subscription alert */}
+      {duplicateWarning && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+          <div>
+            <p className="text-sm font-medium text-amber-900">Multiple active Stripe subscriptions detected</p>
+            <p className="text-sm text-amber-800 mt-1">
+              Your paid plan is active, and we detected more than one active subscription under your email. Please contact{" "}
+              <a href="mailto:support@hostfi.ai?subject=Duplicate%20Subscription%20Refund" className="underline font-medium">
+                support@hostfi.ai
+              </a>{" "}
+              so we can cancel any duplicate and issue a refund right away.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Past due warning */}
       {userPlan.subscriptionStatus === "past_due" && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
@@ -249,13 +437,13 @@ export default function BillingPage() {
           <div>
             <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">Current Plan</p>
             <p className="text-lg font-bold text-gray-900 mt-1">
-              {currentPlanConfig?.name} Plan
+              {loading ? "Loading..." : `${currentPlanConfig?.name} Plan`}
             </p>
             <p className="text-sm text-gray-500">
               {currentPlanConfig?.properties}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span
               className={cn(
                 "px-3 py-1.5 text-xs font-bold border rounded-full uppercase",
@@ -272,6 +460,14 @@ export default function BillingPage() {
                 ? "Cancelling"
                 : "Active"}
             </span>
+            <button
+              onClick={handleSyncBilling}
+              disabled={syncing || loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
+              {syncing ? "Syncing..." : "Sync Billing Status"}
+            </button>
             {currentPlan !== "free" && userPlan.subscriptionStatus !== "canceled" && (
               <button
                 onClick={handleCancel}
@@ -294,7 +490,7 @@ export default function BillingPage() {
             Online upgrades are not yet available. Contact us to upgrade your plan.
           </p>
           <a
-            href="mailto:support@hostfi.app?subject=Plan%20Upgrade%20Request"
+            href="mailto:support@hostfi.ai?subject=Plan%20Upgrade%20Request"
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors"
           >
             <Mail className="w-4 h-4" />
@@ -419,9 +615,9 @@ export default function BillingPage() {
               ) : (
                 <button
                   onClick={() => handleUpgrade(plan.id)}
-                  disabled={!!upgrading}
+                  disabled={!!upgrading || syncing || loading}
                   className={cn(
-                    "w-full py-2.5 text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2",
+                    "w-full py-2.5 text-sm font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60",
                     plan.badge
                       ? "text-white bg-teal-500 hover:bg-teal-600"
                       : "text-gray-700 bg-white border border-gray-200 hover:bg-gray-50"
@@ -446,14 +642,26 @@ export default function BillingPage() {
         <h2 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
           <CreditCard className="w-4 h-4 text-gray-400" /> Payment Methods
         </h2>
-        <div className="border border-dashed border-gray-200 rounded-lg p-8 text-center">
-          <CreditCard className="w-8 h-8 text-gray-300 mx-auto mb-3" />
-          <p className="text-sm text-gray-500 mb-1">No payment method on file</p>
-          <p className="text-xs text-gray-400 mb-4">Add a card when you upgrade to a paid plan.</p>
-          <button className="px-4 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors">
-            Add Payment Method
-          </button>
-        </div>
+        {currentPlan === "free" ? (
+          <div className="border border-dashed border-gray-200 rounded-lg p-8 text-center">
+            <CreditCard className="w-8 h-8 text-gray-300 mx-auto mb-3" />
+            <p className="text-sm text-gray-500 mb-1">No payment method on file</p>
+            <p className="text-xs text-gray-400">Your payment method will be saved securely by Stripe when you upgrade.</p>
+          </div>
+        ) : (
+          <div className="border border-gray-200 rounded-lg p-6 text-center">
+            <CreditCard className="w-8 h-8 text-teal-500 mx-auto mb-3" />
+            <p className="text-sm text-gray-700 mb-1">Payment methods are managed securely in Stripe</p>
+            <p className="text-xs text-gray-500 mb-4">Update your card or billing details in the Stripe Billing Portal.</p>
+            <button
+              onClick={handleOpenPortal}
+              disabled={openingPortal}
+              className="px-4 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors disabled:opacity-60"
+            >
+              {openingPortal ? "Opening Portal..." : "Manage Payment Method"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Billing history */}
@@ -466,16 +674,13 @@ export default function BillingPage() {
         ) : (
           <div className="text-center py-6">
             <p className="text-sm text-gray-500 mb-3">Your invoices are managed through Stripe.</p>
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                setSuccessMessage("Stripe billing portal will be available once billing is configured.");
-              }}
-              className="text-sm text-teal-600 hover:text-teal-700 font-medium"
+            <button
+              onClick={handleOpenPortal}
+              disabled={openingPortal}
+              className="text-sm text-teal-600 hover:text-teal-700 font-medium disabled:opacity-60"
             >
-              View Billing Portal →
-            </a>
+              {openingPortal ? "Opening Billing Portal..." : "View Billing Portal →"}
+            </button>
           </div>
         )}
       </div>

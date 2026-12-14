@@ -1,84 +1,182 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { stripe, PLANS, type PlanId } from '@/lib/stripe';
+import { stripe, PLANS, isStripePriceConfigured, type PlanId } from '@/lib/stripe';
 import { createClient } from '@/lib/supabase/server';
+import { getServiceClient } from '@/lib/supabase/service';
 import { createAsyncRateLimiter } from '@/lib/rate-limit';
+import {
+  findCustomerAndLiveSubscription,
+  getPlanRank,
+  syncSubscriptionToProfile,
+} from '@/lib/stripe-sync';
 
 const isRateLimited = createAsyncRateLimiter('stripe-checkout', 5, 60_000);
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get('x-forwarded-for') || 'unknown';
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
     if (await isRateLimited(ip)) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
     }
 
-    const { plan, billing } = await request.json() as { plan: PlanId; billing: 'monthly' | 'annual' };
+    const body = (await request.json()) as { plan?: PlanId; billing?: 'monthly' | 'annual' };
+    const plan = body.plan;
+    const billing = body.billing === 'annual' ? 'annual' : 'monthly';
 
     if (!plan || !PLANS[plan]) {
       return NextResponse.json({ error: 'Invalid plan' }, { status: 400 });
     }
 
-    const planConfig = PLANS[plan];
     if (plan === 'free') {
       return NextResponse.json({ error: 'Free plan does not require checkout' }, { status: 400 });
     }
 
+    const planConfig = PLANS[plan];
     const priceId = billing === 'annual' ? planConfig.annualPriceId : planConfig.priceId;
-    if (!priceId) {
-      return NextResponse.json({ error: 'Price not configured' }, { status: 400 });
-    }
-
-    // Get authenticated user from Supabase
-    const supabase = await createClient();
-    let customerEmail: string | undefined;
-    let userId: string | undefined;
-    let existingCustomerId: string | undefined;
-
-    if (supabase) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        customerEmail = user.email;
-        userId = user.id;
-
-        // Check if user already has a Stripe customer ID
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('stripe_customer_id')
-          .eq('id', user.id)
-          .single();
-
-        if (profile?.stripe_customer_id) {
-          existingCustomerId = profile.stripe_customer_id;
-        }
-      }
-    }
-
-    const origin = request.nextUrl.origin;
-
-    // Build checkout session options
-    const sessionConfig: Stripe.Checkout.SessionCreateParams = {
-      mode: 'subscription',
-      line_items: [{ price: priceId, quantity: 1 }],
-      success_url: `${origin}/dashboard/billing?upgrade=success&plan=${plan}`,
-      cancel_url: `${origin}/dashboard/billing?upgrade=cancelled`,
-      subscription_data: {
-        metadata: { plan, billing, userId: userId || '' },
-      },
-      metadata: { plan, billing, userId: userId || '' },
-      allow_promotion_codes: true,
-    };
-
-    // Link to existing customer or pass email for new customer
-    if (existingCustomerId) {
-      sessionConfig.customer = existingCustomerId;
-    } else if (customerEmail) {
-      sessionConfig.customer_email = customerEmail;
+    if (!priceId || !isStripePriceConfigured(priceId)) {
+      return NextResponse.json({ error: 'Stripe not configured' }, { status: 503 });
     }
 
     if (!stripe) {
       return NextResponse.json({ error: 'Stripe not configured' }, { status: 503 });
     }
+
+    // Require an authenticated HostFi user so every subscription is guaranteed to link to an account
+    const supabase = await createClient();
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Please sign in to upgrade your plan.' }, { status: 401 });
+    }
+
+    const admin = getServiceClient();
+    if (!admin) {
+      return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+    }
+
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('plan, stripe_customer_id, stripe_subscription_id, subscription_status')
+      .eq('id', user.id)
+      .single();
+
+    const origin = request.nextUrl.origin;
+
+    // Check Stripe across both saved customer ID and email before starting a new checkout
+    // so users who already paid (even if a webhook was delayed or missed) are NEVER double-charged.
+    const lookup = await findCustomerAndLiveSubscription(stripe, {
+      existingCustomerId: profile?.stripe_customer_id,
+      email: user.email,
+    });
+
+    if (lookup.liveSubscription) {
+      const syncedState = await syncSubscriptionToProfile(admin, user.id, lookup.liveSubscription);
+
+      if (getPlanRank(syncedState.plan) >= getPlanRank(plan)) {
+        return NextResponse.json({
+          alreadySubscribed: true,
+          plan: syncedState.plan,
+          subscriptionStatus: syncedState.subscriptionStatus,
+          message: `Your ${PLANS[syncedState.plan].name} plan is already active — we've synced your account.`,
+        });
+      }
+
+      // Already on an active lower paid tier (e.g. Pro -> Business): switch via Billing Portal
+      // instead of creating a second concurrent subscription.
+      if (lookup.customerId) {
+        try {
+          const portalSession = await stripe.billingPortal.sessions.create({
+            customer: lookup.customerId,
+            return_url: `${origin}/dashboard/billing`,
+          });
+          return NextResponse.json({ url: portalSession.url, isPortal: true });
+        } catch (portalErr) {
+          console.error('Billing portal unavailable for plan switch:', portalErr);
+        }
+      }
+
+      return NextResponse.json(
+        {
+          error:
+            'You already have an active paid subscription. Please switch plans from the Billing Portal or contact support@hostfi.ai so you are not billed twice.',
+          plan: syncedState.plan,
+          subscriptionStatus: syncedState.subscriptionStatus,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Reuse or create a single Stripe Customer and persist its ID BEFORE Checkout
+    // so retries can never create duplicate Stripe Customers.
+    let customerId = lookup.customerId;
+    if (!customerId) {
+      const createdCustomer = await stripe.customers.create({
+        email: user.email,
+        metadata: { userId: user.id },
+      });
+      customerId = createdCustomer.id;
+    }
+
+    if (profile?.stripe_customer_id !== customerId) {
+      await admin
+        .from('profiles')
+        .update({
+          stripe_customer_id: customerId,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id);
+    }
+
+    // Reuse an existing open checkout session for the same plan/billing (and expire stale/different ones)
+    // so rapid double-clicks or multiple tabs cannot produce two paid subscriptions.
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const openSessions = await stripe.checkout.sessions.list({
+      customer: customerId,
+      status: 'open',
+      limit: 10,
+    });
+
+    let reusableUrl: string | null = null;
+    for (const openSession of openSessions.data) {
+      const matchesRequested =
+        openSession.mode === 'subscription' &&
+        openSession.metadata?.plan === plan &&
+        openSession.metadata?.billing === billing &&
+        openSession.expires_at > nowSeconds + 300 &&
+        Boolean(openSession.url);
+
+      if (matchesRequested && !reusableUrl) {
+        reusableUrl = openSession.url;
+      } else {
+        try {
+          await stripe.checkout.sessions.expire(openSession.id);
+        } catch {
+          // Session may have just expired or completed — ignore
+        }
+      }
+    }
+
+    if (reusableUrl) {
+      return NextResponse.json({ url: reusableUrl });
+    }
+
+    const sessionConfig: Stripe.Checkout.SessionCreateParams = {
+      mode: 'subscription',
+      customer: customerId,
+      client_reference_id: user.id,
+      line_items: [{ price: priceId, quantity: 1 }],
+      success_url: `${origin}/dashboard/billing?upgrade=success&plan=${plan}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/dashboard/billing?upgrade=cancelled`,
+      subscription_data: {
+        metadata: { plan, billing, userId: user.id },
+      },
+      metadata: { plan, billing, userId: user.id },
+      allow_promotion_codes: true,
+    };
+
     const session = await stripe.checkout.sessions.create(sessionConfig);
 
     return NextResponse.json({ url: session.url });
@@ -87,9 +185,7 @@ export async function POST(request: NextRequest) {
     const message = error instanceof Error ? error.message : '';
 
     if (message.includes('API key') || message.includes('placeholder')) {
-      return NextResponse.json({
-        error: 'Stripe not configured',
-      }, { status: 503 });
+      return NextResponse.json({ error: 'Stripe not configured' }, { status: 503 });
     }
 
     return NextResponse.json({ error: 'Failed to create checkout session' }, { status: 500 });
