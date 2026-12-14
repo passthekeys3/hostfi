@@ -30,7 +30,11 @@ export async function GET(request: NextRequest) {
   // Vercel Cron sets Authorization: Bearer <CRON_SECRET> automatically
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get('authorization');
-  if (process.env.NODE_ENV === 'production' && cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret) {
+    console.error('[email/cron] CRON_SECRET not configured');
+    return NextResponse.json({ error: 'Server misconfigured' }, { status: 500 });
+  }
+  if (process.env.NODE_ENV === 'production' && authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -261,13 +265,13 @@ async function handleCron(type: string) {
             .gte('date', monthStart)
             .lte('date', monthEnd);
 
-          // Get this month's revenue
+          // Get this month's revenue (use date column so manual revenue without check_in is included)
           const { data: monthRevenue } = await supabase
             .from('revenue')
             .select('amount, property_id')
             .eq('user_id', profile.id)
-            .gte('check_in', monthStart)
-            .lte('check_in', monthEnd);
+            .gte('date', monthStart)
+            .lte('date', monthEnd);
 
           // Get previous month's expenses for MoM
           const { data: prevExpenses } = await supabase

@@ -60,9 +60,9 @@ export async function getGuestyToken(clientId?: string, clientSecret?: string): 
  */
 async function guestyFetch(
   path: string,
-  options: { method?: string; body?: unknown; params?: Record<string, string> } = {}
+  options: { method?: string; body?: unknown; params?: Record<string, string>; token?: string } = {}
 ) {
-  const token = await getGuestyToken();
+  const token = options.token || (await getGuestyToken());
   const url = new URL(`${GUESTY_API_BASE}${path}`);
   if (options.params) {
     Object.entries(options.params).forEach(([k, v]) => url.searchParams.set(k, v));
@@ -120,14 +120,19 @@ export interface GuestyListing {
   };
 }
 
-export async function getListings(limit = 100, skip = 0): Promise<{ results: GuestyListing[]; count: number }> {
+export async function getListings(
+  limit = 100,
+  skip = 0,
+  token?: string
+): Promise<{ results: GuestyListing[]; count: number }> {
   return guestyFetch('/listings', {
     params: { limit: String(limit), skip: String(skip) },
+    token,
   });
 }
 
-export async function getListing(id: string): Promise<GuestyListing> {
-  return guestyFetch(`/listings/${id}`);
+export async function getListing(id: string, token?: string): Promise<GuestyListing> {
+  return guestyFetch(`/listings/${id}`, { token });
 }
 
 // ============================================================================
@@ -160,7 +165,7 @@ export interface GuestyReservation {
 }
 
 export async function getReservations(
-  params: { limit?: number; skip?: number; checkInFrom?: string; checkInTo?: string; listingId?: string } = {}
+  params: { limit?: number; skip?: number; checkInFrom?: string; checkInTo?: string; listingId?: string; token?: string } = {}
 ): Promise<{ results: GuestyReservation[]; count: number }> {
   const queryParams: Record<string, string> = {
     limit: String(params.limit || 25),
@@ -170,7 +175,7 @@ export async function getReservations(
   if (params.checkInTo) queryParams['checkIn[$lte]'] = params.checkInTo;
   if (params.listingId) queryParams.listingId = params.listingId;
 
-  return guestyFetch('/reservations', { params: queryParams });
+  return guestyFetch('/reservations', { params: queryParams, token: params.token });
 }
 
 // ============================================================================

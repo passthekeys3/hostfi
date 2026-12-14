@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createRateLimiter } from '@/lib/rate-limit';
+import { stripe } from '@/lib/stripe';
+import { isLiveSubscriptionStatus } from '@/lib/stripe-sync';
 
 const isRateLimited = createRateLimiter('account-delete', 2, 60_000);
 
@@ -37,6 +39,63 @@ export async function POST(request: NextRequest) {
 
     const { createClient: createAdminClient } = await import('@supabase/supabase-js');
     const admin = createAdminClient(supabaseUrl, serviceKey);
+
+    // Cancel any active Stripe subscriptions before deleting the account
+    // so deleted users are never billed after losing access.
+    if (stripe) {
+      const { data: profile } = await admin
+        .from('profiles')
+        .select('stripe_customer_id, stripe_subscription_id')
+        .eq('id', userId)
+        .single();
+
+      const customerIds = new Set<string>();
+      if (profile?.stripe_customer_id) {
+        customerIds.add(profile.stripe_customer_id);
+      }
+      if (user.email) {
+        try {
+          const listed = await stripe.customers.list({ email: user.email, limit: 10 });
+          for (const cust of listed.data) {
+            if (!('deleted' in cust && cust.deleted)) {
+              customerIds.add(cust.id);
+            }
+          }
+        } catch (err) {
+          console.error('Failed to list Stripe customers during account deletion:', err);
+        }
+      }
+
+      const canceledSubIds = new Set<string>();
+      for (const customerId of customerIds) {
+        try {
+          const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
+          for (const sub of subs.data) {
+            if (isLiveSubscriptionStatus(sub.status) && !canceledSubIds.has(sub.id)) {
+              await stripe.subscriptions.cancel(sub.id);
+              canceledSubIds.add(sub.id);
+            }
+          }
+        } catch (err) {
+          console.error('Failed to cancel Stripe subscriptions during account deletion:', err);
+          return NextResponse.json(
+            { error: 'Unable to cancel active subscription before deleting account. Please cancel billing first or contact support@hostfi.ai.' },
+            { status: 502 }
+          );
+        }
+      }
+
+      if (profile?.stripe_subscription_id && !canceledSubIds.has(profile.stripe_subscription_id)) {
+        try {
+          const sub = await stripe.subscriptions.retrieve(profile.stripe_subscription_id);
+          if (isLiveSubscriptionStatus(sub.status)) {
+            await stripe.subscriptions.cancel(sub.id);
+          }
+        } catch {
+          // Subscription may already be deleted or canceled
+        }
+      }
+    }
 
     // Delete in dependency order (children first)
     // Include ALL user-data tables for GDPR compliance

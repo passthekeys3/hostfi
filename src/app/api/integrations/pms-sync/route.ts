@@ -1,14 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
- * POST /api/integrations/pms-sync
+ * GET / POST /api/integrations/pms-sync
  * 
- * Cron-triggered auto-sync for PMS integrations that lack webhooks
- * (Hostaway, Guesty). Runs periodically to pull new bookings.
- * 
- * Protected by CRON_SECRET — only called by Vercel Cron or manual trigger.
+ * Cron-triggered auto-sync for PMS integrations (Hostaway, Guesty, Hospitable, Lodgify).
+ * Vercel Cron invokes GET with Authorization: Bearer <CRON_SECRET>.
  */
+export async function GET(request: NextRequest) {
+  return handlePmsSync(request);
+}
+
 export async function POST(request: NextRequest) {
+  return handlePmsSync(request);
+}
+
+async function handlePmsSync(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
     return NextResponse.json({ error: 'CRON_SECRET not configured' }, { status: 500 });

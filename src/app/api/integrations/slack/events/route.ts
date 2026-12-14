@@ -79,10 +79,9 @@ export async function POST(request: NextRequest) {
         .update(sigBasestring)
         .digest('hex');
 
-      if (!crypto.timingSafeEqual(
-        Buffer.from(signature),
-        Buffer.from(expectedSignature)
-      )) {
+      const sigBuf = Buffer.from(signature);
+      const expectedBuf = Buffer.from(expectedSignature);
+      if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
         return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
       }
     }

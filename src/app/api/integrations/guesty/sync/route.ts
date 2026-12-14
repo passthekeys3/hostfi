@@ -21,8 +21,20 @@ function getServiceClient() {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await authenticateRequest();
-    if (!auth.authenticated) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // Support cron-triggered sync (X-Cron-User-Id header)
+    const cronSecret = process.env.CRON_SECRET;
+    const authHeader = request.headers.get('authorization');
+    const cronUserId = request.headers.get('x-cron-user-id');
+    const isCronCall = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}` && cronUserId);
+
+    let userId: string;
+    if (isCronCall) {
+      userId = cronUserId!;
+    } else {
+      const auth = await authenticateRequest();
+      if (!auth.authenticated) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      userId = auth.userId;
+    }
 
     const supabase = getServiceClient();
     if (!supabase) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
@@ -30,7 +42,7 @@ export async function POST(request: NextRequest) {
     const { data: connection } = await supabase
       .from('integration_connections')
       .select('credentials, active, status')
-      .eq('user_id', auth.userId)
+      .eq('user_id', userId)
       .eq('provider', 'guesty')
       .single();
 
@@ -45,14 +57,15 @@ export async function POST(request: NextRequest) {
     }
     const { client_id, client_secret } = rawCreds as { client_id: string; client_secret: string };
 
+    let guestyToken: string;
     try {
-      await getGuestyToken(client_id, client_secret);
+      guestyToken = await getGuestyToken(client_id, client_secret);
     } catch (error) {
       console.error('Guesty authentication failed:', error);
       return NextResponse.json({ error: 'Guesty authentication failed. Please reconnect.' }, { status: 401 });
     }
 
-    const { data: profile } = await supabase.from('profiles').select('plan').eq('id', auth.userId).single();
+    const { data: profile } = await supabase.from('profiles').select('plan').eq('id', userId).single();
     const userPlan = (profile?.plan || 'free') as Plan;
     const propertyLimit = PROPERTY_LIMITS[userPlan];
 
@@ -76,7 +89,7 @@ export async function POST(request: NextRequest) {
       const limit = 100;
 
       while (true) {
-        const page = await getListings(limit, skip);
+        const page = await getListings(limit, skip, guestyToken);
         allListings = allListings.concat(page.results);
         if (allListings.length >= page.count || page.results.length < limit) break;
         skip += limit;
@@ -101,11 +114,11 @@ export async function POST(request: NextRequest) {
         : allListings;
 
       const { data: existingProps } = await supabase.from('properties')
-        .select('id, guesty_listing_id').eq('user_id', auth.userId).not('guesty_listing_id', 'is', null);
+        .select('id, guesty_listing_id').eq('user_id', userId).not('guesty_listing_id', 'is', null);
       const existingMap = new Map((existingProps || []).map(p => [p.guesty_listing_id, p.id]));
 
       const { count: currentPropertyCount } = await supabase.from('properties')
-        .select('*', { count: 'exact', head: true }).eq('user_id', auth.userId);
+        .select('*', { count: 'exact', head: true }).eq('user_id', userId);
 
       let currentCount = currentPropertyCount || 0;
       let imported = 0, updated = 0, skippedDueToLimit = 0;
@@ -122,7 +135,7 @@ export async function POST(request: NextRequest) {
           updated++;
         } else {
           if (currentCount >= propertyLimit) { skippedDueToLimit++; continue; }
-          const { error: insertError } = await supabase.from('properties').insert({ user_id: auth.userId, ...mapped });
+          const { error: insertError } = await supabase.from('properties').insert({ user_id: userId, ...mapped });
           if (!insertError) { imported++; currentCount++; }
           else console.error('Failed to import listing:', listing._id, insertError.message);
         }
@@ -134,7 +147,7 @@ export async function POST(request: NextRequest) {
 
     if (syncType === 'reservations' || syncType === 'all') {
       const { data: props } = await supabase.from('properties')
-        .select('id, guesty_listing_id').eq('user_id', auth.userId).not('guesty_listing_id', 'is', null);
+        .select('id, guesty_listing_id').eq('user_id', userId).not('guesty_listing_id', 'is', null);
       const propertyMap = new Map((props || []).map(p => [p.guesty_listing_id, p.id]));
 
       const relevantListingIds = selectedPropertyIds ? new Set(selectedPropertyIds) : null;
@@ -143,7 +156,7 @@ export async function POST(request: NextRequest) {
         results.reservations = { imported: 0, skipped: 0, total: 0 };
       } else {
         const { data: existingRevenue } = await supabase.from('revenue')
-          .select('guesty_reservation_id').eq('user_id', auth.userId).not('guesty_reservation_id', 'is', null);
+          .select('guesty_reservation_id').eq('user_id', userId).not('guesty_reservation_id', 'is', null);
         const existingReservationIds = new Set((existingRevenue || []).map(r => r.guesty_reservation_id));
 
         let allReservations: GuestyReservation[] = [];
@@ -151,7 +164,7 @@ export async function POST(request: NextRequest) {
         const limit = 25;
 
         while (true) {
-          const page = await getReservations({ limit, skip });
+          const page = await getReservations({ limit, skip, token: guestyToken });
           allReservations = allReservations.concat(page.results);
           if (allReservations.length >= page.count || page.results.length < limit) break;
           skip += limit;
@@ -166,7 +179,7 @@ export async function POST(request: NextRequest) {
           const validStatuses = ['confirmed', 'checked_in', 'checked_out'];
           if (!validStatuses.includes(reservation.status)) { skipped++; continue; }
           const mapped = mapReservationToRevenue(reservation, propertyId);
-          const { error: insertError } = await supabase.from('revenue').insert({ user_id: auth.userId, ...mapped });
+          const { error: insertError } = await supabase.from('revenue').insert({ user_id: userId, ...mapped });
           if (!insertError) imported++; else { skipped++; }
         }
         results.reservations = { imported, skipped, total: allReservations.length };
@@ -174,7 +187,7 @@ export async function POST(request: NextRequest) {
     }
 
     await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() })
-      .eq('user_id', auth.userId).eq('provider', 'guesty');
+      .eq('user_id', userId).eq('provider', 'guesty');
 
     return NextResponse.json({ success: true, results });
   } catch (error) {

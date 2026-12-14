@@ -121,6 +121,7 @@ export async function GET() {
 
     return NextResponse.json({ access_token: accessToken });
   } catch (err) {
+    if (err instanceof NextResponse) return err;
     console.error("access-token error:", err);
     return NextResponse.json(
       { error: "Internal server error" },
