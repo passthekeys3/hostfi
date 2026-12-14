@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       admin.from('profiles').select('full_name, email').eq('id', user.id).single(),
       admin.from('properties').select('id, name').eq('user_id', user.id),
       admin.from('expenses').select('amount, category, description, property_id').eq('user_id', user.id).gte('date', monthStart).lte('date', monthEnd),
-      admin.from('revenue').select('amount, property_id').eq('user_id', user.id).gte('check_in', monthStart).lte('check_in', monthEnd),
+      admin.from('revenue').select('amount, property_id').eq('user_id', user.id).gte('date', monthStart).lte('date', monthEnd),
       admin.from('expenses').select('amount').eq('user_id', user.id).gte('date', prevStart).lte('date', prevEnd),
     ]);
 

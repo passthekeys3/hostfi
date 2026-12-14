@@ -25,13 +25,13 @@ const PLANS = [
     properties: "3 properties",
     features: [
       "Up to 3 properties",
-      "AI categorization (50/mo)",
-      "Ask AI (10 queries/mo)",
+      "Receipt scanning (3/mo)",
       "Revenue tracking (CSV)",
       "Basic analytics",
-      "Receipt scanning (10/mo)",
+      "1099-K & 1099-NEC tracking",
     ],
     notIncluded: [
+      "Ask AI financial assistant",
       "Schedule E tax export",
       "Anomaly detection",
       "Unlimited receipt scanning",

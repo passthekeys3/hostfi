@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, metadata: newMetadata });
   } catch (err) {
+    if (err instanceof NextResponse) return err;
     console.error("update-connection error:", err);
     return NextResponse.json(
       { error: "Internal server error" },

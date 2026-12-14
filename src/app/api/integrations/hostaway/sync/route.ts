@@ -21,15 +21,27 @@ function getServiceClient() {
 
 export async function POST(request: NextRequest) {
   try {
-    const auth = await authenticateRequest();
-    if (!auth.authenticated) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // Support cron-triggered sync (X-Cron-User-Id header)
+    const cronSecret = process.env.CRON_SECRET;
+    const authHeader = request.headers.get('authorization');
+    const cronUserId = request.headers.get('x-cron-user-id');
+    const isCronCall = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}` && cronUserId);
+
+    let userId: string;
+    if (isCronCall) {
+      userId = cronUserId!;
+    } else {
+      const auth = await authenticateRequest();
+      if (!auth.authenticated) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      userId = auth.userId;
+    }
 
     const supabase = getServiceClient();
     if (!supabase) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
 
     const { data: connection } = await supabase.from('integration_connections')
       .select('credentials, active, status')
-      .eq('user_id', auth.userId)
+      .eq('user_id', userId)
       .eq('provider', 'hostaway')
       .single();
 
@@ -45,7 +57,7 @@ export async function POST(request: NextRequest) {
     const { account_id, api_key } = rawCreds as { account_id: string; api_key: string };
     const token = await getHostawayToken(account_id, api_key);
 
-    const { data: profile } = await supabase.from('profiles').select('plan').eq('id', auth.userId).single();
+    const { data: profile } = await supabase.from('profiles').select('plan').eq('id', userId).single();
     const userPlan = (profile?.plan || 'free') as Plan;
     const propertyLimit = PROPERTY_LIMITS[userPlan];
 
@@ -93,11 +105,11 @@ export async function POST(request: NextRequest) {
         : allListings;
 
       const { data: existingProps } = await supabase.from('properties')
-        .select('id, hostaway_listing_id').eq('user_id', auth.userId).not('hostaway_listing_id', 'is', null);
+        .select('id, hostaway_listing_id').eq('user_id', userId).not('hostaway_listing_id', 'is', null);
       const existingMap = new Map((existingProps || []).map(p => [p.hostaway_listing_id, p.id]));
 
       const { count: currentPropertyCount } = await supabase.from('properties')
-        .select('*', { count: 'exact', head: true }).eq('user_id', auth.userId);
+        .select('*', { count: 'exact', head: true }).eq('user_id', userId);
 
       let currentCount = currentPropertyCount || 0;
       let imported = 0, updated = 0, skippedDueToLimit = 0;
@@ -110,7 +122,7 @@ export async function POST(request: NextRequest) {
           updated++;
         } else {
           if (currentCount >= propertyLimit) { skippedDueToLimit++; continue; }
-          const { error } = await supabase.from('properties').insert({ user_id: auth.userId, ...mapped });
+          const { error } = await supabase.from('properties').insert({ user_id: userId, ...mapped });
           if (!error) { imported++; currentCount++; }
           else console.error('Hostaway import error:', error.message);
         }
@@ -120,13 +132,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (syncType === 'reservations' || syncType === 'all') {
-      const { data: props } = await supabase.from('properties').select('id, hostaway_listing_id').eq('user_id', auth.userId).not('hostaway_listing_id', 'is', null);
+      const { data: props } = await supabase.from('properties').select('id, hostaway_listing_id').eq('user_id', userId).not('hostaway_listing_id', 'is', null);
       const propertyMap = new Map((props || []).map(p => [p.hostaway_listing_id, p.id]));
 
       const relevantListingIds = selectedPropertyIds ? new Set(selectedPropertyIds) : null;
 
       if (propertyMap.size > 0) {
-        const { data: existing } = await supabase.from('revenue').select('hostaway_reservation_id').eq('user_id', auth.userId).not('hostaway_reservation_id', 'is', null);
+        const { data: existing } = await supabase.from('revenue').select('hostaway_reservation_id').eq('user_id', userId).not('hostaway_reservation_id', 'is', null);
         const existingIds = new Set((existing || []).map(r => r.hostaway_reservation_id));
 
         let allReservations: HostawayReservation[] = [];
@@ -147,7 +159,7 @@ export async function POST(request: NextRequest) {
           const propertyId = propertyMap.get(String(res.listingMapId));
           if (!propertyId || !['confirmed', 'new', 'modified'].includes(res.status)) { skipped++; continue; }
           const mapped = mapReservationToRevenue(res, propertyId);
-          const { error } = await supabase.from('revenue').insert({ user_id: auth.userId, ...mapped });
+          const { error } = await supabase.from('revenue').insert({ user_id: userId, ...mapped });
           if (!error) imported++; else skipped++;
         }
         results.reservations = { imported, skipped, total: allReservations.length };
@@ -156,7 +168,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() }).eq('user_id', auth.userId).eq('provider', 'hostaway');
+    await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() }).eq('user_id', userId).eq('provider', 'hostaway');
     return NextResponse.json({ success: true, results });
   } catch (error) {
     if (error instanceof NextResponse) return error;

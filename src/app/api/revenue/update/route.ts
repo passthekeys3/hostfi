@@ -64,6 +64,7 @@ export async function PUT(request: NextRequest) {
     }
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof NextResponse) return error;
     console.error('Revenue update error:', error);
     return NextResponse.json({ error: 'Server error' }, { status: 500 });
   }
@@ -93,6 +94,7 @@ export async function DELETE(request: NextRequest) {
     }
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof NextResponse) return error;
     console.error('Revenue delete error:', error);
     return NextResponse.json({ error: 'Server error' }, { status: 500 });
   }
