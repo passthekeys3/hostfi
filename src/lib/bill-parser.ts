@@ -1,5 +1,5 @@
 import type { ParsedBill } from "@/lib/types";
-import { anthropicText, SONNET_MODEL } from "@/lib/ai-models";
+import { anthropicText, replyControls, SONNET_MODEL } from "@/lib/ai-models";
 
 const SYSTEM_PROMPT = `You are a utility bill parser. Extract structured data from bill emails.
 
@@ -58,6 +58,7 @@ export async function parseBillEmail(
     body: JSON.stringify({
       model: SONNET_MODEL,
       max_tokens: 1024,
+      ...replyControls(SONNET_MODEL),
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: userMessage }],
     }),

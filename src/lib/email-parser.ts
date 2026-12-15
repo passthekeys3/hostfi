@@ -1,5 +1,5 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { anthropicText, HAIKU_MODEL } from "@/lib/ai-models";
+import { anthropicText, HAIKU_MODEL, replyControls } from "@/lib/ai-models";
 
 export interface ParsedBill {
   vendor_name: string;
@@ -61,6 +61,7 @@ export async function parseBillFromText(emailBody: string): Promise<ParsedBill> 
     body: JSON.stringify({
       model: HAIKU_MODEL,
       max_tokens: 1024,
+      ...replyControls(HAIKU_MODEL),
       system: BILL_SYSTEM_PROMPT,
       messages: [
         {
@@ -120,6 +121,7 @@ export async function parseBillFromAttachment(
       body: JSON.stringify({
         model: HAIKU_MODEL,
         max_tokens: 1024,
+        ...replyControls(HAIKU_MODEL),
         system: BILL_SYSTEM_PROMPT,
         messages: [
           {
@@ -177,6 +179,7 @@ export async function parseBillFromAttachment(
     body: JSON.stringify({
       model: HAIKU_MODEL,
       max_tokens: 1024,
+      ...replyControls(HAIKU_MODEL),
       system: BILL_SYSTEM_PROMPT,
       messages: [
         {

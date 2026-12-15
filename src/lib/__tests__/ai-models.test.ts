@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { anthropicText, HAIKU_MODEL, SONNET_MODEL } from "../ai-models";
+import { anthropicText, HAIKU_MODEL, replyControls, SONNET_MODEL } from "../ai-models";
 
 describe("anthropicText", () => {
   it("reads a text block that follows a thinking block", () => {
@@ -19,10 +19,24 @@ describe("anthropicText", () => {
 });
 
 describe("model ids", () => {
-  it("does not point at retired snapshots", () => {
+  it("points at the current Claude generation", () => {
+    expect(SONNET_MODEL).toBe("claude-sonnet-5-5");
+    expect(HAIKU_MODEL).toBe("claude-haiku-5-5");
     expect(SONNET_MODEL).not.toContain("20250514");
     expect(HAIKU_MODEL).not.toContain("20241022");
-    expect(SONNET_MODEL).toBe("claude-sonnet-4-6");
-    expect(HAIKU_MODEL).toBe("claude-haiku-4-5-20251001");
+  });
+});
+
+describe("replyControls", () => {
+  it("turns off up-front thinking so a short JSON reply is not cut off", () => {
+    expect(replyControls(HAIKU_MODEL)).toEqual({
+      thinking: { type: "disabled" },
+      output_config: { effort: "low" },
+    });
+    expect(replyControls(SONNET_MODEL)).toEqual({
+      thinking: { type: "between_tools" },
+      output_config: { effort: "low" },
+    });
+    expect(replyControls(SONNET_MODEL, "medium").output_config.effort).toBe("medium");
   });
 });
