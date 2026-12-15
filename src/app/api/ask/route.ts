@@ -5,7 +5,7 @@ import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter, createAsyncRateLimiter } from '@/lib/rate-limit';
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import { createClient } from '@/lib/supabase/server';
-import { SONNET_MODEL } from '@/lib/ai-models';
+import { replyControls, SONNET_MODEL } from '@/lib/ai-models';
 
 const client = new Anthropic();
 
@@ -100,9 +100,15 @@ export async function POST(request: NextRequest) {
     // Build real user context from their actual data
     const context = await buildUserContext(auth.userId);
 
+    // Sonnet 5.5 rejects thinking disabled. between_tools skips the up-front
+    // thinking block so a short answer still fits in max_tokens. The installed
+    // SDK types predate that value, so the field is sent through a cast.
+    const controls = replyControls(SONNET_MODEL, "medium");
     const message = await client.messages.create({
       model: SONNET_MODEL,
       max_tokens: MAX_RESPONSE_TOKENS,
+      output_config: controls.output_config,
+      thinking: controls.thinking as unknown as Anthropic.MessageCreateParams["thinking"],
       system: `You are HostFi AI, a financial analyst for short-term rental portfolios. You ONLY answer questions about THIS user's property finances.
 
 STRICT RULES:

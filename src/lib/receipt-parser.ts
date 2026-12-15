@@ -1,5 +1,5 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { anthropicText, HAIKU_MODEL } from "@/lib/ai-models";
+import { anthropicText, HAIKU_MODEL, replyControls } from "@/lib/ai-models";
 
 export interface ParsedReceipt {
   vendor_name: string;
@@ -73,6 +73,7 @@ export async function parseReceipt(
     body: JSON.stringify({
       model: HAIKU_MODEL,
       max_tokens: 2048,
+      ...replyControls(HAIKU_MODEL),
       system: RECEIPT_SYSTEM_PROMPT,
       messages: [
         {

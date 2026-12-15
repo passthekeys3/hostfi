@@ -1,13 +1,40 @@
 /**
  * Claude model ids used by HostFi.
  *
- * Bill parsing uses Sonnet 4.6, the same model as Ask AI. Receipt and email
- * parsing use Haiku 4.5, Anthropic's drop-in replacement for the retired
- * Haiku 3.5 snapshot. Haiku 5.5 turns adaptive thinking on by default, which
- * would put a thinking block ahead of the JSON these parsers expect.
+ * Ask AI and the manual bill parser use Sonnet 5.5. Receipt and inbound email
+ * parsing use Haiku 5.5, the current model for high-volume extraction.
+ * Both think by default, and thinking tokens count toward max_tokens, so a
+ * short JSON reply can be cut off before any text. replyControls() sends the
+ * lowest thinking setting each model accepts.
  */
-export const SONNET_MODEL = "claude-sonnet-4-6";
-export const HAIKU_MODEL = "claude-haiku-4-5-20251001";
+export const SONNET_MODEL = "claude-sonnet-5-5";
+export const HAIKU_MODEL = "claude-haiku-5-5";
+
+export type ReplyEffort = "low" | "medium";
+
+export interface ReplyControls {
+  thinking: { type: "disabled" } | { type: "between_tools" };
+  output_config: { effort: ReplyEffort };
+}
+
+/**
+ * Haiku 5.5 accepts thinking disabled at medium effort or below.
+ * Sonnet 5.5 rejects disabled and uses between_tools, which skips the
+ * up-front thinking block. A 400 is returned if either is paired with
+ * xhigh or max effort.
+ */
+export function replyControls(model: string, effort: ReplyEffort = "low"): ReplyControls {
+  if (model === HAIKU_MODEL) {
+    return {
+      thinking: { type: "disabled" },
+      output_config: { effort },
+    };
+  }
+  return {
+    thinking: { type: "between_tools" },
+    output_config: { effort },
+  };
+}
 
 type ContentBlock = { type?: string; text?: string };
 
