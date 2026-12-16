@@ -189,9 +189,9 @@ export function generateScheduleEHTML(summaries: PropertyTaxSummary[], taxYear: 
     const revenue = revenueByProperty[summary.property.id] || [];
     const propRevenue = revenue.reduce((sum, r) => sum + r.payout_amount, 0);
     const propNet = propRevenue - summary.totalDeductions;
-    const propType = summary.property.property_type === 'arbitrage' ? 'Rental Arbitrage' :
-                     summary.property.property_type === 'str' ? 'Short-Term Rental' :
-                     summary.property.property_type === 'ltr' ? 'Long-Term Rental' : 'Primary';
+    const propType = summary.property.property_type === 'arbitrage' ? 'Rental arbitrage' :
+                     summary.property.property_type === 'str' ? 'Short-term rental' :
+                     summary.property.property_type === 'ltr' ? 'Long-term rental' : 'Primary residence';
 
     html += `<h2>${summary.property.name}</h2>`;
     html += `<div class="property-info">

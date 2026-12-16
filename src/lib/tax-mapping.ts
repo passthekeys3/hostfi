@@ -113,7 +113,7 @@ export interface DepreciationTaxContext {
 }
 
 function formatMoney(n: number): string {
-  return `$${n.toLocaleString()}`;
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export interface MappedExpense {
@@ -328,10 +328,10 @@ export function generateTaxInsights(summaries: PropertyTaxSummary[], extraWarnin
 
 export function getPropertyTypeLabel(type: PropertyType): string {
   switch (type) {
-    case 'str': return 'Short-Term Rental (Owner)';
-    case 'ltr': return 'Long-Term Rental (Owner)';
-    case 'arbitrage': return 'Rental Arbitrage';
-    case 'primary': return 'Primary Residence';
+    case 'str': return 'Short-term rental (owner)';
+    case 'ltr': return 'Long-term rental (owner)';
+    case 'arbitrage': return 'Rental arbitrage';
+    case 'primary': return 'Primary residence';
     default: return type;
   }
 }

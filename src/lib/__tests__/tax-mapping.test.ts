@@ -223,7 +223,7 @@ describe('depreciation and improvements on Schedule E', () => {
   it('puts the de minimis insight in one sentence', () => {
     const summary = generatePropertyTaxSummary(property, [improvement('i1', 400)]);
     const message = generateTaxInsights([summary]).find(i => i.message.includes('de minimis'))?.message ?? '';
-    expect(message).toBe('$400 of improvements ($2,500 or less each) are deducted on line 19 under the de minimis safe harbor. Attach the de minimis election statement to your return.');
+    expect(message).toBe('$400.00 of improvements ($2,500 or less each) are deducted on line 19 under the de minimis safe harbor. Attach the de minimis election statement to your return.');
   });
 
   describe('mortgage payments and interest', () => {
@@ -272,5 +272,15 @@ describe('depreciation and improvements on Schedule E', () => {
       expect(csv).toContain(',12,"Mortgage interest paid to banks, etc.",700.00,2026');
       expect(csv).toContain('Mortgage payments not deducted: $2,000.');
     });
+  });
+});
+
+describe('mortgage insight money format', () => {
+  it('shows cents in the missing-interest warning', () => {
+    const property = { id: 'p1', name: 'Cabin', property_type: 'str' } as Property;
+    const expenses = [{ id: 'e1', property_id: 'p1', amount: 1942.5, category: 'mortgage', date: '2026-03-01' }] as Expense[];
+    const summary = generatePropertyTaxSummary(property, expenses);
+    const messages = generateTaxInsights([summary]).map(i => i.message).join(' ');
+    expect(messages).toContain('$1,942.50 in mortgage payments');
   });
 });
