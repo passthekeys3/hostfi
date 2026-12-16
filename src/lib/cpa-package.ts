@@ -15,7 +15,7 @@ import {
   reconciliationCsv,
   type UserReconciliationInputs,
 } from './payout-reconciliation';
-import { buildScheduleESummaries, isRevenueInYear, type ScheduleERevenueRow } from './schedule-e';
+import { buildScheduleESummaries, excludedDepositsMessage, isRevenueInYear, selectLineThreeRevenue, type ScheduleERevenueRow } from './schedule-e';
 import {
   CPA_NOTE,
   loopholeStatus,
@@ -183,7 +183,8 @@ function revenueLedgerCsv(year: number, revenue: CpaRevenueRow[], properties: Pr
   const rows = revenue
     .filter(r => isRevenueInYear(r, year))
     .sort((a, b) => (a.check_in || a.payout_date || a.date || '').localeCompare(b.check_in || b.payout_date || b.date || ''));
-  const header = ['Property', 'Platform', 'Type', 'Guest', 'Reference', 'Check-in', 'Check-out', 'Gross amount', 'Platform fee', 'Payout amount', 'Amount used for Schedule E line 3'];
+  const excluded = new Set<CpaRevenueRow>(Object.values(selectLineThreeRevenue(revenue, year).excludedRows).flat());
+  const header = ['Property', 'Platform', 'Type', 'Guest', 'Reference', 'Check-in', 'Check-out', 'Gross amount', 'Platform fee', 'Payout amount', 'Counted on line 3', 'Amount used for Schedule E line 3'];
   const body = rows.map(r => [
     csvCell(names.get(r.property_id) ?? 'Unknown property'),
     csvCell(platformLabel(r.platform || 'other')),
@@ -195,7 +196,8 @@ function revenueLedgerCsv(year: number, revenue: CpaRevenueRow[], properties: Pr
     csvAmountCell(r.amount || 0),
     r.platform_fee ? csvAmountCell(r.platform_fee) : '""',
     r.payout_amount ? csvAmountCell(r.payout_amount) : '""',
-    csvAmountCell(r.payout_amount || r.amount || 0),
+    csvCell(excluded.has(r) ? 'No' : 'Yes'),
+    csvAmountCell(excluded.has(r) ? 0 : r.payout_amount || r.amount || 0),
   ].join(','));
   return [header.map(h => csvCell(h)).join(','), ...body].join('\n');
 }
@@ -392,6 +394,10 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
       { rel: `schedule-e/schedule-e-${year}.html`, content: generateScheduleEHTML(summaries, yearKey, schedule.revenueByProperty) },
       { rel: `schedule-e/schedule-e-${year}.txf`, content: generateTXF(summaries, yearKey, schedule.revenueByProperty) },
     );
+  }
+  for (const property of properties) {
+    const info = schedule.excludedDeposits[property.id];
+    if (info) addItem('schedule-e', `excluded-deposits-${property.id}`, excludedDepositsMessage(property.name, year, info), '/dashboard/revenue');
   }
   const needsAsset = needsAssetSummary(summaries);
   if (needsAsset) addItem('schedule-e', 'needs-asset', needsAsset.message, '/dashboard/tax');

@@ -216,7 +216,29 @@ describe('revenue ledger', () => {
     const csv = file({ ...empty, revenue: [stay, { ...stay, check_in: '2024-01-01', date: '2024-01-01' }] }, 'ledgers/revenue-2025.csv');
     const lines = csv.split('\n');
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain('"Beach house","Airbnb","Booking","Ann","HM123","2025-06-01","2025-06-05","700.00","20.00","680.00","680.00"');
+    expect(lines[1]).toContain('"Beach house","Airbnb","Booking","Ann","HM123","2025-06-01","2025-06-05","700.00","20.00","680.00","Yes","680.00"');
+  });
+});
+
+describe('revenue ledger with bank deposits', () => {
+  const deposit = { property_id: 'p1', platform: 'airbnb', amount: 680, check_in: null, date: '2025-06-08', notes: 'Imported from Plaid: Airbnb payout' };
+
+  it('shows 0.00 and No for a deposit left out of line 3, and adds an open item', () => {
+    const input = { ...full, revenue: [stay, deposit] };
+    const lines = file(input, 'ledgers/revenue-2025.csv').split('\n');
+    expect(lines[0]).toContain('"Counted on line 3","Amount used for Schedule E line 3"');
+    expect(lines[1]).toContain('"Booking"');
+    expect(lines[1]).toContain('"Yes","680.00"');
+    expect(lines[2]).toContain('"Bank deposit import"');
+    expect(lines[2]).toContain('"No","0.00"');
+    const items = buildCpaPackage(input).openItems.filter(i => i.id.startsWith('excluded-deposits-'));
+    expect(items).toHaveLength(1);
+    expect(items[0].message).toContain('Left out 1 bank deposit ($680.00)');
+  });
+
+  it('counts a deposit when the property has no bookings', () => {
+    const lines = file({ ...full, revenue: [deposit] }, 'ledgers/revenue-2025.csv').split('\n');
+    expect(lines[1]).toContain('"Yes","680.00"');
   });
 });
 
