@@ -57,6 +57,35 @@ export interface DepreciationAsset {
   updated_at: string;
 }
 
+export type ParticipationPerson = 'self' | 'spouse' | 'other';
+
+export type ParticipationCategory =
+  | 'guest_communication'
+  | 'cleaning_turnover'
+  | 'maintenance_repairs'
+  | 'listing_pricing'
+  | 'restocking_supplies'
+  | 'bookkeeping'
+  | 'travel'
+  | 'other';
+
+/** One block of work logged for material participation (STR tax tracker). */
+export interface ParticipationEntry {
+  id: string;
+  user_id: string;
+  property_id: string;
+  /** YYYY-MM-DD */
+  work_date: string;
+  person: ParticipationPerson;
+  /** Required when person is 'other', null otherwise. */
+  worker_name: string | null;
+  hours: number;
+  category: ParticipationCategory;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface UtilityAccount {
   id: string;
   property_id: string;

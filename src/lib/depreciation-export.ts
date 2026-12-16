@@ -55,7 +55,7 @@ export function buildWorksheetLines(
 }
 
 /** Quote a CSV value; neutralize leading formula characters in free text. */
-function csvCell(value: string | number | null): string {
+export function csvCell(value: string | number | null): string {
   if (value == null) return '';
   let text = String(value);
   if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
