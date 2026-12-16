@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Sidebar } from "@/components/sidebar";
+import { DashboardDataProvider } from "@/hooks/useDashboardData";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   // Session-only mode: sign out when all browser tabs close
@@ -33,6 +34,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, []);
 
   return (
+    <DashboardDataProvider>
     <div className="flex min-h-screen">
       <Sidebar />
       <main id="main-content" className="flex-1 min-w-0 lg:ml-0">
@@ -41,5 +43,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </main>
     </div>
+    </DashboardDataProvider>
   );
 }
