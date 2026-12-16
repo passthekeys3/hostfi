@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Timer } from "lucide-react";
+import {  } from "lucide-react";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { HoursForm, emptyHoursForm, formFromEntry, type HoursFormValues } from "@/components/str-tracker/HoursForm";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -25,6 +25,7 @@ import {
 } from "@/lib/str-loophole";
 import type { ParticipationEntry } from "@/lib/types";
 
+import { PageHeader } from "@/components/page-header";
 const VERDICT_STYLES: Record<LoopholeVerdict, string> = {
   likely_non_passive: "bg-emerald-50 text-emerald-800 border-emerald-200",
   conditional: "bg-amber-50 text-amber-800 border-amber-200",
@@ -180,19 +181,16 @@ function StrTrackerContent() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-teal-700 mb-1">
-            <Timer className="w-4 h-4" aria-hidden="true" />
-            <p className="text-xs font-semibold uppercase tracking-widest">Tax</p>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900">STR tax tracker</h1>
-          <p className="text-sm text-gray-600 mt-1 max-w-2xl">
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader
+        title="STR tax tracker"
+        subtitle={
+          <>
             If a property&apos;s average guest stay is 7 nights or less, it is not a &quot;rental activity&quot; for the passive loss rules. If you also materially participate, its losses can be non-passive. Log your hours as you work: this log is your evidence.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+          </>
+        }
+        actions={
+          <>
           <label htmlFor="str-year" className="text-sm text-gray-600">Year</label>
           <select id="str-year" value={year} onChange={e => setYear(Number(e.target.value))} className="px-3 py-2 text-sm border border-gray-200 rounded-lg">
             {years.map(value => <option key={value} value={value}>{value}</option>)}
@@ -200,8 +198,9 @@ function StrTrackerContent() {
           <button type="button" onClick={() => startAdd()} disabled={taxProperties.length === 0} className="px-3 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg disabled:opacity-40">
             Log hours
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <p className="text-sm text-gray-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{CPA_NOTE}</p>
 

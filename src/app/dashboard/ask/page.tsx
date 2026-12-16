@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Send, MessageSquare, Sparkles, Loader2, User, Bot, AlertCircle } from "lucide-react";
+import { Send, Sparkles, Loader2, User, Bot, AlertCircle } from "lucide-react";
 import { EXAMPLE_QUESTIONS } from "@/lib/example-questions";
 import { UpgradeGate } from "@/components/upgrade-gate";
 
+import { PageHeader } from "@/components/page-header";
 interface Message {
   id: string;
   role: "user" | "assistant";
@@ -90,17 +91,7 @@ export default function AskPage() {
     <div className="flex flex-col h-[calc(100dvh-8rem)] lg:h-[calc(100dvh-5rem)]">
       {/* Header */}
       <div className="shrink-0 mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center">
-            <MessageSquare className="w-5 h-5 text-teal-600" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Ask AI</h1>
-            <p className="text-sm text-gray-500">
-              Ask anything about your properties and expenses
-            </p>
-          </div>
-        </div>
+        <PageHeader title="Ask AI" subtitle="Ask anything about your properties and expenses" />
       </div>
 
       {/* Messages area */}
@@ -112,7 +103,7 @@ export default function AskPage() {
               <Sparkles className="w-8 h-8 text-teal-500" />
             </div>
             <h2 className="text-lg font-semibold text-gray-900 mb-2">
-              Ask About Your Finances
+              Ask about your finances
             </h2>
             <p className="text-sm text-gray-500 text-center max-w-md mb-8">
               Get instant answers about your property expenses, spending trends,
@@ -166,7 +157,7 @@ export default function AskPage() {
                         ? "text-teal-100"
                         : msg.error
                           ? "text-rose-400"
-                          : "text-gray-400"
+                          : "text-gray-500"
                     }`}
                   >
                     {msg.timestamp.toLocaleTimeString([], {
@@ -232,7 +223,7 @@ export default function AskPage() {
             )}
           </button>
         </div>
-        <p id="ask-ai-hint" className="text-[10px] text-gray-400 text-center mt-2">
+        <p id="ask-ai-hint" className="text-[10px] text-gray-500 text-center mt-2">
           AI analyzes your expense data to answer questions. Responses may not always be perfect.
         </p>
       </div>

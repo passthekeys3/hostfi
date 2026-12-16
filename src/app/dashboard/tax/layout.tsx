@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Tax Prep | HostFi",
+  title: "Tax prep — HostFi",
   description: "Schedule E tax preparation with automatic expense mapping for rental properties",
 };
 

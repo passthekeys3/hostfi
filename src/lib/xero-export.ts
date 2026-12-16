@@ -15,9 +15,13 @@
  */
 
 // Xero standard account codes for rental properties
-// Users should customize these in Xero to match their chart of accounts
+// Users should customize these in Xero to match their chart of accounts.
+// All account codes here are placeholders.
 const XERO_ACCOUNT_MAP: Record<string, { code: string; name: string }> = {
-  'mortgage': { code: '800', name: 'Mortgage Interest' },
+  // The full mortgage payment goes to a loan (liability) account: principal is not an expense.
+  'mortgage': { code: '900', name: 'Loan' },
+  // Interest is reclassified out of the loan into an expense account (see generateXeroJournalCSV).
+  'mortgage_interest': { code: '800', name: 'Mortgage Interest' },
   'rent': { code: '801', name: 'Rent Expense' },
   'utilities': { code: '810', name: 'Utilities' },
   'electric': { code: '810', name: 'Utilities' },
@@ -86,8 +90,14 @@ export interface XeroDepreciationEntry {
   description: string;
 }
 
+const LOAN_ACCOUNT_CODE = XERO_ACCOUNT_MAP['mortgage'].code;
+
 function accountCodeFor(expense: XeroExpense): string {
   if (expense.capitalized) return CAPITALIZED_ACCOUNT_CODE;
+  // Mortgage accounts follow the category, not the Schedule E line (arbitrage interest is line 19 for tax only).
+  if (expense.category === 'mortgage' || expense.category === 'mortgage_interest') {
+    return XERO_ACCOUNT_MAP[expense.category].code;
+  }
   return expense.schedule_e_line
     ? SCHEDULE_E_TO_XERO[expense.schedule_e_line] || '899'
     : XERO_ACCOUNT_MAP[expense.category]?.code || '899';
@@ -154,7 +164,9 @@ export function generateXeroBankStatementCSV(expenses: XeroExpense[]): string {
 
 /**
  * Generate Xero Manual Journal CSV
- * For bulk expense import as journal entries
+ * For bulk expense import as journal entries.
+ * Mortgage interest is debited to 800 and credited to the loan account (900), moving interest out of the
+ * loan balance the payment went to. Account codes are placeholders.
  */
 export function generateXeroJournalCSV(expenses: XeroExpense[], depreciation: XeroDepreciationEntry[] = []): string {
   const rows: string[] = [];
@@ -178,11 +190,12 @@ export function generateXeroJournalCSV(expenses: XeroExpense[], depreciation: Xe
       'Tax Exempt (0%)',
     ].join(','));
 
-    // Credit the bank/cash account (standard Xero code 090 for bank)
+    // Credit the bank/cash account (standard Xero code 090 for bank). Mortgage interest is a
+    // reclassification: the cash already left with the loan payment, so it credits the loan account.
     rows.push([
       narration,
       date,
-      '090',
+      expense.category === 'mortgage_interest' ? LOAN_ACCOUNT_CODE : '090',
       '',
       expense.amount.toFixed(2),
       description,

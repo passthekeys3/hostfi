@@ -9,14 +9,14 @@ export interface FeatureConfig {
 
 export const FEATURES: Record<string, FeatureConfig> = {
   'ask-ai':           { requiredPlan: 'pro', label: 'Ask AI' },
-  'tax-prep':         { requiredPlan: 'pro', label: 'Tax Prep' },
+  'tax-prep':         { requiredPlan: 'pro', label: 'Tax prep' },
   'reports':          { requiredPlan: 'pro', label: 'Reports' },
-  'receipt-scanning':  { requiredPlan: 'pro', label: 'Unlimited Receipt Scanning' },
+  'receipt-scanning':  { requiredPlan: 'pro', label: 'Unlimited receipt scanning' },
   'integrations':     { requiredPlan: 'pro', label: 'Integrations' },
-  'anomaly-full':     { requiredPlan: 'pro', label: 'Advanced Anomaly Detection' },
-  'pnl-pdf':          { requiredPlan: 'pro', label: 'P&L PDF Export' },
+  'anomaly-full':     { requiredPlan: 'pro', label: 'Advanced anomaly detection' },
+  'pnl-pdf':          { requiredPlan: 'pro', label: 'P&L PDF export' },
   'benchmarking':     { requiredPlan: 'business', label: 'Benchmarking' },
-  'slack':            { requiredPlan: 'business', label: 'Slack Two-Way Sync' },
+  'slack':            { requiredPlan: 'business', label: 'Slack two-way sync' },
 };
 
 const PLAN_HIERARCHY: Record<Plan, number> = {

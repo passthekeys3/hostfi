@@ -5,24 +5,26 @@ import Link from "next/link";
 import { PropertyCard } from "@/components/property-card";
 import { Plus, Building2, Search, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import { isCashExpense } from "@/lib/expense-categories";
 
+import { PageHeader } from "@/components/page-header";
 const TYPE_LABELS: Record<string, string> = {
-  str: 'Short-Term Rental',
-  ltr: 'Long-Term Rental',
-  primary: 'Primary Residence',
+  str: 'Short-term rental',
+  ltr: 'Long-term rental',
+  primary: 'Primary residence',
   arbitrage: 'Arbitrage',
 };
 
 const SORT_OPTIONS = [
   { value: 'name-asc', label: 'Name A–Z' },
   { value: 'name-desc', label: 'Name Z–A' },
-  { value: 'revenue-desc', label: 'Revenue (High → Low)' },
-  { value: 'revenue-asc', label: 'Revenue (Low → High)' },
-  { value: 'spend-desc', label: 'Spend (High → Low)' },
-  { value: 'spend-asc', label: 'Spend (Low → High)' },
-  { value: 'profit-desc', label: 'Profit (High → Low)' },
-  { value: 'newest', label: 'Newest First' },
-  { value: 'oldest', label: 'Oldest First' },
+  { value: 'revenue-desc', label: 'Revenue (high → low)' },
+  { value: 'revenue-asc', label: 'Revenue (low → high)' },
+  { value: 'spend-desc', label: 'Spend (high → low)' },
+  { value: 'spend-asc', label: 'Spend (low → high)' },
+  { value: 'profit-desc', label: 'Profit (high → low)' },
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
 ] as const;
 
 export default function PropertiesPage() {
@@ -44,7 +46,7 @@ export default function PropertiesPage() {
     const map = new Map<string, { spend: number; rev: number; expenseCount: number }>();
     for (const p of properties) {
       const pExpenses = expenses.filter(e => e.property_id === p.id);
-      const spend = pExpenses.filter(e => cmStr ? e.date?.startsWith(cmStr) : false).reduce((s, e) => s + e.amount, 0);
+      const spend = pExpenses.filter(e => isCashExpense(e) && (cmStr ? e.date?.startsWith(cmStr) : false)).reduce((s, e) => s + e.amount, 0);
       const pRevenue = revenue.filter(r => r.property_id === p.id);
       const rev = pRevenue.filter(r => cmStr ? r.date?.startsWith(cmStr) : false).reduce((s, r) => s + (r.payout_amount ?? r.amount ?? 0), 0);
       map.set(p.id, { spend, rev, expenseCount: pExpenses.length });
@@ -123,23 +125,25 @@ export default function PropertiesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Properties</h1>
-          <p className="text-gray-500 mt-1.5 sm:mt-2 text-sm leading-relaxed">
+      <PageHeader
+        title="Properties"
+        subtitle={
+          <>
             <span className="tabular-nums">{properties.length}</span> {properties.length === 1 ? 'property' : 'properties'} managed
             {hasFilters && filtered.length !== properties.length && (
-              <span className="text-gray-400"> · {filtered.length} shown</span>
+              <span className="text-gray-500"> · {filtered.length} shown</span>
             )}
-          </p>
-        </div>
-        <Link 
-          href="/dashboard/properties/new" 
-          className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 shrink-0"
-        >
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add Property</span><span className="sm:hidden">Add</span>
-        </Link>
-      </div>
+          </>
+        }
+        actions={
+          <Link
+            href="/dashboard/properties/new"
+            className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 shrink-0"
+          >
+            <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add property</span><span className="sm:hidden">Add</span>
+          </Link>
+        }
+      />
 
       {/* Search + Filter Bar */}
       {properties.length > 0 && (
@@ -243,7 +247,7 @@ export default function PropertiesPage() {
           <Building2 className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 text-sm">No properties yet</p>
           <Link href="/dashboard/properties/new" className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm hover:bg-gray-800">
-            <Plus className="w-4 h-4" /> Add Your First Property
+            <Plus className="w-4 h-4" /> Add your first property
           </Link>
         </div>
       ) : filtered.length === 0 ? (

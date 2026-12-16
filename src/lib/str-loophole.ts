@@ -215,7 +215,9 @@ export function materialParticipationTests(summary: ParticipationSummary): Mater
     threshold: MATERIAL_HOURS_TEST_1,
     hoursNeeded: test1Met ? 0 : round2(MATERIAL_HOURS_TEST_1 - host),
     caution: null,
-    explanation: 'You (with your spouse) worked at least 500 hours on this property.',
+    explanation: test1Met
+      ? 'You (with your spouse) worked at least 500 hours on this property.'
+      : 'Needs 500 hours or more by you and your spouse on this property.',
   };
 
   const topHours = summary.topOther?.hours ?? 0;
@@ -230,8 +232,9 @@ export function materialParticipationTests(summary: ParticipationSummary): Mater
     threshold: MATERIAL_HOURS_TEST_3,
     hoursNeeded: test3Met ? 0 : round2(Math.max(0, target - host)),
     caution: test3Met && !summary.topOther ? NO_OTHERS_CAUTION : null,
-    explanation:
-      'You (with your spouse) worked more than 100 hours, and no other individual worked more hours than you.',
+    explanation: test3Met
+      ? 'You (with your spouse) worked more than 100 hours, and no other individual worked more hours than you.'
+      : 'Needs more than 100 hours by you and your spouse, and no other individual working more hours than you.',
   };
 
   return { test1, test3, materiallyParticipates: test1Met || test3Met };

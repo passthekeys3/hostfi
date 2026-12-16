@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/utils";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { EXPENSE_CATEGORY_CONFIG, type ExpenseCategory } from "@/lib/expense-categories";
+import { PageHeader } from "@/components/page-header";
 import {
   parseCSV,
   autoDetectMappings,
@@ -188,12 +189,7 @@ export default function ImportPage() {
   return (
     <div className="space-y-8 sm:space-y-10 max-w-4xl">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Import Expenses</h1>
-        <p className="text-gray-500 mt-2 text-sm leading-relaxed">
-          Upload a CSV File to Bulk Import Expenses Into HostFi
-        </p>
-      </div>
+      <PageHeader title="Import" subtitle="Upload a CSV file to bulk import expenses into HostFi" />
 
       {/* Progress steps */}
       <div className="flex items-center gap-2 text-sm">
@@ -274,7 +270,7 @@ export default function ImportPage() {
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors"
             >
               <Download className="w-4 h-4" />
-              Download Template
+              Download template
             </button>
           </div>
         </div>
@@ -374,7 +370,7 @@ export default function ImportPage() {
               disabled={!canProceedToReview}
               className="px-6 py-3 bg-gray-900 text-white font-medium rounded-xl text-sm transition-colors hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-gray-300"
             >
-              Continue to Review
+              Continue to review
             </button>
           </div>
         </div>
@@ -474,7 +470,7 @@ export default function ImportPage() {
               className="min-h-[40px] px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm transition-colors hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-gray-300 flex items-center gap-2"
             >
               <Check className="w-4 h-4" />
-              Confirm Import ({validExpenseCount} Expenses)
+              Confirm import ({validExpenseCount} expenses)
             </button>
           </div>
         </div>
@@ -515,13 +511,13 @@ export default function ImportPage() {
               href="/dashboard/expenses"
               className="px-6 py-3 bg-gray-900 text-white font-medium rounded-xl text-sm transition-colors hover:bg-gray-800"
             >
-              View Expenses
+              View expenses
             </Link>
             <button
               onClick={handleReset}
               className="px-6 py-3 bg-white text-foreground font-medium rounded-xl text-sm border border-gray-200 hover:bg-gray-50 transition-colors"
             >
-              Import More
+              Import more
             </button>
           </div>
         </div>

@@ -9,10 +9,10 @@ import { createClient } from "@/lib/supabase/client";
 import { PROPERTY_LIMITS, type Plan } from "@/lib/feature-gates";
 
 const PROPERTY_TYPES = [
-  { value: "str", label: "Short-Term Rental" },
-  { value: "ltr", label: "Long-Term Rental" },
-  { value: "primary", label: "Primary Residence" },
-  { value: "arbitrage", label: "Arbitrage (Rental Arbitrage)" },
+  { value: "str", label: "Short-term rental" },
+  { value: "ltr", label: "Long-term rental" },
+  { value: "primary", label: "Primary residence" },
+  { value: "arbitrage", label: "Arbitrage (rental arbitrage)" },
 ];
 
 export function AddPropertyForm() {
@@ -116,7 +116,7 @@ export function AddPropertyForm() {
             Upgrade to add more.
           </p>
           <Link href="/dashboard/billing" className="inline-flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition-colors">
-            Upgrade Plan
+            Upgrade plan
           </Link>
         </div>
       )}
@@ -127,12 +127,12 @@ export function AddPropertyForm() {
       )}
       <form onSubmit={handleSubmit} className="space-y-6 max-w-xl">
         <div>
-          <label className="block text-sm font-medium mb-2">Property Name</label>
+          <label className="block text-sm font-medium mb-2">Property name</label>
           <input name="name" required placeholder="Venice Beach Unit" className={inputClass} />
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Property Type</label>
+          <label className="block text-sm font-medium mb-2">Property type</label>
           <select name="property_type" className={inputClass}>
             {PROPERTY_TYPES.map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
@@ -146,7 +146,7 @@ export function AddPropertyForm() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Address Line 2</label>
+          <label className="block text-sm font-medium mb-2">Address line 2</label>
           <input name="address_line2" placeholder="Unit A, Apt 3B, etc." className={inputClass} />
         </div>
 
@@ -177,7 +177,7 @@ export function AddPropertyForm() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Square Footage</label>
+          <label className="block text-sm font-medium mb-2">Square footage</label>
           <input name="sqft" type="number" min={1} placeholder="Optional" className={inputClass} />
         </div>
 
@@ -187,7 +187,7 @@ export function AddPropertyForm() {
             disabled={loading || atLimit}
             className="w-full sm:w-auto min-h-[40px] px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl hover:bg-gray-800 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {atLimit ? "Limit Reached" : loading ? "Adding..." : "Add Property"}
+            {atLimit ? "Limit reached" : loading ? "Adding..." : "Add property"}
           </button>
           <button
             type="button"

@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { sendEmail } from '@/lib/email';
 import { monthlyReportEmail } from '@/lib/email-templates';
 import { createRateLimiter } from '@/lib/rate-limit';
+import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
 const isRateLimited = createRateLimiter('email-report', 3, 60_000);
 
@@ -67,9 +68,9 @@ export async function POST(request: NextRequest) {
     ] = await Promise.all([
       admin.from('profiles').select('full_name, email').eq('id', user.id).single(),
       admin.from('properties').select('id, name').eq('user_id', user.id),
-      admin.from('expenses').select('amount, category, description, property_id').eq('user_id', user.id).gte('date', monthStart).lte('date', monthEnd),
+      admin.from('expenses').select('amount, category, description, property_id').eq('user_id', user.id).gte('date', monthStart).lte('date', monthEnd).not('category', 'in', CASH_EXCLUDED_IN_FILTER),
       admin.from('revenue').select('amount, property_id').eq('user_id', user.id).gte('date', monthStart).lte('date', monthEnd),
-      admin.from('expenses').select('amount').eq('user_id', user.id).gte('date', prevStart).lte('date', prevEnd),
+      admin.from('expenses').select('amount').eq('user_id', user.id).gte('date', prevStart).lte('date', prevEnd).not('category', 'in', CASH_EXCLUDED_IN_FILTER),
     ]);
 
     if (!profile?.email) {

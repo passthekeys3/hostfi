@@ -2,7 +2,7 @@
 
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronRight, TrendingDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { AssetForm, emptyAssetForm, formFromAsset, type AssetFormValues } from "@/components/depreciation/AssetForm";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -24,6 +24,7 @@ import {
 import { depreciationCsv, form4562Html } from "@/lib/depreciation-export";
 import type { DepreciationAsset } from "@/lib/types";
 
+import { PageHeader } from "@/components/page-header";
 function DepreciationContent() {
   const { properties, expenses, revenue, loading: dataLoading } = useDashboardData();
   const { assets, loading: assetsLoading, error: assetsError, refresh } = useDepreciationAssets();
@@ -180,19 +181,16 @@ function DepreciationContent() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-teal-700 mb-1">
-            <TrendingDown className="w-4 h-4" aria-hidden="true" />
-            <p className="text-xs font-semibold uppercase tracking-widest">Tax</p>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900">Depreciation schedules</h1>
-          <p className="text-sm text-gray-600 mt-1 max-w-2xl">
-            Buildings, improvements, furniture and land improvements, depreciated with IRS MACRS tables. The year&apos;s total is Schedule E line 18.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader
+        title="Depreciation"
+        subtitle={
+          <>
+            Depreciation schedules. Buildings, improvements, furniture and land improvements, depreciated with IRS MACRS tables. The year&apos;s total is Schedule E line 18.
+          </>
+        }
+        actions={
+          <>
           <label htmlFor="dep-year" className="text-sm text-gray-600">Year</label>
           <select id="dep-year" value={year} onChange={e => setYear(Number(e.target.value))} className="px-3 py-2 text-sm border border-gray-200 rounded-lg">
             {years.map(value => <option key={value} value={value}>{value}</option>)}
@@ -208,8 +206,9 @@ function DepreciationContent() {
           <button type="button" onClick={printWorksheet} disabled={assets.length === 0} className="px-3 py-2 text-sm font-medium border border-gray-200 rounded-lg disabled:opacity-40">
             Form 4562 worksheet
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <p className="text-sm text-gray-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
         This is a worksheet, not tax advice. Recovery periods, conventions and bonus depreciation should be confirmed with your CPA.

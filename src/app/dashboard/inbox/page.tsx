@@ -6,6 +6,7 @@ import type { Property } from "@/lib/data/data-provider";
 import { ALL_EXPENSE_CATEGORIES, EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
 import {
   Flame, Droplets, Zap, Wifi, Trash2, Home, Shield, HelpCircle,
   Check, X, Pencil, ChevronDown, ChevronUp, Mail, Clock, MapPin,
@@ -16,7 +17,7 @@ import {
 function getPropertyName(propertyId: string | null, properties: Property[]): string {
   if (!propertyId) return 'Unassigned';
   const prop = properties.find(p => p.id === propertyId);
-  return prop?.name || 'Unknown Property';
+  return prop?.name || 'Unknown property';
 }
 
 const utilityIcons: Record<string, React.ElementType> = {
@@ -43,7 +44,7 @@ const categoryMap: Record<string, string> = {
   trash: "utility", rent: "rent", insurance: "insurance", cleaning: "cleaning",
   maintenance: "maintenance", supplies: "supplies", taxes: "taxes",
   management: "management", subscription: "subscription", improvement: "improvement",
-  mortgage: "mortgage", other: "other",
+  mortgage: "mortgage", mortgage_interest: "mortgage_interest", other: "other",
 };
 
 function ConfidenceBadge({ score }: { score: number }) {
@@ -71,10 +72,10 @@ function ConfidenceBadge({ score }: { score: number }) {
 
 function MatchBadge({ type }: { type: string }) {
   const labels: Record<string, { label: string; color: string }> = {
-    exact_mapping: { label: "Exact Match", color: "bg-teal-500/10 text-teal-600 border-teal-500/20" },
-    address: { label: "Address Match", color: "bg-blue-500/10 text-blue-600 border-blue-500/20" },
-    account_number: { label: "Account Match", color: "bg-purple-500/10 text-purple-600 border-purple-500/20" },
-    none: { label: "No Match", color: "bg-red-500/10 text-red-600 border-red-500/20" },
+    exact_mapping: { label: "Exact match", color: "bg-teal-500/10 text-teal-600 border-teal-500/20" },
+    address: { label: "Address match", color: "bg-blue-500/10 text-blue-600 border-blue-500/20" },
+    account_number: { label: "Account match", color: "bg-purple-500/10 text-purple-600 border-purple-500/20" },
+    none: { label: "No match", color: "bg-red-500/10 text-red-600 border-red-500/20" },
   };
   const m = labels[type] ?? labels.none;
   return (
@@ -235,7 +236,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
               <div>
                 <label htmlFor={`${editFormId}-amount`} className="block text-xs font-medium text-gray-700 mb-1">Amount</label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400" aria-hidden="true">$</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500" aria-hidden="true">$</span>
                   <input
                     id={`${editFormId}-amount`}
                     type="number"
@@ -262,7 +263,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
                 </select>
               </div>
               <div>
-                <label htmlFor={`${editFormId}-due-date`} className="block text-xs font-medium text-gray-700 mb-1">Due Date</label>
+                <label htmlFor={`${editFormId}-due-date`} className="block text-xs font-medium text-gray-700 mb-1">Due date</label>
                 <input
                   id={`${editFormId}-due-date`}
                   type="date"
@@ -291,7 +292,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
                 type="submit"
                 className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2"
               >
-                <Check className="w-3.5 h-3.5" aria-hidden="true" /> Save Changes
+                <Check className="w-3.5 h-3.5" aria-hidden="true" /> Save changes
               </button>
               <button
                 type="button"
@@ -364,7 +365,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
               <dd className="font-mono mt-0.5">{item.parsed.account_number ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Billing Period</dt>
+              <dt className="text-muted-foreground">Billing period</dt>
               <dd className="mt-0.5">
                 {item.parsed.billing_period_start && item.parsed.billing_period_end
                   ? `${formatDate(item.parsed.billing_period_start)} – ${formatDate(item.parsed.billing_period_end)}`
@@ -372,7 +373,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
               </dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">Service Address</dt>
+              <dt className="text-muted-foreground">Service address</dt>
               <dd className="mt-0.5 flex items-start gap-1">
                 <MapPin className="w-3 h-3 mt-0.5 shrink-0" aria-hidden="true" />
                 {item.parsed.service_address ?? "—"}
@@ -386,7 +387,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
 
           {item.body_preview && (
             <div>
-              <span className="text-xs text-muted-foreground">Email Preview</span>
+              <span className="text-xs text-muted-foreground">Email preview</span>
               <pre className="mt-1 text-xs text-muted-foreground bg-white rounded-xl p-4 whitespace-pre-wrap font-mono leading-relaxed max-h-40 overflow-y-auto border border-gray-200/60">
                 {item.body_preview}
               </pre>
@@ -497,7 +498,7 @@ export default function InboxPage() {
             return {
               id: row.id,
               sender_email: row.source_from || "Unknown",
-              subject: row.source_subject || "Parsed Bill",
+              subject: row.source_subject || "Parsed bill",
               body_preview: "",
               received_at: row.received_at || new Date().toISOString(),
               status: row.status === "approved" ? "confirmed" as const : row.status === "dismissed" ? "rejected" as const : "pending_review" as const,
@@ -680,14 +681,11 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-10">
-      <div className="flex items-start sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Inbox</h1>
-          <p className="text-gray-500 mt-2 leading-relaxed">
-            Review and Confirm Parsed Bills From Your Email
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+      <PageHeader
+        title="Inbox"
+        subtitle="Review and confirm parsed bills from your email"
+        actions={
+          <>
           {confirmableItems.length > 0 && (
             <button
               type="button"
@@ -697,7 +695,7 @@ export default function InboxPage() {
               aria-busy={bulkConfirming}
             >
               <Check className="w-3.5 h-3.5" aria-hidden="true" />
-              {bulkConfirming ? "Confirming..." : `Confirm All Matched (${confirmableItems.length})`}
+              {bulkConfirming ? "Confirming..." : `Confirm all matched (${confirmableItems.length})`}
             </button>
           )}
           {pendingItems.length > 0 && (
@@ -705,8 +703,9 @@ export default function InboxPage() {
               {pendingItems.length} pending
             </span>
           )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {inboxLoading ? (
         <div className="space-y-4" aria-busy="true" aria-label="Loading inbox items">

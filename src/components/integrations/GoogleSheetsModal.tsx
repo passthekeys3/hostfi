@@ -166,7 +166,7 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
               <a href="/api/integrations/google/auth" className="w-full py-3 text-sm font-semibold text-white bg-[#0F9D58] hover:bg-[#0D8C4D] rounded-xl transition-colors flex items-center justify-center gap-2">
                 Connect Google Account <ExternalLink className="w-4 h-4" />
               </a>
-              <p className="text-center text-[10px] text-gray-400">You&apos;ll be redirected to Google to authorize access.</p>
+              <p className="text-center text-[10px] text-gray-500">You&apos;ll be redirected to Google to authorize access.</p>
             </div>
           )}
 
@@ -245,7 +245,7 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
                   ) : syncStatus === "success" ? (
                     <><Check className="w-4 h-4" /> Synced!</>
                   ) : (
-                    <><RefreshCw className="w-4 h-4" /> Sync All Expenses</>
+                    <><RefreshCw className="w-4 h-4" /> Sync all expenses</>
                   )}
                 </button>
 

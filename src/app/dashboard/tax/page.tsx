@@ -31,6 +31,7 @@ import {
 import { cn, formatCurrency } from "@/lib/utils";
 import { generateTXF, generateScheduleEHTML, generateScheduleECSV, downloadFile } from "@/lib/tax-export";
 
+import { PageHeader } from "@/components/page-header";
 const AVAILABLE_TAX_YEARS = [
   { key: '2026', label: '2026' },
   { key: '2025', label: '2025' },
@@ -194,7 +195,7 @@ function PropertyTaxCard({ summary }: { summary: PropertyTaxSummary }) {
           </div>
           <div className="text-right">
             <p className="text-2xl font-bold tabular-nums">{formatCurrency(summary.totalDeductions)}</p>
-            <p className="text-xs text-muted-foreground">Total Deductions</p>
+            <p className="text-xs text-muted-foreground">Total deductions</p>
           </div>
         </div>
       </div>
@@ -252,7 +253,7 @@ function PropertyTaxCard({ summary }: { summary: PropertyTaxSummary }) {
           <tfoot>
             <tr className="border-t border-gray-200 bg-gray-50">
               <td colSpan={2} className="px-5 py-3 text-sm font-semibold">
-                Total Deductible Expenses
+                Total deductible expenses
               </td>
               <td className="px-5 py-3 text-right font-bold tabular-nums">
                 {formatCurrency(summary.totalDeductions)}
@@ -328,10 +329,10 @@ export default function TaxPage() {
       return summary;
     });
   const propertySummaries = allPropertySummaries
-    .filter(summary => summary.totalDeductions > 0 || summary.needsAssetExpenses.length > 0 || summary.lineItems.some(l => l.expenses.length > 0));
+    .filter(summary => summary.totalDeductions > 0 || summary.needsAssetExpenses.length > 0 || summary.mortgagePaymentTotal > 0 || summary.lineItems.some(l => l.expenses.length > 0));
   // Properties with no expenses for the selected year
   const emptyProperties = allPropertySummaries
-    .filter(summary => summary.totalDeductions === 0 && summary.needsAssetExpenses.length === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
+    .filter(summary => summary.totalDeductions === 0 && summary.needsAssetExpenses.length === 0 && summary.mortgagePaymentTotal === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
   
   // Generate insights
   const insights = generateTaxInsights(propertySummaries, depreciationYear.warnings);
@@ -389,14 +390,11 @@ export default function TaxPage() {
     <UpgradeGate feature="tax-prep">
     <div className="space-y-8 sm:space-y-10">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Tax Preparation</h1>
-          <p className="text-gray-600 mt-1.5 sm:mt-2 text-sm leading-relaxed">
-            Schedule E Expense Mapping for Your Rental Properties
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+      <PageHeader
+        title="Tax prep"
+        subtitle="Schedule E expense mapping for your rental properties"
+        actions={
+          <>
           {/* Year Selector */}
           <div className="relative">
             <select
@@ -406,13 +404,14 @@ export default function TaxPage() {
               style={{ boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)' }}
             >
               {AVAILABLE_TAX_YEARS.map((year) => (
-                <option key={year.key} value={year.key}>Tax Year {year.label}</option>
+                <option key={year.key} value={year.key}>Tax year {year.label}</option>
               ))}
             </select>
             <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
           </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {assetsError && (
         <div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
@@ -428,7 +427,7 @@ export default function TaxPage() {
           style={{ boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)' }}
         >
           <Download className="w-4 h-4 shrink-0" />
-          <span className="hidden sm:inline">Download Tax Package (PDF)</span>
+          <span className="hidden sm:inline">Download tax package (PDF)</span>
           <span className="sm:hidden">PDF</span>
         </button>
         <button
@@ -468,7 +467,7 @@ export default function TaxPage() {
             <div className="w-8 sm:w-10 h-8 sm:h-10 rounded-lg sm:rounded-xl bg-teal-50 flex items-center justify-center shrink-0">
               <Calculator className="w-4 sm:w-5 h-4 sm:h-5 text-teal-600" />
             </div>
-            <span className="text-xs sm:text-sm text-muted-foreground">Total Deductions</span>
+            <span className="text-xs sm:text-sm text-muted-foreground">Total deductions</span>
           </div>
           <p className="text-xl sm:text-3xl font-bold tabular-nums">{formatCurrency(totalDeductions)}</p>
         </div>
@@ -510,8 +509,8 @@ export default function TaxPage() {
             <Lightbulb className="w-5 h-5 text-amber-600" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">Tax Insights</h2>
-            <p className="text-sm text-muted-foreground">AI-powered recommendations</p>
+            <h2 className="text-lg font-semibold">Tax insights</h2>
+            <p className="text-sm text-muted-foreground">Checks on your numbers</p>
           </div>
         </div>
         
@@ -524,7 +523,7 @@ export default function TaxPage() {
 
       {/* Per-Property Schedule E */}
       <div className="space-y-6">
-        <h2 className="text-lg font-semibold">Schedule E by Property</h2>
+        <h2 className="text-lg font-semibold">Schedule E by property</h2>
         
         {propertySummaries.length === 0 && emptyProperties.length === 0 ? (
           <div 
@@ -579,7 +578,7 @@ export default function TaxPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setShowCPAModal(false)}>
           <div ref={cpaModalRef} role="dialog" aria-modal="true" className="bg-white rounded-2xl border border-gray-200 w-full max-w-md p-6 space-y-5" onClick={e => e.stopPropagation()}>
             <div>
-              <h3 className="text-lg font-semibold text-gray-900">Share with Your CPA</h3>
+              <h3 className="text-lg font-semibold text-gray-900">Share with your CPA</h3>
               <p className="text-sm text-gray-500 mt-1">
                 We&apos;ll download the CSV report and open your email client with a pre-filled message.
               </p>
@@ -588,7 +587,7 @@ export default function TaxPage() {
             {!cpaSent ? (
               <>
                 <div>
-                  <label htmlFor="cpa-email" className="block text-sm font-medium text-gray-700 mb-1.5">CPA Email (Optional)</label>
+                  <label htmlFor="cpa-email" className="block text-sm font-medium text-gray-700 mb-1.5">CPA email (optional)</label>
                   <input
                     id="cpa-email"
                     type="email"
@@ -597,7 +596,7 @@ export default function TaxPage() {
                     placeholder="cpa@example.com"
                     className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm placeholder:text-gray-400"
                   />
-                  <p className="text-xs text-gray-400 mt-1.5">Leave blank to choose the recipient in your email client.</p>
+                  <p className="text-xs text-gray-500 mt-1.5">Leave blank to choose the recipient in your email client.</p>
                 </div>
                 <div className="flex gap-3">
                   <button
@@ -620,7 +619,7 @@ export default function TaxPage() {
                   <Share2 className="w-5 h-5 text-teal-600" />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-gray-900">CSV Downloaded & Email Opened</p>
+                  <p className="text-sm font-medium text-gray-900">CSV downloaded & email opened</p>
                   <p className="text-xs text-gray-500 mt-1">Attach the downloaded CSV file to the email before sending.</p>
                 </div>
                 <button

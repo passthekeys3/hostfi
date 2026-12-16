@@ -41,7 +41,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, accent = "
   
   const content = (
     <div className={cn(
-      "bg-white rounded-xl border border-gray-200/60 border-t-2 p-5 sm:p-6",
+      "bg-white rounded-xl border border-gray-200/60 border-t-2 p-4 sm:p-6 min-w-0",
       "shadow-sm hover:shadow-md",
       "transition-all duration-200 hover:-translate-y-0.5",
       "h-full",
@@ -50,18 +50,18 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, accent = "
       className,
     )}>
       <div className="flex items-start justify-between mb-3">
-        <p className="text-[11px] font-medium uppercase tracking-widest text-gray-400">{title}</p>
+        <p className="text-[11px] font-medium uppercase tracking-widest text-gray-500">{title}</p>
         <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center", a.iconBg)}>
           <Icon className={cn("w-4 h-4", a.iconText)} />
         </div>
       </div>
       
-      <p className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 truncate" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <p className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-gray-900 whitespace-nowrap min-w-0" style={{ fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </p>
       
       {subtitle && (
-        <p className="text-xs text-gray-400 mt-1.5">{subtitle}</p>
+        <p className="text-xs text-gray-500 mt-1.5">{subtitle}</p>
       )}
       
       {trend && (

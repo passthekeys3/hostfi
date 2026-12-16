@@ -27,4 +27,22 @@ describe('Xero export and depreciation', () => {
     expect(lines[1]).toContain('31/12/2026,890,1234.50');
     expect(lines[2]).toContain('31/12/2026,711,,1234.50');
   });
+
+  it('books mortgage payments to the loan account and reclassifies interest out of it', () => {
+    const payment = { ...base, category: 'mortgage', amount: 2000 };
+    const interest = { ...base, category: 'mortgage_interest', amount: 700, schedule_e_line: 12 };
+    expect(generateXeroBillsCSV([payment]).split('\n')[1]).toContain(',900,');
+    const lines = generateXeroJournalCSV([payment, interest]).split('\n');
+    // payment: debit loan 900, credit bank 090
+    expect(lines[1]).toContain('01/03/2026,900,2000.00');
+    expect(lines[2]).toContain('01/03/2026,090,,2000.00');
+    // interest: debit 800, credit loan 900 (not bank)
+    expect(lines[3]).toContain('01/03/2026,800,700.00');
+    expect(lines[4]).toContain('01/03/2026,900,,700.00');
+  });
+
+  it('keeps arbitrage mortgage interest on 800 even though it is Schedule E line 19', () => {
+    const csv = generateXeroJournalCSV([{ ...base, category: 'mortgage_interest', schedule_e_line: 19 }]);
+    expect(csv.split('\n')[1]).toContain(',800,');
+  });
 });

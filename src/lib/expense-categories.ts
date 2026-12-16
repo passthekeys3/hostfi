@@ -1,4 +1,4 @@
-import { type LucideIcon, Zap, Sparkles, Shield, Wrench, Home, Package, Landmark, ClipboardList, RefreshCw, Paintbrush, Paperclip } from "lucide-react";
+import { type LucideIcon, Zap, Sparkles, Shield, Wrench, Home, Package, Landmark, ClipboardList, RefreshCw, Paintbrush, Paperclip, Percent } from "lucide-react";
 
 export type ExpenseCategory =
   | 'utility'
@@ -6,6 +6,7 @@ export type ExpenseCategory =
   | 'insurance'
   | 'maintenance'
   | 'mortgage'
+  | 'mortgage_interest'
   | 'rent'
   | 'supplies'
   | 'taxes'
@@ -44,7 +45,8 @@ export const EXPENSE_CATEGORY_CONFIG: Record<ExpenseCategory, ExpenseCategoryCon
   cleaning: { label: 'Cleaning', icon: Sparkles, color: 'violet', description: 'Turnover cleans, deep cleans' },
   insurance: { label: 'Insurance', icon: Shield, color: 'cyan', description: 'Property, liability, umbrella' },
   maintenance: { label: 'Maintenance', icon: Wrench, color: 'orange', description: 'Repairs, fixes, handyman' },
-  mortgage: { label: 'Mortgage', icon: Home, color: 'slate', description: 'Monthly mortgage payment (owners)' },
+  mortgage: { label: 'Mortgage payment', icon: Home, color: 'slate', description: 'Full monthly payment. Counted in cash flow, not deducted. Add the interest as Mortgage interest.' },
+  mortgage_interest: { label: 'Mortgage interest', icon: Percent, color: 'slate', description: 'Interest from your lender, e.g. Form 1098. Deducted on line 12.' },
   rent: { label: 'Rent', icon: Home, color: 'emerald', description: 'Lease payment to landlord (arbitrage)' },
   supplies: { label: 'Supplies', icon: Package, color: 'amber', description: 'Toiletries, linens, consumables' },
   taxes: { label: 'Taxes', icon: Landmark, color: 'red', description: 'Property tax, TOT, lodging tax' },
@@ -55,7 +57,7 @@ export const EXPENSE_CATEGORY_CONFIG: Record<ExpenseCategory, ExpenseCategoryCon
 };
 
 export const ALL_EXPENSE_CATEGORIES: ExpenseCategory[] = [
-  'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage', 'rent',
+  'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage', 'mortgage_interest', 'rent',
   'supplies', 'taxes', 'management', 'subscription', 'improvement', 'other',
 ];
 
@@ -91,4 +93,19 @@ export function getCategoryColorClasses(color: string): { bg: string; text: stri
     gray: { bg: 'bg-gray-500/10', text: 'text-gray-600', border: 'border-gray-500/20' },
   };
   return map[color] || map.gray;
+}
+
+/**
+ * Categories that are tax-only entries. The full mortgage payment is the cash
+ * that left the bank, so the interest portion is not counted again in spend,
+ * profit or cash flow.
+ */
+export const CASH_EXCLUDED_CATEGORIES: readonly string[] = ['mortgage_interest'];
+
+/** PostgREST `in` list for `.not('category', 'in', ...)`: excludes tax-only categories from server-side spend queries. */
+export const CASH_EXCLUDED_IN_FILTER = `(${CASH_EXCLUDED_CATEGORIES.join(',')})`;
+
+/** True when the expense is money that actually left the bank (counts toward spend, profit and cash flow). */
+export function isCashExpense(expense: { category?: string | null }): boolean {
+  return !CASH_EXCLUDED_CATEGORIES.includes(expense.category ?? '');
 }

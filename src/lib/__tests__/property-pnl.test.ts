@@ -34,4 +34,13 @@ describe("property P&L period", () => {
     expect(pnlPeriodLabel(2026, 3)).toBe("March 2026");
     expect(pnlPeriodLabel("all", "all")).toBe("All time");
   });
+
+  it("counts the mortgage payment as cash but not the mortgage interest entry", () => {
+    const [a] = buildPropertyPnL(properties, [revenue[0]], [
+      { property_id: "a", amount: 2000, date: "2026-03-05", category: "mortgage" },
+      { property_id: "a", amount: 700, date: "2026-03-05", category: "mortgage_interest" },
+    ], 2026, 3);
+    expect(a.expenses).toBe(2000);
+    expect(a.profit).toBe(-1100);
+  });
 });

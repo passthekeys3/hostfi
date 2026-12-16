@@ -9,6 +9,7 @@ import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { ExpenseEditCommonFields, ExpenseEditFooter } from "@/components/expense-edit-shared";
 
+import { PageHeader } from "@/components/page-header";
 interface EditState {
   description: string;
   category: ExpenseCategory;
@@ -244,20 +245,18 @@ export default function ExpensesPage() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <div className="flex items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Expenses</h1>
-          <p className="text-gray-600 mt-1 sm:mt-2 text-sm leading-relaxed">
-            <span className="tabular-nums">{expenses.length}</span> total expenses
-          </p>
-        </div>
-        <Link
-          href="/dashboard/expenses/new"
-          className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 shrink-0"
-        >
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add Expense</span><span className="sm:hidden">Add</span>
-        </Link>
-      </div>
+      <PageHeader
+        title="Expenses"
+        subtitle={<><span className="tabular-nums">{expenses.length}</span> total expenses</>}
+        actions={
+          <Link
+            href="/dashboard/expenses/new"
+            className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 shrink-0"
+          >
+            <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add expense</span><span className="sm:hidden">Add</span>
+          </Link>
+        }
+      />
 
       {/* Search and Filters */}
       <div className="flex flex-wrap gap-3">
@@ -282,19 +281,19 @@ export default function ExpensesPage() {
         </div>
         
         <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm w-full sm:w-auto">
-          <option value="all">All Categories</option>
+          <option value="all">All categories</option>
           {ALL_EXPENSE_CATEGORIES.map(cat => (
             <option key={cat} value={cat}>{EXPENSE_CATEGORY_CONFIG[cat]?.label || cat}</option>
           ))}
         </select>
         <select value={selectedProperty} onChange={e => setSelectedProperty(e.target.value)} className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm w-full sm:w-auto">
-          <option value="all">All Properties</option>
+          <option value="all">All properties</option>
           {properties.map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
         </select>
         <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)} className="px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm w-full sm:w-auto">
-          <option value="all">All Statuses</option>
+          <option value="all">All statuses</option>
           <option value="paid">Paid</option>
           <option value="pending">Pending</option>
           <option value="overdue">Overdue</option>
@@ -412,7 +411,7 @@ export default function ExpensesPage() {
                   <div className="hidden sm:flex items-center gap-1">
                     {getPaginationRange().map((page, index) => (
                       page === 'ellipsis' ? (
-                        <span key={`ellipsis-${index}`} className="px-2 text-gray-400">…</span>
+                        <span key={`ellipsis-${index}`} className="px-2 text-gray-500">…</span>
                       ) : (
                         <button
                           key={page}
@@ -456,7 +455,7 @@ export default function ExpensesPage() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={closeEdit}>
           <div ref={editModalRef} role="dialog" aria-modal="true" className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg max-h-[90vh] overflow-y-auto safe-area-bottom" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-              <h3 className="text-base font-semibold text-gray-900">Edit Expense</h3>
+              <h3 className="text-base font-semibold text-gray-900">Edit expense</h3>
               <button onClick={closeEdit} className="p-2.5 hover:bg-gray-100 rounded-lg transition-colors">
                 <X className="w-4 h-4 text-gray-400" />
               </button>

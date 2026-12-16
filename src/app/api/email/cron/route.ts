@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sendEmail } from '@/lib/email';
 import { unsubscribeLinks } from '@/lib/unsubscribe-token';
 import { tipsEmail, checkInEmail, weeklyDigestEmail, monthlyReportEmail } from '@/lib/email-templates';
+import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
 /**
  * POST /api/email/cron
@@ -191,7 +192,8 @@ async function handleCron(type: string) {
             .from('expenses')
             .select('amount, category')
             .eq('user_id', profile.id)
-            .gte('date', oneWeekAgo.toISOString().split('T')[0]);
+            .gte('date', oneWeekAgo.toISOString().split('T')[0])
+            .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
 
           if (!weekExpenses || weekExpenses.length === 0) { skipped++; continue; }
 
@@ -271,7 +273,8 @@ async function handleCron(type: string) {
             .select('amount, category, description, property_id')
             .eq('user_id', profile.id)
             .gte('date', monthStart)
-            .lte('date', monthEnd);
+            .lte('date', monthEnd)
+            .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
 
           // Get this month's revenue (use date column so manual revenue without check_in is included)
           const { data: monthRevenue } = await supabase
@@ -287,7 +290,8 @@ async function handleCron(type: string) {
             .select('amount')
             .eq('user_id', profile.id)
             .gte('date', prevMonthStart)
-            .lte('date', prevMonthEnd);
+            .lte('date', prevMonthEnd)
+            .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
 
           if ((!monthExpenses || monthExpenses.length === 0) && (!monthRevenue || monthRevenue.length === 0)) {
             skipped++;

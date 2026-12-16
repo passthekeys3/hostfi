@@ -17,7 +17,9 @@ import { type MonthlyBill, type MonthlyRevenue, type UtilityType } from "@/lib/t
 import { DollarSign, BarChart3, Percent, Wallet, ArrowUpDown } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { netPayout } from "@/lib/profit";
+import { isCashExpense } from "@/lib/expense-categories";
 
+import { PageHeader } from "@/components/page-header";
 function formatMonthLabel(ym: string): string {
   const [y, m] = ym.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -34,7 +36,9 @@ export default function AnalyticsPage() {
 
   // Transform real expenses into MonthlyBill format for charts
   const analyticsData: MonthlyBill[] = useMemo(() => {
+    // Mortgage interest is a tax-only entry (the full payment is the cash), so charts leave it out.
     return expenses
+      .filter(isCashExpense)
       .map(exp => {
         const month = (exp.date || '').slice(0, 7); // YYYY-MM with null guard
         if (!month) return null;
@@ -164,14 +168,11 @@ export default function AnalyticsPage() {
   if (expenses.length === 0) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-gray-500 mt-1 sm:mt-2 text-sm leading-relaxed">Spending Insights Across Your Properties</p>
-        </div>
+        <PageHeader title="Analytics" subtitle="Spending insights across your properties" />
         <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
           <BarChart3 className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 text-sm">No expense data yet</p>
-          <p className="text-gray-400 text-xs mt-1">Add expenses to see charts and insights here.</p>
+          <p className="text-gray-500 text-xs mt-1">Add expenses to see charts and insights here.</p>
         </div>
       </div>
     );
@@ -179,32 +180,32 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-6 sm:space-y-10">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-gray-500 mt-1 sm:mt-2 text-sm leading-relaxed">Spending Insights Across Your Properties</p>
-        </div>
+      <PageHeader
+        title="Analytics"
+        subtitle="Spending insights across your properties"
+        actions={
         <AnalyticsFilters
           dateRange={dateRange} setDateRange={setDateRange}
           propertyFilter={propertyFilter} setPropertyFilter={setPropertyFilter}
           utilityFilter={utilityFilter} setUtilityFilter={setUtilityFilter}
           properties={propertyList}
         />
-      </div>
+        }
+      />
 
       {/* Primary Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
-        <StatCard title="Total Revenue" value={formatCurrency(stats.totalRevenue)} subtitle={`Net of platform fees · last ${dateRange} months`} icon={Wallet} accent="teal" />
-        <StatCard title="Total Expenses" value={formatCurrency(stats.totalSpend)} subtitle={`Last ${dateRange} months`} icon={DollarSign} accent="amber" />
+        <StatCard title="Total revenue" value={formatCurrency(stats.totalRevenue)} subtitle={`Net of platform fees · last ${dateRange} months`} icon={Wallet} accent="teal" />
+        <StatCard title="Total expenses" value={formatCurrency(stats.totalSpend)} subtitle={`Last ${dateRange} months`} icon={DollarSign} accent="amber" />
         <StatCard 
-          title="Net Profit" 
+          title="Net profit" 
           value={(stats.netProfit < 0 ? '-' : '') + formatCurrency(Math.abs(stats.netProfit))} 
           subtitle={stats.netProfit >= 0 ? 'Profitable' : 'Loss'} 
           icon={ArrowUpDown}
           accent={stats.netProfit >= 0 ? 'teal' : 'rose'}
         />
         <StatCard 
-          title="Profit Margin" 
+          title="Profit margin" 
           value={`${stats.profitMargin >= 0 ? '' : '-'}${Math.abs(stats.profitMargin).toFixed(1)}%`} 
           subtitle={stats.profitMargin >= 20 ? 'Healthy' : stats.profitMargin >= 0 ? 'Low' : 'Negative'} 
           icon={Percent}

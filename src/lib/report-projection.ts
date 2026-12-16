@@ -1,4 +1,5 @@
 import { parseDateOnly } from "./utils";
+import { isCashExpense } from "./expense-categories";
 
 const MIN_MONTHS = 3;
 
@@ -12,7 +13,7 @@ function monthsIn(expenses: { date: string }[], year: number): Set<number> {
 }
 
 export function annualSpendProjection(
-  expenses: { date: string; amount: number }[],
+  allExpenses: { date: string; amount: number; category?: string }[],
   selectedYear: number,
 ): {
   showProjection: boolean;
@@ -21,6 +22,7 @@ export function annualSpendProjection(
   showYoY: boolean;
   yoyPercent: number | null;
 } {
+  const expenses = allExpenses.filter(isCashExpense);
   const currentMonths = monthsIn(expenses, selectedYear);
   const priorMonths = monthsIn(expenses, selectedYear - 1);
   const priorYearSpend = expenses.reduce((sum, expense) => {

@@ -159,7 +159,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
           className="sm:hidden w-full flex items-center justify-center gap-2 px-4 py-3 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all shadow-sm min-h-[48px]"
         >
           <Camera className="w-5 h-5" />
-          Take Photo
+          Take photo
         </button>
         <input
           ref={cameraInputRef}
@@ -204,7 +204,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
                 className="flex items-center gap-1.5 px-4 py-2 bg-teal-600 text-white text-sm font-medium rounded-xl hover:bg-teal-700 transition-all shadow-sm"
               >
                 <Check className="w-3.5 h-3.5" />
-                Scan Receipt
+                Scan receipt
               </button>
               <button
                 type="button"

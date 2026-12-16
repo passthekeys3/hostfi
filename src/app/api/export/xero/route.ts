@@ -12,6 +12,7 @@ import {
   type XeroDepreciationEntry,
   type XeroExpense,
 } from '@/lib/xero-export';
+import { isCashExpense } from '@/lib/expense-categories';
 import { expenseScheduleELine, improvementTreatment, DE_MINIMIS_LABEL, type PropertyType } from '@/lib/tax-mapping';
 import { scheduleForAsset, type ScheduleAsset } from '@/lib/depreciation';
 
@@ -154,10 +155,14 @@ export async function GET(request: NextRequest) {
         category,
         property_name: propertyMap.get(e.property_id) || 'Unknown Property',
         schedule_e_line: scheduleELine ?? undefined,
-        capitalized: scheduleELine === null,
+        capitalized: category === 'improvement' && scheduleELine === null,
         reference: `HF-${e.id?.slice(0, 8) || ''}`,
       };
     });
+
+    // Mortgage interest is a reclassification of part of the loan payment, not a separate cash
+    // movement, so only the journal format includes it. Bills and bank files would double count it.
+    const billsAndBankExpenses = xeroExpenses.filter(isCashExpense);
 
     // Generate CSV based on format
     let csv: string;
@@ -166,7 +171,7 @@ export async function GET(request: NextRequest) {
 
     switch (format) {
       case 'bank':
-        csv = generateXeroBankStatementCSV(xeroExpenses);
+        csv = generateXeroBankStatementCSV(billsAndBankExpenses);
         filename = `hostfi_xero_bank_statement${dateRange}.csv`;
         break;
       case 'journal':
@@ -175,7 +180,7 @@ export async function GET(request: NextRequest) {
         break;
       case 'bills':
       default:
-        csv = generateXeroBillsCSV(xeroExpenses);
+        csv = generateXeroBillsCSV(billsAndBankExpenses);
         filename = `hostfi_xero_bills${dateRange}.csv`;
         break;
     }

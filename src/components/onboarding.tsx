@@ -258,9 +258,9 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
 
                 <div className="flex items-center justify-center gap-3 sm:gap-6 py-4">
                   {[
-                    { icon: Building2, label: "Add Property" },
-                    { icon: Mail, label: "Set Up Billing" },
-                    { icon: CreditCard, label: "Choose Plan" },
+                    { icon: Building2, label: "Add property" },
+                    { icon: Mail, label: "Set up billing" },
+                    { icon: CreditCard, label: "Choose plan" },
                   ].map((item, i) => (
                     <div key={item.label} className="flex items-center gap-3 sm:gap-6">
                       <div className="flex flex-col items-center gap-2">
@@ -293,7 +293,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                     <Home className="w-6 h-6 text-teal-600" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Add Your First Property</h2>
+                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Add your first property</h2>
                     <p className="text-sm text-gray-500 mt-1">Start tracking expenses for your rental.</p>
                   </div>
                 </div>
@@ -319,7 +319,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                 {(!showAddAnother || propName) && (
                   <div className="space-y-4">
                     <div>
-                      <label htmlFor="onboarding-prop-name" className="block text-sm font-medium mb-1.5">Property Name</label>
+                      <label htmlFor="onboarding-prop-name" className="block text-sm font-medium mb-1.5">Property name</label>
                       <input id="onboarding-prop-name" value={propName} onChange={(e) => setPropName(e.target.value)} placeholder="e.g. Venice Beach Unit" className={inputClass} />
                     </div>
                     <div>
@@ -349,15 +349,15 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="onboarding-prop-type" className="block text-sm font-medium mb-1.5">Property Type</label>
+                      <label htmlFor="onboarding-prop-type" className="block text-sm font-medium mb-1.5">Property type</label>
                       <select id="onboarding-prop-type" value={propType} onChange={(e) => setPropType(e.target.value)} className={selectClass}>
-                        <option value="str">Short-Term Rental (STR)</option>
-                        <option value="ltr">Long-Term Rental (LTR)</option>
-                        <option value="primary">Primary Residence</option>
+                        <option value="str">Short-term rental (STR)</option>
+                        <option value="ltr">Long-term rental (LTR)</option>
+                        <option value="primary">Primary residence</option>
                       </select>
                     </div>
                     <button onClick={handleAddProperty} disabled={!propName.trim()} className={`${btnPrimary} ${!propName.trim() ? "opacity-50 cursor-not-allowed" : ""}`}>
-                      <Plus className="w-4 h-4" aria-hidden="true" /> Add Property
+                      <Plus className="w-4 h-4" aria-hidden="true" /> Add property
                     </button>
                   </div>
                 )}
@@ -389,7 +389,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                     <MailCheck className="w-6 h-6 text-teal-600" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Set Up Billing Email</h2>
+                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Set up billing email</h2>
                     <p className="text-sm text-gray-500 mt-1">Forward bills to automatically track expenses.</p>
                   </div>
                 </div>
@@ -398,7 +398,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                 <div className="bg-gray-50 border border-gray-200 rounded-xl p-5 space-y-4">
                   <div className="flex items-center gap-2">
                     <Mail className="w-4 h-4 text-teal-600" />
-                    <label className="text-xs font-medium text-gray-400 uppercase tracking-widest">Your Unique Billing Email</label>
+                    <label className="text-xs font-medium text-gray-500 uppercase tracking-widest">Your unique billing email</label>
                   </div>
                   <div className="flex items-center gap-2">
                     <code className="flex-1 text-sm font-mono text-teal-700 bg-white border border-gray-200 rounded-lg px-3 py-2.5 break-all">
@@ -412,14 +412,14 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
 
                 {/* How it works */}
                 <div className="space-y-3">
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest">How It Works</p>
+                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest">How it works</p>
                   <div className="space-y-3">
                     <div className="flex items-start gap-3">
                       <div className="w-7 h-7 bg-teal-500/10 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
                         <Forward className="w-3.5 h-3.5 text-teal-600" />
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-gray-900">Forward Your Bills</p>
+                        <p className="text-sm font-medium text-gray-900">Forward your bills</p>
                         <p className="text-xs text-gray-500">Set up auto-forwarding from utilities, insurance, etc.</p>
                       </div>
                     </div>
@@ -431,7 +431,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                         <Sparkles className="w-3.5 h-3.5 text-teal-600" />
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-gray-900">AI Parses Everything</p>
+                        <p className="text-sm font-medium text-gray-900">AI parses everything</p>
                         <p className="text-xs text-gray-500">We extract amounts, dates, and categories automatically.</p>
                       </div>
                     </div>
@@ -443,7 +443,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                         <Check className="w-3.5 h-3.5 text-teal-600" />
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-gray-900">Expenses Logged</p>
+                        <p className="text-sm font-medium text-gray-900">Expenses logged</p>
                         <p className="text-xs text-gray-500">Review and approve, or let it run hands-free.</p>
                       </div>
                     </div>
@@ -469,7 +469,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                     <CreditCard className="w-6 h-6 text-teal-600" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Choose Your Plan</h2>
+                    <h2 className="text-xl font-bold tracking-tight text-gray-900">Choose your plan</h2>
                     <p className="text-sm text-gray-500 mt-1">Start free, upgrade anytime.</p>
                   </div>
                 </div>
@@ -533,7 +533,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                     Skip for now
                   </button>
                   <button onClick={() => saveStep(4, { choosePlan: true }, selectedPlan)} className={btnPrimary}>
-                    {selectedPlan === "free" ? "Start Free" : `Choose ${PLANS.find(p => p.id === selectedPlan)?.name}`} <ArrowRight className="w-4 h-4" />
+                    {selectedPlan === "free" ? "Start free" : `Choose ${PLANS.find(p => p.id === selectedPlan)?.name}`} <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -546,7 +546,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                   <Check className="w-8 h-8 text-teal-600" />
                 </div>
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-bold tracking-tight text-gray-900">You&apos;re All Set</h2>
+                  <h2 className="text-2xl font-bold tracking-tight text-gray-900">You&apos;re all set</h2>
                   <p className="text-sm text-gray-500 leading-relaxed">
                     {properties.length > 0 ? `${properties.length} ${properties.length === 1 ? "property" : "properties"} added` : "No properties yet"}
                     {" · "}
@@ -556,9 +556,9 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
                   {[
-                    { title: "View Dashboard", desc: "See your overview", icon: Home },
-                    { title: "Add Properties", desc: "Expand your portfolio", icon: Building2 },
-                    { title: "Forward a Bill", desc: "Test email parsing", icon: Mail },
+                    { title: "View dashboard", desc: "See your overview", icon: Home },
+                    { title: "Add properties", desc: "Expand your portfolio", icon: Building2 },
+                    { title: "Forward a bill", desc: "Test email parsing", icon: Mail },
                   ].map((card) => (
                     <button
                       key={card.title}
@@ -577,7 +577,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
                 </div>
 
                 <button onClick={handleFinish} className={btnPrimary + " mx-auto"}>
-                  Go to Dashboard <ArrowRight className="w-4 h-4 text-white" />
+                  Go to dashboard <ArrowRight className="w-4 h-4 text-white" />
                 </button>
               </div>
             </StepWrapper>

@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
 
             // Map category to valid enum value
             const validCategories = [
-              'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage',
+              'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage', 'mortgage_interest',
               'supplies', 'taxes', 'management', 'subscription', 'improvement', 'other'
             ];
             const category = validCategories.includes(receiptData.category as string)

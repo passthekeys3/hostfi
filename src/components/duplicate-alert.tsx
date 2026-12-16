@@ -161,7 +161,7 @@ export function DuplicateAlert({ className }: DuplicateAlertProps) {
                         <div>
                           <p className="text-sm font-medium">{expense.description}</p>
                           <p className="text-xs text-muted-foreground mt-1">
-                            {property?.name || 'Unknown Property'} · {formatDate(expense.date)}
+                            {property?.name || 'Unknown property'} · {formatDate(expense.date)}
                           </p>
                           {expense.vendor && (
                             <p className="text-xs text-muted-foreground">
@@ -195,14 +195,14 @@ export function DuplicateAlert({ className }: DuplicateAlertProps) {
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-white rounded-lg border border-gray-200 transition-colors"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  Keep Both
+                  Keep both
                 </button>
                 <button
                   onClick={() => handleRemoveDuplicate(group.id, group.expenses[1]?.id)}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-gray-900 text-white rounded-lg transition-colors hover:bg-gray-800"
                 >
                   <X className="w-3.5 h-3.5" />
-                  Remove Duplicate
+                  Remove duplicate
                 </button>
               </div>
             </div>

@@ -18,11 +18,11 @@ export type AlertType = 'due_soon' | 'overdue' | 'unusual_amount' | 'missing_bil
 export type AlertFilter = 'all' | 'urgent' | 'insights' | 'activity';
 
 export const ALERT_TYPE_CONFIG: Record<AlertType, { label: string; color: string; bgColor: string }> = {
-  due_soon: { label: 'Due Soon', color: 'text-amber-700', bgColor: 'bg-amber-100' },
+  due_soon: { label: 'Due soon', color: 'text-amber-700', bgColor: 'bg-amber-100' },
   overdue: { label: 'Overdue', color: 'text-rose-700', bgColor: 'bg-rose-100' },
-  unusual_amount: { label: 'Unusual Amount', color: 'text-orange-700', bgColor: 'bg-orange-100' },
-  missing_bill: { label: 'Missing Bill', color: 'text-blue-700', bgColor: 'bg-blue-100' },
-  new_parsed: { label: 'New Parsed', color: 'text-teal-700', bgColor: 'bg-teal-100' },
+  unusual_amount: { label: 'Unusual amount', color: 'text-orange-700', bgColor: 'bg-orange-100' },
+  missing_bill: { label: 'Missing bill', color: 'text-blue-700', bgColor: 'bg-blue-100' },
+  new_parsed: { label: 'New parsed', color: 'text-teal-700', bgColor: 'bg-teal-100' },
 };
 
 export function filterAlerts(alerts: Alert[], filter: AlertFilter): Alert[] {

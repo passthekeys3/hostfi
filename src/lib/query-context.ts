@@ -3,6 +3,8 @@
  * Fetches actual data from Supabase for the authenticated user
  */
 
+import { isCashExpense } from "./expense-categories";
+
 interface Property {
   id: string;
   name: string;
@@ -66,14 +68,15 @@ export async function buildUserContext(userId: string): Promise<string> {
     return 'User has no properties set up yet. No financial data available.';
   }
 
-  // Summarize expenses
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  // Summarize expenses. Mortgage interest is a tax-only entry (the full payment is the cash), so it is not summed.
+  const cashExpenses = expenses.filter(isCashExpense);
+  const totalExpenses = cashExpenses.reduce((sum, e) => sum + e.amount, 0);
   const byCategory: Record<string, { total: number; count: number }> = {};
   const expByProperty: Record<string, { total: number; count: number }> = {};
   const byVendor: Record<string, { total: number; count: number }> = {};
   const expByMonth: Record<string, number> = {};
 
-  for (const e of expenses) {
+  for (const e of cashExpenses) {
     const cat = e.category || 'other';
     if (!byCategory[cat]) byCategory[cat] = { total: 0, count: 0 };
     byCategory[cat].total += e.amount;
@@ -120,7 +123,7 @@ export async function buildUserContext(userId: string): Promise<string> {
 PROPERTIES (${properties.length}):
 ${properties.map(p => `- ${p.name}: ${p.property_type?.toUpperCase() || 'STR'}, ${p.city}, ${p.state}`).join('\n')}
 
-EXPENSE SUMMARY (${expenses.length} expenses, ${fmt(totalExpenses)} total, last 12 months):
+EXPENSE SUMMARY (${cashExpenses.length} expenses, ${fmt(totalExpenses)} total, last 12 months):
 
 By Category:
 ${Object.entries(byCategory).sort((a, b) => b[1].total - a[1].total).map(([cat, d]) => `- ${cat}: ${fmt(d.total)} (${d.count}x)`).join('\n')}

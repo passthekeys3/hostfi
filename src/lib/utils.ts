@@ -49,10 +49,10 @@ export function getStatusColor(status: string): string {
 
 export function getPropertyTypeLabel(type: string): string {
   switch (type) {
-    case 'str': return 'Short-Term Rental';
-    case 'ltr': return 'Long-Term Rental';
-    case 'primary': return 'Primary Residence';
-    case 'arbitrage': return 'Rental Arbitrage';
+    case 'str': return 'Short-term rental';
+    case 'ltr': return 'Long-term rental';
+    case 'primary': return 'Primary residence';
+    case 'arbitrage': return 'Rental arbitrage';
     default: return type;
   }
 }

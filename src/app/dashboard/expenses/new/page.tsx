@@ -5,14 +5,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { EXPENSE_CATEGORY_CONFIG, ALL_EXPENSE_CATEGORIES, FREQUENCY_LABELS, getCategoryColorClasses, type ExpenseCategory, type ExpenseFrequency } from "@/lib/expense-categories";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { cn, todayDateInput } from "@/lib/utils";
-import { Check, ChevronDown, ChevronUp, Camera, Info } from "lucide-react";
+import { Check, Camera, Info } from "lucide-react";
 import ReceiptUpload from "@/components/receipt-upload";
 
+import { PageHeader } from "@/components/page-header";
 function NewExpenseForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { properties } = useDashboardData();
-  const preselectedCategory = searchParams.get("category") as ExpenseCategory | null;
+  const categoryParam = searchParams.get("category");
+  const preselectedCategory = categoryParam && (ALL_EXPENSE_CATEGORIES as string[]).includes(categoryParam)
+    ? (categoryParam as ExpenseCategory)
+    : null;
 
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(preselectedCategory);
   const [isRecurring, setIsRecurring] = useState(false);
@@ -20,6 +24,7 @@ function NewExpenseForm() {
   const [showNotes, setShowNotes] = useState(false);
   const [loading, setLoading] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [categoryError, setCategoryError] = useState(false);
   const [receiptApplied, setReceiptApplied] = useState(false);
   const [receiptImageData, setReceiptImageData] = useState<{ base64: string; mimeType: string } | null>(null);
   const [todayStr, setTodayStr] = useState("");
@@ -56,6 +61,12 @@ function NewExpenseForm() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!selectedCategory) {
+      setCategoryError(true);
+      setError(null);
+      document.getElementById("expense-category-label")?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -150,10 +161,7 @@ function NewExpenseForm() {
 
   return (
     <div className="space-y-10">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Add Expense</h1>
-        <p className="text-muted-foreground mt-2 leading-relaxed">Record a new expense for one of your properties</p>
-      </div>
+      <PageHeader title="Add expense" subtitle="Record a new expense for one of your properties" back={{ href: "/dashboard/expenses", label: "Back to expenses" }} />
 
       {error && (
         <div className="max-w-2xl mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 flex items-center gap-2">
@@ -162,195 +170,179 @@ function NewExpenseForm() {
       )}
       {/* Receipt Scanner Section */}
       <div className="max-w-2xl">
-        <button
-          type="button"
-          onClick={() => setReceiptOpen(!receiptOpen)}
-          className={cn(
-            "w-full flex items-center justify-between px-5 py-4 rounded-2xl border text-left transition-all duration-200",
-            receiptApplied
-              ? "bg-teal-50/50 border-teal-200/60"
-              : "bg-white border-gray-200/60 hover:border-teal-400/40 shadow-[0_2px_8px_rgba(0,0,0,0.08)]"
-          )}
-        >
-          <div className="flex items-center gap-3">
-            <span className={cn(
-              "flex items-center justify-center w-9 h-9 rounded-xl",
-              receiptApplied ? "bg-teal-100 text-teal-600" : "bg-gray-100 text-muted-foreground"
-            )}>
-              <Camera className="w-4.5 h-4.5" />
-            </span>
-            <div>
-              <p className="text-sm font-medium flex items-center gap-1">
-                {receiptApplied ? "Receipt scanned ✓" : <><Camera className="w-4 h-4" /> Scan a Receipt</>}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {receiptApplied
-                  ? "Data auto-filled from receipt"
-                  : "Take a photo or upload a receipt to auto-fill expense details"}
-              </p>
+        {receiptApplied && !receiptOpen ? (
+          <div className="flex items-center justify-between gap-3 px-5 py-4 rounded-2xl border bg-teal-50/50 border-teal-200/60">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-teal-100 text-teal-600 shrink-0">
+                <Check className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Receipt scanned ✓</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Data auto-filled from receipt. Review the details below.</p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setReceiptOpen(true)}
+              className="shrink-0 min-h-[44px] px-3 text-sm font-medium text-teal-700 hover:text-teal-800"
+            >
+              Scan another
+            </button>
           </div>
-          {receiptOpen ? (
-            <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-          )}
-        </button>
-
-        {receiptOpen && (
-          <div className="mt-3 pl-1">
+        ) : (
+          <div className="rounded-2xl border border-gray-200/60 bg-white p-4 sm:p-5 shadow-[0_2px_8px_rgba(0,0,0,0.08)]">
+            <div className="flex items-center gap-3 mb-3">
+              <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-gray-100 text-muted-foreground shrink-0">
+                <Camera className="w-4 h-4" />
+              </span>
+              <div>
+                <p className="text-sm font-medium">Scan a receipt</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Take a photo or upload a receipt to auto-fill the details, or enter them below.</p>
+              </div>
+            </div>
             <ReceiptUpload onDataReady={handleReceiptData} />
           </div>
         )}
       </div>
 
-      {/* Category Selection */}
-      <div className="max-w-2xl">
-        {selectedCategory ? (
-          <div className="mb-6">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">Category</p>
-            <button
-              onClick={() => setSelectedCategory(null)}
-              className={cn(
-                "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-all",
-                getCategoryColorClasses(EXPENSE_CATEGORY_CONFIG[selectedCategory].color).bg,
-                getCategoryColorClasses(EXPENSE_CATEGORY_CONFIG[selectedCategory].color).border,
-              )}
-            >
-              {(() => { const CatIcon = EXPENSE_CATEGORY_CONFIG[selectedCategory].icon; return <CatIcon className="w-4 h-4" />; })()}
-              <span>{EXPENSE_CATEGORY_CONFIG[selectedCategory].label}</span>
-              <span className="text-muted-foreground ml-1">✕</span>
-            </button>
+      <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+        {/* Category */}
+        <div>
+          <p id="expense-category-label" className="block text-sm font-medium mb-2">
+            Category <span className="text-rose-500" aria-hidden="true">*</span>
+          </p>
+          <div
+            role="radiogroup"
+            aria-labelledby="expense-category-label"
+            aria-required="true"
+            className="flex flex-wrap gap-2"
+          >
+            {ALL_EXPENSE_CATEGORIES.map((cat) => {
+              const config = EXPENSE_CATEGORY_CONFIG[cat];
+              const colors = getCategoryColorClasses(config.color);
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => { setSelectedCategory(cat); setCategoryError(false); }}
+                  className={cn(
+                    "inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-xl border text-sm font-medium transition-all",
+                    active
+                      ? cn(colors.bg, "border-teal-500 ring-2 ring-teal-500/20 text-gray-900")
+                      : "bg-white border-gray-200 text-gray-700 hover:border-teal-400/60 hover:bg-gray-50"
+                  )}
+                >
+                  <config.icon className="w-4 h-4 shrink-0" />
+                  <span>{config.label}</span>
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          <div>
-            <p className="text-sm font-medium mb-3">Choose a category</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3">
-              {ALL_EXPENSE_CATEGORIES.map((cat) => {
-                const config = EXPENSE_CATEGORY_CONFIG[cat];
-                const colors = getCategoryColorClasses(config.color);
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={cn(
-                      "flex flex-col items-center gap-2 p-4 rounded-2xl border border-gray-200/60 bg-white transition-all duration-200 text-center",
-                      "hover:shadow-md hover:translate-y-[-1px] hover:border-accent/40"
-                    )}
-                  >
-                    <span className={cn("flex items-center justify-center w-11 h-11 rounded-full", colors.bg)}>
-                      <config.icon className="w-5 h-5" />
-                    </span>
-                    <span className="text-xs font-medium">{config.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+          {categoryError && !selectedCategory && (
+            <p role="alert" className="mt-2 text-sm text-rose-600">Choose a category for this expense.</p>
+          )}
+        </div>
 
-      {/* Form */}
-      {selectedCategory && (
-        <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+        <div>
+          <label className="block text-sm font-medium mb-2">Property</label>
+          <select name="property" className={inputClass} required>
+            <option value="">Select property...</option>
+            {properties.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2">Amount</label>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground text-lg">$</span>
+            <input
+              ref={amountRef}
+              name="amount"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              placeholder="0.00"
+              className="w-full pl-9 pr-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 text-lg font-semibold transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium mb-2">Property</label>
-            <select name="property" className={inputClass} required>
-              <option value="">Select property...</option>
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+            <label className="block text-sm font-medium mb-2">Date</label>
+            <input ref={dateRef} name="date" type="date" defaultValue={todayStr} key={todayStr} required className={inputClass} />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-2">Vendor / description</label>
+            <input ref={vendorRef} name="vendor" type="text" placeholder="e.g. CleanBnB, Home Depot..." className={inputClass} />
+          </div>
+        </div>
+
+        {/* Recurring toggle */}
+        <div className="flex items-center gap-3">
+          <label className="relative inline-flex items-center cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isRecurring}
+              onChange={(e) => setIsRecurring(e.target.checked)}
+              className="sr-only peer"
+            />
+            <div className="w-10 h-[22px] bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-teal-500/20 rounded-full peer peer-checked:after:translate-x-[18px] rtl:peer-checked:after:-translate-x-[18px] peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:transition-all after:shadow-sm peer-checked:bg-teal-500"></div>
+          </label>
+          <span className="text-sm font-medium">Make this recurring</span>
+        </div>
+
+        {isRecurring && (
+          <div>
+            <label className="block text-sm font-medium mb-2">Frequency</label>
+            <select value={frequency} onChange={(e) => setFrequency(e.target.value as ExpenseFrequency)} className={inputClass}>
+              {(Object.entries(FREQUENCY_LABELS) as [ExpenseFrequency, string][]).map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
               ))}
             </select>
           </div>
+        )}
 
+        {/* Notes */}
+        {!showNotes ? (
+          <button type="button" onClick={() => setShowNotes(true)} className="text-sm text-accent hover:underline font-medium">
+            + Add notes
+          </button>
+        ) : (
           <div>
-            <label className="block text-sm font-medium mb-2">Amount</label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground text-lg">$</span>
-              <input
-                ref={amountRef}
-                name="amount"
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                placeholder="0.00"
-                className="w-full pl-9 pr-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 text-lg font-semibold transition-all"
-              />
-            </div>
+            <label className="block text-sm font-medium mb-2">Notes</label>
+            <textarea
+              name="notes"
+              rows={3}
+              placeholder="Any additional details..."
+              className={`${inputClass} resize-none`}
+            />
           </div>
+        )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-2">Date</label>
-              <input ref={dateRef} name="date" type="date" defaultValue={todayStr} key={todayStr} required className={inputClass} />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Vendor / Description</label>
-              <input ref={vendorRef} name="vendor" type="text" placeholder="e.g. CleanBnB, Home Depot..." className={inputClass} />
-            </div>
-          </div>
-
-          {/* Recurring toggle */}
-          <div className="flex items-center gap-3">
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isRecurring}
-                onChange={(e) => setIsRecurring(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-10 h-[22px] bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-teal-500/20 rounded-full peer peer-checked:after:translate-x-[18px] rtl:peer-checked:after:-translate-x-[18px] peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:transition-all after:shadow-sm peer-checked:bg-teal-500"></div>
-            </label>
-            <span className="text-sm font-medium">Make this recurring</span>
-          </div>
-
-          {isRecurring && (
-            <div>
-              <label className="block text-sm font-medium mb-2">Frequency</label>
-              <select value={frequency} onChange={(e) => setFrequency(e.target.value as ExpenseFrequency)} className={inputClass}>
-                {(Object.entries(FREQUENCY_LABELS) as [ExpenseFrequency, string][]).map(([key, label]) => (
-                  <option key={key} value={key}>{label}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Notes */}
-          {!showNotes ? (
-            <button type="button" onClick={() => setShowNotes(true)} className="text-sm text-accent hover:underline font-medium">
-              + Add notes
-            </button>
-          ) : (
-            <div>
-              <label className="block text-sm font-medium mb-2">Notes</label>
-              <textarea
-                name="notes"
-                rows={3}
-                placeholder="Any additional details..."
-                className={`${inputClass} resize-none`}
-              />
-            </div>
-          )}
-
-          <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-white text-foreground font-medium rounded-xl hover:bg-gray-100 transition-all duration-200 border border-gray-200 shadow-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-            >
-              {loading ? "Adding..." : "Add Expense"}
-            </button>
-          </div>
-        </form>
-      )}
+        <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-white text-foreground font-medium rounded-xl hover:bg-gray-100 transition-all duration-200 border border-gray-200 shadow-sm"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          >
+            {loading ? "Adding..." : "Add expense"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

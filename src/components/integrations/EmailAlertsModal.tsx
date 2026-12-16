@@ -199,7 +199,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
     }));
   };
 
-  const stepLabels = ["Recipients", "Alert Types", "Frequency", "Save"];
+  const stepLabels = ["Recipients", "Alert types", "Frequency", "Save"];
   const stepKeys: (typeof step)[] = ["recipients", "alerts", "frequency", "success"];
   const currentStepIndex = stepKeys.indexOf(step as typeof stepKeys[number]);
 
@@ -213,7 +213,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-[#EA4335] rounded-xl flex items-center justify-center text-white text-sm font-bold" aria-hidden="true">EM</div>
             <div>
-              <h2 id={titleId} className="text-base font-semibold text-gray-900">Custom Email Alerts</h2>
+              <h2 id={titleId} className="text-base font-semibold text-gray-900">Custom email alerts</h2>
               <p className="text-xs text-gray-500 mt-0.5">Route alerts to your team</p>
             </div>
           </div>
@@ -281,14 +281,14 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
                 onClick={handleEdit}
                 className="w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition-colors flex items-center justify-center gap-2"
               >
-                Edit Settings
+                Edit settings
               </button>
               <button
                 onClick={handleDisconnect}
                 disabled={syncing}
                 className="w-full py-3 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                {syncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Disable Alerts"}
+                {syncing ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Disable alerts"}
               </button>
             </div>
           </div>
@@ -314,7 +314,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
                 );
               })}
             </div>
-            <div className="flex justify-between text-[10px] text-gray-400 px-1">
+            <div className="flex justify-between text-[10px] text-gray-500 px-1">
               {stepLabels.map(l => <span key={l}>{l}</span>)}
             </div>
           </div>
@@ -357,7 +357,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
                 </div>
               </div>
               <button onClick={() => setStep("alerts")} disabled={validEmailCount === 0} className="w-full py-3 text-sm font-semibold text-white bg-[#EA4335] hover:bg-[#D93025] disabled:bg-gray-200 disabled:text-gray-400 rounded-xl transition-colors">
-                Next: Select Alert Types
+                Next: Select Alert types
               </button>
             </div>
           )}
@@ -433,7 +433,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
                   Back
                 </button>
                 <button onClick={handleSave} disabled={syncing} className="flex-1 py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 disabled:bg-gray-200 disabled:text-gray-400 rounded-xl transition-colors flex items-center justify-center gap-2">
-                  {syncing ? <><RefreshCw className="w-4 h-4 animate-spin" /> Saving...</> : <>Save Email Rules</>}
+                  {syncing ? <><RefreshCw className="w-4 h-4 animate-spin" /> Saving...</> : <>Save email rules</>}
                 </button>
               </div>
             </div>
@@ -450,7 +450,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
             <div className="text-center py-8 space-y-4">
               <div className="w-16 h-16 bg-teal-50 rounded-2xl flex items-center justify-center mx-auto"><Check className="w-8 h-8 text-teal-500" /></div>
               <div>
-                <h4 className="text-lg font-semibold text-gray-900">Email Alerts Configured</h4>
+                <h4 className="text-lg font-semibold text-gray-900">Email alerts configured</h4>
                 <p className="text-sm text-gray-500 mt-1">Recipients will start receiving alerts based on your rules.</p>
               </div>
               <div className="bg-gray-50 rounded-xl p-4 text-left space-y-1.5 text-xs">

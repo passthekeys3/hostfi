@@ -25,7 +25,7 @@ export const PMS_CONFIGS: Record<string, PMSConfig> = {
     logoUrl: "/logos/guesty.png",
     fields: [
       { key: "client_id", label: "Client ID", placeholder: "0oat..." },
-      { key: "client_secret", label: "Client Secret", placeholder: "••••••••••••", type: "password" },
+      { key: "client_secret", label: "Client secret", placeholder: "••••••••••••", type: "password" },
     ],
     helpText: "Find these in your Guesty dashboard under Marketplace → Open API.",
   },
@@ -37,7 +37,7 @@ export const PMS_CONFIGS: Record<string, PMSConfig> = {
     logoUrl: "/logos/hostaway.png",
     fields: [
       { key: "account_id", label: "Account ID", placeholder: "Your Hostaway account ID" },
-      { key: "api_key", label: "API Key", placeholder: "••••••••••••", type: "password" },
+      { key: "api_key", label: "API key", placeholder: "••••••••••••", type: "password" },
     ],
     helpText: "Find these in Hostaway → Settings → API Keys.",
   },
@@ -49,8 +49,8 @@ export const PMS_CONFIGS: Record<string, PMSConfig> = {
     logoUrl: "/logos/ownerrez.png",
     oauth: true,
     fields: [
-      { key: "email", label: "Account Email", placeholder: "you@example.com" },
-      { key: "api_token", label: "API Token", placeholder: "••••••••••••", type: "password" },
+      { key: "email", label: "Account email", placeholder: "you@example.com" },
+      { key: "api_token", label: "API token", placeholder: "••••••••••••", type: "password" },
     ],
     helpText: "Find your API token in OwnerRez → Settings → API Access.",
   },
@@ -81,7 +81,7 @@ export const PMS_CONFIGS: Record<string, PMSConfig> = {
     logoColor: "bg-blue-50 text-blue-600",
     logoUrl: "/logos/lodgify.svg",
     fields: [
-      { key: "api_key", label: "API Key", placeholder: "Your Lodgify API key", type: "password" },
+      { key: "api_key", label: "API key", placeholder: "Your Lodgify API key", type: "password" },
     ],
     helpText: "Find your API key in Lodgify → Settings → API Keys.",
   },
@@ -347,7 +347,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
             )}
             <div>
               <h2 id={titleId} className="text-base font-semibold text-gray-900">{config.name}</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Property Management System</p>
+              <p className="text-xs text-gray-500 mt-0.5">Property management system</p>
             </div>
           </div>
           <button onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500/40">
@@ -365,7 +365,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
           {step === "connect" && (
             <>
               <div className="space-y-1">
-                <h4 className="font-semibold text-sm">Connect Your {config.name} Account</h4>
+                <h4 className="font-semibold text-sm">Connect your {config.name} account</h4>
                 <p className="text-xs text-gray-500 leading-relaxed">{config.helpText}</p>
               </div>
 
@@ -402,7 +402,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
           {step === "select-properties" && (
             <>
               <div className="space-y-1">
-                <h4 className="font-semibold text-sm">Select Properties to Import</h4>
+                <h4 className="font-semibold text-sm">Select properties to import</h4>
                 <p className="text-xs text-gray-500">Choose which {config.name} properties you want to track in HostFi.</p>
               </div>
 
@@ -418,7 +418,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
                       onClick={selectAll}
                       className="text-xs font-medium text-teal-600 hover:text-teal-700"
                     >
-                      {remoteProperties.every(p => p.selected) ? "Deselect All" : "Select All"}
+                      {remoteProperties.every(p => p.selected) ? "Deselect all" : "Select all"}
                     </button>
                   )}
 
@@ -530,7 +530,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
                   {syncing || loadingProperties ? (
                     <><Loader2 className="w-4 h-4 animate-spin" /> Loading...</>
                   ) : (
-                    <><RefreshCw className="w-4 h-4" /> {syncResults ? "Sync Again" : "Select & Import Properties"}</>
+                    <><RefreshCw className="w-4 h-4" /> {syncResults ? "Sync again" : "Select & import properties"}</>
                   )}
                 </button>
                 <button onClick={handleDisconnect}

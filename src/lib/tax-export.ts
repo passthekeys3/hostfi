@@ -189,9 +189,9 @@ export function generateScheduleEHTML(summaries: PropertyTaxSummary[], taxYear: 
     const revenue = revenueByProperty[summary.property.id] || [];
     const propRevenue = revenue.reduce((sum, r) => sum + r.payout_amount, 0);
     const propNet = propRevenue - summary.totalDeductions;
-    const propType = summary.property.property_type === 'arbitrage' ? 'Rental Arbitrage' :
-                     summary.property.property_type === 'str' ? 'Short-Term Rental' :
-                     summary.property.property_type === 'ltr' ? 'Long-Term Rental' : 'Primary';
+    const propType = summary.property.property_type === 'arbitrage' ? 'Rental arbitrage' :
+                     summary.property.property_type === 'str' ? 'Short-term rental' :
+                     summary.property.property_type === 'ltr' ? 'Long-term rental' : 'Primary residence';
 
     html += `<h2>${summary.property.name}</h2>`;
     html += `<div class="property-info">
@@ -287,7 +287,7 @@ export function generateScheduleECSV(summaries: PropertyTaxSummary[], taxYear: s
 
     // Notes (not amounts): de minimis election and improvements that are not deducted yet
     for (const lineItem of summary.lineItems) {
-      if (lineItem.line !== 19) continue;
+      if (lineItem.line !== 19 && lineItem.line !== 12) continue;
       for (const note of lineItem.notes ?? []) {
         rows.push(`"${summary.property.name}",${propType},note,"${note.replace(/"/g, '""')}",,${taxYear}`);
       }

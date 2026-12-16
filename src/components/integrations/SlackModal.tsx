@@ -311,7 +311,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
                   Back
                 </button>
                 <button onClick={handleSaveConfig} disabled={saving} className="flex-1 py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 disabled:bg-gray-200 rounded-xl transition-colors flex items-center justify-center gap-2">
-                  {saving ? <><RefreshCw className="w-4 h-4 animate-spin" /> Saving...</> : "Save & Connect"}
+                  {saving ? <><RefreshCw className="w-4 h-4 animate-spin" /> Saving...</> : "Save & connect"}
                 </button>
               </div>
             </div>
@@ -324,7 +324,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
                 <Check className="w-8 h-8 text-teal-500" />
               </div>
               <div>
-                <h4 className="text-lg font-semibold text-gray-900">Slack Connected</h4>
+                <h4 className="text-lg font-semibold text-gray-900">Slack connected</h4>
                 <p className="text-sm text-gray-500 mt-1">HostFi bot is now active in your workspace.</p>
               </div>
               <div className="bg-[#4A154B]/5 border border-[#4A154B]/15 rounded-xl p-4 text-left">
@@ -377,7 +377,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
                   onClick={async () => { await loadChannels(); setStep("channels"); }}
                   className="w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-800 transition-colors flex items-center justify-center gap-2"
                 >
-                  Edit Settings
+                  Edit settings
                 </button>
 
                 <button

@@ -18,13 +18,16 @@ import {
 } from "lucide-react";
 import { recentReportMonths } from "@/lib/data";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
+import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, isCashExpense } from "@/lib/expense-categories";
 import type { MonthlyReportData, PropertySummary, ReportInsight, ReportAnomaly, Expense, Property } from "@/lib/types";
 import { cn, formatCurrency, parseDateOnly } from "@/lib/utils";
 import { annualSpendProjection } from "@/lib/report-projection";
 
+import { PageHeader } from "@/components/page-header";
 // Generate monthly report from real data
-function generateMonthlyReport(monthKey: string, expenses: Expense[], properties: Property[]): MonthlyReportData | null {
+function generateMonthlyReport(monthKey: string, allExpenses: Expense[], properties: Property[]): MonthlyReportData | null {
+  // Mortgage interest is a tax-only entry (the full payment is the cash), so spend leaves it out.
+  const expenses = allExpenses.filter(isCashExpense);
   if (expenses.length === 0 || properties.length === 0) return null;
   
   const [year, month] = monthKey.split('-').map(Number);
@@ -203,10 +206,7 @@ export default function ReportsPage() {
   if (!report) {
     return (
       <div className="space-y-8">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Monthly Reports</h1>
-          <p className="text-gray-500 mt-1.5 sm:mt-2 text-sm leading-relaxed">AI-Generated Financial Summaries for Your Portfolio</p>
-        </div>
+        <PageHeader title="Reports" subtitle="Monthly AI-generated financial summaries for your portfolio" />
         <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
           <FileText className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 text-sm">No reports yet. Add properties and expenses to generate reports.</p>
@@ -219,14 +219,12 @@ export default function ReportsPage() {
     <UpgradeGate feature="reports">
     <div className="space-y-8 sm:space-y-10 print:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Monthly Reports</h1>
-          <p className="text-gray-500 mt-1.5 sm:mt-2 text-sm leading-relaxed">
-            AI-Generated Financial Summaries for Your Portfolio
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
+      <div className="print:hidden">
+      <PageHeader
+        title="Reports"
+        subtitle="Monthly AI-generated financial summaries for your portfolio"
+        actions={
+          <>
           {/* Month Selector */}
           <div className="relative">
             <select
@@ -258,10 +256,12 @@ export default function ReportsPage() {
             className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800"
           >
             <Mail className="w-4 h-4" />
-            <span className="hidden sm:inline">{emailSent ? "Coming Soon" : "Email Report"}</span>
+            <span className="hidden sm:inline">{emailSent ? "Coming soon" : "Email report"}</span>
             <span className="sm:hidden">{emailSent ? "Soon" : "Email"}</span>
           </button>
-        </div>
+          </>
+        }
+      />
       </div>
 
       {/* Print Header (only visible when printing) */}
@@ -271,7 +271,7 @@ export default function ReportsPage() {
             P
           </div>
           <div>
-            <h1 className="text-2xl font-bold">HostFi Monthly Report</h1>
+            <h1 className="text-2xl font-bold">HostFi monthly report</h1>
             <p className="text-sm text-gray-500">{report.month}</p>
           </div>
         </div>
@@ -288,7 +288,7 @@ export default function ReportsPage() {
           </div>
           <div>
             <h2 className="text-lg font-semibold">{report.month} Summary</h2>
-            <p className="text-sm text-muted-foreground">Portfolio Overview</p>
+            <p className="text-sm text-muted-foreground">Portfolio overview</p>
           </div>
         </div>
 
@@ -306,7 +306,7 @@ export default function ReportsPage() {
         {/* Per-Property Breakdown */}
         <div className="border-t border-gray-100 pt-6">
           <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">
-            By Property
+            By property
           </h3>
           <div className="space-y-4">
             {report.propertySummaries.map((summary) => {
@@ -348,7 +348,7 @@ export default function ReportsPage() {
             <Lightbulb className="w-5 h-5 text-amber-600" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">AI Insights</h2>
+            <h2 className="text-lg font-semibold">AI insights</h2>
             <p className="text-sm text-muted-foreground">Key observations from your data</p>
           </div>
         </div>
@@ -371,7 +371,7 @@ export default function ReportsPage() {
               <AlertTriangle className="w-5 h-5 text-rose-600" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold">Anomaly Alerts</h2>
+              <h2 className="text-lg font-semibold">Anomaly alerts</h2>
               <p className="text-sm text-muted-foreground">Unusual patterns detected</p>
             </div>
           </div>
@@ -411,7 +411,7 @@ export default function ReportsPage() {
               <DollarSign className="w-5 h-5 text-teal-600" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-teal-900">Tax Impact Note</h2>
+              <h2 className="text-lg font-semibold text-teal-900">Tax impact note</h2>
               <p className="text-sm text-teal-700/70">Consult your CPA</p>
             </div>
           </div>
@@ -429,7 +429,7 @@ export default function ReportsPage() {
             <Calendar className="w-5 h-5 text-indigo-600" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">Annual Projection</h2>
+            <h2 className="text-lg font-semibold">Annual projection</h2>
             <p className="text-sm text-muted-foreground">Based on current spending pace</p>
           </div>
         </div>
@@ -437,11 +437,11 @@ export default function ReportsPage() {
         {report.showAnnualProjection ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div className="p-4 rounded-xl bg-gray-50 border border-gray-200">
-            <p className="text-sm text-muted-foreground mb-1">Projected Annual Spend</p>
+            <p className="text-sm text-muted-foreground mb-1">Projected annual spend</p>
             <p className="text-2xl font-bold tabular-nums">{formatCurrency(report.projectedAnnualSpend)}</p>
           </div>
           <div className="p-4 rounded-xl bg-gray-50 border border-gray-200">
-            <p className="text-sm text-muted-foreground mb-1">Last Year Total</p>
+            <p className="text-sm text-muted-foreground mb-1">Last year total</p>
             <p className="text-2xl font-bold tabular-nums">{report.hasPriorYear ? formatCurrency(report.lastYearAnnualSpend) : "—"}</p>
             {report.showYoY && report.yoyPercent != null && (
               <p className={`text-xs mt-1 ${report.yoyPercent > 0 ? "text-rose-600" : "text-teal-700"}`}>

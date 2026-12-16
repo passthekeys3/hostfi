@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildOccupancyLedger,
+  groupLedgerByPeriod,
   nightsForStay,
   occupancyLedgerCsv,
   periodStartFor,
@@ -138,5 +139,41 @@ describe("occupancy tax ledger", () => {
     const dataLine = csv.split("\n")[2];
     expect(dataLine).toContain("\"90.00\"");
     expect(dataLine.split(",").filter(cell => cell === "\"\"").length).toBeGreaterThan(3);
+  });
+});
+
+describe("groupLedgerByPeriod", () => {
+  const stays = [
+    { propertyId: "p1", date: "2026-01-10", checkIn: "2026-01-10", checkOut: "2026-01-12", amount: 200 },
+    { propertyId: "p2", date: "2026-02-01", checkIn: "2026-02-01", checkOut: "2026-02-03", amount: 300 },
+    { propertyId: "p1", date: "2026-08-01", checkIn: "2026-08-01", checkOut: "2026-08-02", amount: 100 },
+  ];
+  const rates = [{ propertyId: "p1", jurisdiction: "Town", ratePercent: 10 }];
+
+  it("makes one section per period with a row per property and lists empty periods", () => {
+    const rows = buildOccupancyLedger(properties, stays, rates, [], 2026, "quarterly");
+    const grouped = groupLedgerByPeriod(rows, 2026, "quarterly");
+    expect(grouped.periods.map(p => p.periodLabel)).toEqual(["Q1 2026", "Q3 2026"]);
+    expect(grouped.periods[0].rows.map(r => r.propertyName)).toEqual(["Apartment", "Cabin"]);
+    expect(grouped.periods[0].missingRate).toBe(true);
+    expect(grouped.periods[1].missingRate).toBe(false);
+    expect(grouped.emptyPeriodLabels).toEqual(["Q2 2026", "Q4 2026"]);
+  });
+
+  it("treats a period with only zero-amount rows as empty and keeps saved amounts", () => {
+    const rows = buildOccupancyLedger(properties, stays, rates, [
+      { propertyId: "p1", periodStart: "2026-04-01", cadence: "quarterly", collectedByPlatform: 0, remittedByPlatform: 0, remittedByHost: 0 },
+      { propertyId: "p1", periodStart: "2026-10-01", cadence: "quarterly", collectedByPlatform: 5, remittedByPlatform: 0, remittedByHost: 0 },
+    ], 2026, "quarterly");
+    const grouped = groupLedgerByPeriod(rows, 2026, "quarterly");
+    expect(grouped.periods.map(p => p.periodLabel)).toEqual(["Q1 2026", "Q3 2026", "Q4 2026"]);
+    expect(grouped.emptyPeriodLabels).toEqual(["Q2 2026"]);
+  });
+
+  it("uses month labels for the monthly cadence", () => {
+    const rows = buildOccupancyLedger(properties, stays, rates, [], 2026, "monthly");
+    const grouped = groupLedgerByPeriod(rows, 2026, "monthly");
+    expect(grouped.periods.map(p => p.periodLabel)).toEqual(["January 2026", "February 2026", "August 2026"]);
+    expect(grouped.emptyPeriodLabels).toHaveLength(9);
   });
 });

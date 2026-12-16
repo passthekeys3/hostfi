@@ -23,7 +23,7 @@ export default function RevenueLoading() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left border-b border-gray-100">
-                {["Property", "Gross Revenue", "Net Payouts", "Expenses", "Profit"].map((_, i) => (
+                {["Property", "Gross revenue", "Net payouts", "Expenses", "Profit"].map((_, i) => (
                   <th key={i} className="px-5 py-3">
                     <SkeletonLine width="w-20" height="h-3" />
                   </th>

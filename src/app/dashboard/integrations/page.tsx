@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Zap, ExternalLink, RefreshCw, Check } from "lucide-react";
 import { UpgradeGate } from "@/components/upgrade-gate";
+import { PageHeader } from "@/components/page-header";
 import {
   IntegrationCard,
   type Integration,
@@ -25,16 +26,16 @@ const PlaidModal = dynamic(() => import("@/components/integrations/PlaidModal").
 const INTEGRATIONS: Integration[] = [
   { id: "quickbooks", name: "QuickBooks Online", description: "Sync expenses and revenue to your ledger", category: "Accounting", status: "coming_soon", logo: "QB", logoColor: "bg-[#2CA01C]", logoUrl: "/logos/quickbooks.svg", tier: "business" },
 
-  { id: "plaid", name: "Bank Accounts (Plaid)", description: "Auto-import and categorize transactions", category: "Banking", status: "available", logo: "PL", logoColor: "bg-[#111111]", logoUrl: "/logos/plaid.svg", tier: "pro" },
+  { id: "plaid", name: "Bank accounts (Plaid)", description: "Auto-import and categorize transactions", category: "Banking", status: "available", logo: "PL", logoColor: "bg-[#111111]", logoUrl: "/logos/plaid.svg", tier: "pro" },
   { id: "stripe", name: "Stripe", description: "Import direct booking revenue — coming soon", category: "Payments", status: "coming_soon", logo: "ST", logoColor: "bg-[#635BFF]", logoUrl: "/logos/stripe.svg", tier: "pro" },
   { id: "melio", name: "Melio", description: "Bill pay integration — coming soon", category: "Payments", status: "coming_soon", logo: "ML", logoColor: "bg-[#00C2FF]", logoUrl: "/logos/melio.svg", tier: "free" },
   { id: "xero", name: "Xero", description: "Export expenses in Xero-compatible CSV format", category: "Accounting", status: "available", logo: "XR", logoColor: "bg-[#13B5EA]", logoUrl: "/logos/xero.svg", tier: "pro" },
-  { id: "hostaway", name: "Hostaway", description: "Import reservations and revenue", category: "Property Management", status: "available", logo: "H", logoColor: "bg-white border border-gray-200", logoUrl: "/logos/hostaway.png", tier: "pro" },
-  { id: "guesty", name: "Guesty", description: "Sync bookings, payouts, and property data", category: "Property Management", status: "available", logo: "G", logoColor: "bg-[#00695C]", logoUrl: "/logos/guesty.png", tier: "pro" },
-  { id: "ownerrez", name: "OwnerRez", description: "Import reservations and financial data", category: "Property Management", status: "available", logo: "OR", logoColor: "bg-[#4CAF50]", logoUrl: "/logos/ownerrez.png", tier: "pro" },
-  { id: "hospitable", name: "Hospitable", description: "Sync properties and reservations", category: "Property Management", status: "available", logo: "H", logoColor: "bg-[#E84670]", logoUrl: "/logos/hospitable.svg", tier: "pro" },
-  { id: "hospitable_connect", name: "Hospitable Connect", description: "Connect Airbnb & VRBO directly (no PMS needed)", category: "Property Management", status: "available", logo: "HC", logoColor: "bg-[#10B981]", logoUrl: "/logos/hospitable-connect.svg", tier: "pro" },
-  { id: "lodgify", name: "Lodgify", description: "Import properties, bookings, and revenue", category: "Property Management", status: "available", logo: "L", logoColor: "bg-[#3B82F6]", logoUrl: "/logos/lodgify.svg", tier: "pro" },
+  { id: "hostaway", name: "Hostaway", description: "Import reservations and revenue", category: "Property management", status: "available", logo: "H", logoColor: "bg-white border border-gray-200", logoUrl: "/logos/hostaway.png", tier: "pro" },
+  { id: "guesty", name: "Guesty", description: "Sync bookings, payouts, and property data", category: "Property management", status: "available", logo: "G", logoColor: "bg-[#00695C]", logoUrl: "/logos/guesty.png", tier: "pro" },
+  { id: "ownerrez", name: "OwnerRez", description: "Import reservations and financial data", category: "Property management", status: "available", logo: "OR", logoColor: "bg-[#4CAF50]", logoUrl: "/logos/ownerrez.png", tier: "pro" },
+  { id: "hospitable", name: "Hospitable", description: "Sync properties and reservations", category: "Property management", status: "available", logo: "H", logoColor: "bg-[#E84670]", logoUrl: "/logos/hospitable.svg", tier: "pro" },
+  { id: "hospitable_connect", name: "Hospitable Connect", description: "Connect Airbnb & VRBO directly (no PMS needed)", category: "Property management", status: "available", logo: "HC", logoColor: "bg-[#10B981]", logoUrl: "/logos/hospitable-connect.svg", tier: "pro" },
+  { id: "lodgify", name: "Lodgify", description: "Import properties, bookings, and revenue", category: "Property management", status: "available", logo: "L", logoColor: "bg-[#3B82F6]", logoUrl: "/logos/lodgify.svg", tier: "pro" },
   { id: "breezeway", name: "Breezeway", description: "Sync maintenance costs and work orders — coming soon", category: "Operations", status: "coming_soon", logo: "BW", logoColor: "bg-[#00B4D8]", logoUrl: "/logos/breezeway.svg", tier: "pro" },
   { id: "google_sheets", name: "Google Sheets", description: "Live sync expenses and P&L to Sheets", category: "Productivity", status: "disconnected", logo: "GS", logoColor: "bg-[#0F9D58]", logoUrl: "/logos/googlesheets.svg", tier: "pro" },
   { id: "google_drive", name: "Google Drive", description: "Auto-backup receipts and reports", category: "Productivity", status: "disconnected", logo: "GD", logoColor: "bg-[#4285F4]", logoUrl: "/logos/googledrive.svg", tier: "pro" },
@@ -43,7 +44,7 @@ const INTEGRATIONS: Integration[] = [
   { id: "teams", name: "Microsoft Teams", description: "Upload receipts, get alerts and summaries", category: "Team", status: "coming_soon", logo: "MT", logoColor: "bg-[#6264A7]", logoUrl: "/logos/teams.svg", tier: "business" },
   { id: "zapier", name: "Zapier", description: "Connect to 5,000+ apps", category: "Automation", status: "disconnected", logo: "ZP", logoColor: "bg-[#FF4A00]", logoUrl: "/logos/zapier.svg", tier: "business" },
   { id: "make", name: "Make", description: "Visual workflow automation", category: "Automation", status: "disconnected", logo: "MK", logoColor: "bg-[#6D00CC]", logoUrl: "/logos/make.svg", tier: "business" },
-  { id: "email_smtp", name: "Email Alerts", description: "Send alerts to your CPA or team", category: "Notifications", status: "disconnected", logo: "EM", logoColor: "bg-[#EA4335]", tier: "pro" },
+  { id: "email_smtp", name: "Email alerts", description: "Send alerts to your CPA or team", category: "Notifications", status: "disconnected", logo: "EM", logoColor: "bg-[#EA4335]", tier: "pro" },
 ];
 
 // Group by category, preserving order
@@ -271,10 +272,7 @@ function IntegrationsPageContent() {
     <UpgradeGate feature="integrations">
     <div className="space-y-8 pb-24 lg:pb-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Integrations</h1>
-        <p className="text-gray-600 mt-1.5 text-sm">Connect Your Tools to Automate Your Workflow</p>
-      </div>
+      <PageHeader title="Integrations" subtitle="Connect your tools to automate your workflow" />
 
       {/* OAuth error banner */}
       {oauthError && (
@@ -290,7 +288,7 @@ function IntegrationsPageContent() {
       {/* Grouped integrations */}
       {grouped.map(group => (
         <section key={group.category}>
-          <h2 className="text-[11px] font-semibold uppercase tracking-widest text-gray-400 mb-3">{group.category}</h2>
+          <h2 className="text-[11px] font-semibold uppercase tracking-widest text-gray-500 mb-3">{group.category}</h2>
           <div className="space-y-2">
             {group.items.map(integration => (
               <IntegrationCard
@@ -322,7 +320,7 @@ function IntegrationsPageContent() {
                         ) : sheetsSyncSuccess ? (
                           <><Check className="w-3 h-3 text-teal-500" /> Synced!</>
                         ) : (
-                          <><RefreshCw className="w-3 h-3" /> Sync All</>
+                          <><RefreshCw className="w-3 h-3" /> Sync all</>
                         )}
                       </button>
                     </>
@@ -348,10 +346,10 @@ function IntegrationsPageContent() {
       {/* Request */}
       <div className="bg-gray-50 rounded-xl border border-gray-100 p-6 text-center">
         <Zap className="w-5 h-5 text-gray-300 mx-auto mb-2" />
-        <p className="text-sm font-medium text-gray-900 mb-1">Need Something Else?</p>
+        <p className="text-sm font-medium text-gray-900 mb-1">Need something else?</p>
         <p className="text-xs text-gray-600 mb-4">Let us know what tools you use.</p>
         <button className="px-4 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors cursor-pointer">
-          Request Integration
+          Request integration
         </button>
       </div>
 

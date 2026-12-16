@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +19,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
   const [resetting, setResetting] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [rememberMe, setRememberMe] = useState(true);
+  const emailRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
 
@@ -135,6 +136,16 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
     router.push("/dashboard");
   };
 
+  const handleForgotPassword = () => {
+    if (!email.trim()) {
+      setNotice(null);
+      setError("Enter your email, then choose Forgot password? again.");
+      emailRef.current?.focus();
+      return;
+    }
+    void sendReset();
+  };
+
   const sendReset = async () => {
     if (!supabase) return;
     if (!email) {
@@ -169,7 +180,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
         <div className="space-y-6">
           <div className="text-center">
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">
-              {mode === "login" ? "Welcome Back" : "Create Your Account"}
+              {mode === "login" ? "Welcome back" : "Create your account"}
             </h1>
             <p className="text-sm text-gray-500 mt-2">
               {mode === "login" ? "Sign in to manage your properties" : "Start tracking your property expenses — it's free"}
@@ -188,13 +199,13 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
               <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
               <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
             </svg>
-            {googleLoading ? "Signing In..." : "Continue with Google"}
+            {googleLoading ? "Signing in..." : "Continue with Google"}
           </button>
 
           {/* Divider */}
           <div className="flex items-center gap-4">
             <div className="flex-1 h-px bg-gray-200"></div>
-            <span className="text-xs font-medium text-gray-400 uppercase tracking-wide">Or Continue with Email</span>
+            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Or continue with email</span>
             <div className="flex-1 h-px bg-gray-200"></div>
           </div>
 
@@ -203,6 +214,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
               <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-2">Email</label>
               <input
                 id="login-email"
+                ref={emailRef}
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -212,7 +224,19 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
               />
             </div>
             <div>
-              <label htmlFor="login-password" className="block text-sm font-medium text-gray-700 mb-2">Password</label>
+              <div className="flex items-center justify-between mb-2">
+                <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">Password</label>
+                {mode === "login" && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={loading || resetting}
+                    className="text-sm font-medium text-teal-700 hover:text-teal-800 disabled:opacity-50"
+                  >
+                    {resetting ? "Sending..." : "Forgot password?"}
+                  </button>
+                )}
+              </div>
               <input
                 id="login-password"
                 type="password"
@@ -255,7 +279,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
               disabled={loading}
               className="w-full py-3.5 bg-teal-500 text-white font-semibold rounded-xl hover:bg-teal-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm flex items-center justify-center gap-2"
             >
-              {loading ? (mode === "login" ? "Signing in..." : "Creating account...") : mode === "login" ? "Sign In" : "Create Account"}
+              {loading ? (mode === "login" ? "Signing in..." : "Creating account...") : mode === "login" ? "Sign in" : "Create account"}
               {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
@@ -263,13 +287,13 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
           <p className="text-center text-sm text-gray-500">
             {mode === "login" ? "Don't have an account? " : "Already have an account? "}
             <button onClick={() => setMode(mode === "login" ? "signup" : "login")} className="text-teal-600 hover:text-teal-700 font-medium transition-colors">
-              {mode === "login" ? "Sign Up Free" : "Sign In"}
+              {mode === "login" ? "Sign up free" : "Sign in"}
             </button>
           </p>
         </div>
 
         {/* Footer */}
-        <p className="text-center text-xs text-gray-400 mt-10 flex items-center justify-center gap-4">
+        <p className="text-center text-xs text-gray-500 mt-10 flex items-center justify-center gap-4">
           <Link href="/" className="min-h-11 inline-flex items-center hover:text-gray-600">Home</Link>
           <Link href="/privacy" className="min-h-11 inline-flex items-center hover:text-gray-600">Privacy</Link>
           <Link href="/terms" className="min-h-11 inline-flex items-center hover:text-gray-600">Terms</Link>

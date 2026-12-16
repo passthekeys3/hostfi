@@ -59,7 +59,7 @@ export function IntegrationCard({ integration, status, onConnect, onDisconnect, 
         {/* Action */}
         <div className="shrink-0">
           {isComingSoon ? (
-            <span className="text-[11px] font-medium text-gray-400 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100">
+            <span className="text-[11px] font-medium text-gray-500 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100">
               Soon
             </span>
           ) : isConnected ? (

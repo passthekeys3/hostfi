@@ -4,12 +4,12 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer } from "lucide-react";
+import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { SHOW_PARTNERS } from "@/lib/feature-flags";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { canAccessFeature } from "@/lib/feature-gates";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from "react";
 
 interface NavItem {
   href: string;
@@ -20,7 +20,46 @@ interface NavItem {
   feature?: string;
 }
 
-function useNavItems() {
+interface NavSection {
+  id: string;
+  label?: string;
+  collapsible: boolean;
+  items: NavItem[];
+}
+
+const COLLAPSED_KEY = "hostfi_sidebar_collapsed";
+const COLLAPSED_EVENT = "hostfi:sidebar-collapsed";
+const DEFAULT_COLLAPSED = ["taxes", "insights", "account"];
+
+function subscribeCollapsed(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(COLLAPSED_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(COLLAPSED_EVENT, callback);
+  };
+}
+
+function readCollapsedRaw(): string | null {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseCollapsed(raw: string | null): string[] {
+  if (!raw) return DEFAULT_COLLAPSED;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.filter((v): v is string => typeof v === "string");
+  } catch {
+    // ignore malformed storage
+  }
+  return DEFAULT_COLLAPSED;
+}
+
+function useNavSections(): NavSection[] {
   const { alerts, anomalies, loading } = useDashboardData();
 
   return useMemo(() => {
@@ -32,37 +71,72 @@ function useNavItems() {
       alerts.filter(a => a.type === 'overdue').length
     );
 
-    const mainNav: NavItem[] = [
-      { href: "/dashboard", label: "Overview", icon: LayoutDashboard, badge: 0 },
-      { href: "/dashboard/inbox", label: "Inbox", icon: Inbox, badge: inboxCount },
-      { href: "/dashboard/properties", label: "Properties", icon: Building2, badge: 0 },
-      { href: "/dashboard/expenses", label: "Expenses", icon: Receipt, badge: 0 },
-      { href: "/dashboard/revenue", label: "Revenue", icon: DollarSign, badge: 0 },
-      { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3, badge: 0 },
-      { href: "/dashboard/tax", label: "Tax Prep", icon: Calculator, badge: 0, feature: 'tax-prep' },
-      { href: "/dashboard/depreciation", label: "Depreciation", icon: TrendingDown, badge: 0, feature: 'tax-prep' },
-      { href: "/dashboard/str-tracker", label: "STR tax tracker", icon: Timer, badge: 0, feature: 'tax-prep' },
-      { href: "/dashboard/reconciliation", label: "1099-K", icon: Scale, badge: 0 },
-      { href: "/dashboard/occupancy-tax", label: "Occupancy tax", icon: Landmark, badge: 0 },
-      { href: "/dashboard/nec", label: "1099-NEC", icon: Users, badge: 0 },
-      { href: "/dashboard/statements", label: "Statements", icon: ScrollText, badge: 0 },
-      { href: "/dashboard/ask", label: "Ask AI", icon: MessageSquare, badge: 0, feature: 'ask-ai' },
-      { href: "/dashboard/alerts", label: "Alerts", icon: Bell, badge: alertCount, badgeColor: 'red' as const },
+    const sections: NavSection[] = [
+      {
+        id: "overview",
+        collapsible: false,
+        items: [
+          { href: "/dashboard", label: "Overview", icon: LayoutDashboard, badge: 0 },
+          { href: "/dashboard/inbox", label: "Inbox", icon: Inbox, badge: inboxCount },
+          { href: "/dashboard/alerts", label: "Alerts", icon: Bell, badge: alertCount, badgeColor: 'red' as const },
+        ],
+      },
+      {
+        id: "money",
+        label: "Money",
+        collapsible: false,
+        items: [
+          { href: "/dashboard/properties", label: "Properties", icon: Building2, badge: 0 },
+          { href: "/dashboard/expenses", label: "Expenses", icon: Receipt, badge: 0 },
+          { href: "/dashboard/revenue", label: "Revenue", icon: DollarSign, badge: 0 },
+          { href: "/dashboard/statements", label: "Statements", icon: ScrollText, badge: 0 },
+        ],
+      },
+      {
+        id: "taxes",
+        label: "Taxes",
+        collapsible: true,
+        items: [
+          { href: "/dashboard/tax", label: "Tax prep", icon: Calculator, badge: 0, feature: 'tax-prep' },
+          { href: "/dashboard/depreciation", label: "Depreciation", icon: TrendingDown, badge: 0, feature: 'tax-prep' },
+          { href: "/dashboard/str-tracker", label: "STR tax tracker", icon: Timer, badge: 0, feature: 'tax-prep' },
+          { href: "/dashboard/reconciliation", label: "1099-K", icon: Scale, badge: 0 },
+          { href: "/dashboard/nec", label: "1099-NEC", icon: Users, badge: 0 },
+          { href: "/dashboard/occupancy-tax", label: "Occupancy tax", icon: Landmark, badge: 0 },
+        ],
+      },
+      {
+        id: "insights",
+        label: "Insights",
+        collapsible: true,
+        items: [
+          { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3, badge: 0 },
+          { href: "/dashboard/reports", label: "Reports", icon: FileText, badge: 0, feature: 'reports' },
+          { href: "/dashboard/benchmarking", label: "Benchmarking", icon: GitCompareArrows, badge: 0, feature: 'benchmarking' },
+          { href: "/dashboard/ask", label: "Ask AI", icon: MessageSquare, badge: 0, feature: 'ask-ai' },
+        ],
+      },
+      {
+        id: "account",
+        label: "Account",
+        collapsible: true,
+        items: [
+          { href: "/dashboard/integrations", label: "Integrations", icon: Link2, badge: 0, feature: 'integrations' },
+          { href: "/dashboard/import", label: "Import", icon: Upload, badge: 0 },
+          ...(SHOW_PARTNERS ? [{ href: "/dashboard/partners", label: "Partners", icon: Handshake, badge: 0 }] : []),
+          { href: "/dashboard/billing", label: "Billing", icon: CreditCard, badge: 0 },
+          { href: "/dashboard/settings", label: "Settings", icon: Settings, badge: 0 },
+        ],
+      },
     ];
 
-    return mainNav;
+    return sections;
   }, [alerts, anomalies, loading]);
 }
 
-const bottomNav = [
-  { href: "/dashboard/reports", label: "Reports", icon: FileText, badge: 0, feature: 'reports' },
-  { href: "/dashboard/benchmarking", label: "Benchmarking", icon: GitCompareArrows, badge: 0, feature: 'benchmarking' },
-  { href: "/dashboard/integrations", label: "Integrations", icon: Link2, badge: 0, feature: 'integrations' },
-  ...(SHOW_PARTNERS ? [{ href: "/dashboard/partners", label: "Partners", icon: Handshake, badge: 0 }] : []),
-  { href: "/dashboard/import", label: "Import", icon: Upload, badge: 0 },
-  { href: "/dashboard/billing", label: "Billing", icon: CreditCard, badge: 0 },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings, badge: 0 },
-];
+function isItemActive(pathname: string, href: string) {
+  return href === "/dashboard" ? pathname === "/dashboard" : pathname.startsWith(href);
+}
 
 function SidebarUser() {
   const [user, setUser] = useState<{ email?: string; name?: string; plan?: string } | null>(null);
@@ -105,7 +179,7 @@ function SidebarUser() {
   };
 
   const initial = (user?.name || user?.email || 'U')[0].toUpperCase();
-  const planLabel = user?.plan === 'free' ? 'Free Plan' : user?.plan === 'pro' ? 'Pro Plan' : user?.plan === 'business' ? 'Business Plan' : user?.plan || 'Free Plan';
+  const planLabel = user?.plan === 'free' ? 'Free plan' : user?.plan === 'pro' ? 'Pro plan' : user?.plan === 'business' ? 'Business plan' : user?.plan || 'Free plan';
 
   return (
     <div className="px-5 py-4 border-t border-gray-100">
@@ -131,7 +205,21 @@ export function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { plan } = usePlan();
-  const mainNav = useNavItems();
+  const sections = useNavSections();
+  // Ids of sections the user collapsed, persisted in localStorage. The server snapshot
+  // (and first client render) uses the defaults so hydration stays consistent.
+  const collapsedRaw = useSyncExternalStore(subscribeCollapsed, readCollapsedRaw, () => null);
+  const collapsed = useMemo(() => parseCollapsed(collapsedRaw), [collapsedRaw]);
+
+  const toggleSection = (id: string) => {
+    const next = collapsed.includes(id) ? collapsed.filter((v) => v !== id) : [...collapsed, id];
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    } catch {
+      // ignore unavailable storage
+    }
+    window.dispatchEvent(new Event(COLLAPSED_EVENT));
+  };
 
   // Close sidebar on route change (mobile)
   const prevPathname = useRef(pathname);
@@ -143,9 +231,7 @@ export function Sidebar() {
   }, [pathname]);
 
   const NavLink = ({ item }: { item: NavItem }) => {
-    const isActive = item.href === "/dashboard"
-      ? pathname === "/dashboard"
-      : pathname.startsWith(item.href);
+    const isActive = isItemActive(pathname, item.href);
     const locked = item.feature ? !canAccessFeature(plan, item.feature) : false;
     return (
       <Link
@@ -224,23 +310,37 @@ export function Sidebar() {
 
         {/* Nav — single scrollable area */}
         <nav aria-label="Main navigation" className="flex-1 px-3 py-3 overflow-y-auto scrollbar-hide">
-          <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-gray-400" aria-hidden="true">Menu</p>
-          <ul className="space-y-0.5" role="list">
-            {mainNav.map((item) => (
-              <li key={item.href}>
-                <NavLink item={item} />
-              </li>
-            ))}
-          </ul>
-          <div className="my-3 mx-3 border-t border-gray-100" />
-          <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-gray-400" aria-hidden="true">More</p>
-          <ul className="space-y-0.5" role="list">
-            {bottomNav.map((item) => (
-              <li key={item.href}>
-                <NavLink item={item} />
-              </li>
-            ))}
-          </ul>
+          {sections.map((section) => {
+            const hasActive = section.items.some((item) => isItemActive(pathname, item.href));
+            const isCollapsed = section.collapsible && collapsed.includes(section.id) && !hasActive;
+            const listId = `nav-section-${section.id}`;
+            return (
+              <div key={section.id} className={section.label ? "mt-3" : undefined}>
+                {section.label && section.collapsible && (
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
+                    aria-expanded={!isCollapsed}
+                    aria-controls={listId}
+                    className="flex w-full items-center justify-between px-3 py-1.5 mb-0.5 rounded-md text-[10px] font-semibold uppercase tracking-widest text-gray-500 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
+                  >
+                    {section.label}
+                    <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", isCollapsed ? "-rotate-90" : "")} aria-hidden="true" />
+                  </button>
+                )}
+                {section.label && !section.collapsible && (
+                  <p className="px-3 py-1.5 mb-0.5 text-[10px] font-semibold uppercase tracking-widest text-gray-500">{section.label}</p>
+                )}
+                <ul id={listId} className="space-y-0.5" role="list" hidden={isCollapsed}>
+                  {section.items.map((item) => (
+                    <li key={item.href}>
+                      <NavLink item={item} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
           <div className="my-3 mx-3 border-t border-gray-100" />
           <a
             href="https://docs.hostfi.ai"
@@ -249,7 +349,7 @@ export function Sidebar() {
             className="flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-all duration-150"
           >
             <BookOpen className="w-[18px] h-[18px]" aria-hidden="true" />
-            Help & Docs
+            Help & docs
             <ExternalLink className="w-3 h-3 ml-auto text-gray-300" aria-hidden="true" />
           </a>
         </nav>
