@@ -101,7 +101,7 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
               <a href="/api/integrations/google/auth" className="w-full py-3 text-sm font-semibold text-white bg-[#4285F4] hover:bg-[#3574D4] rounded-xl transition-colors flex items-center justify-center gap-2">
                 Connect Google Account <ExternalLink className="w-4 h-4" />
               </a>
-              <p className="text-center text-[10px] text-gray-400">You&apos;ll be redirected to Google to authorize access.</p>
+              <p className="text-center text-[10px] text-gray-500">You&apos;ll be redirected to Google to authorize access.</p>
             </div>
           )}
 
@@ -159,7 +159,7 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
                     mode="folder"
                     onSelect={handleFolderSelect}
                     autoRefreshToken
-                    buttonText={changingFolder ? "Changing..." : "Change Folder"}
+                    buttonText={changingFolder ? "Changing..." : "Change folder"}
                     className="flex-1 py-2.5 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                   />
                 </div>
@@ -177,7 +177,7 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-gray-500">File types</span>
-                  <span className="font-medium text-gray-700">Receipts, Reports</span>
+                  <span className="font-medium text-gray-700">Receipts, reports</span>
                 </div>
               </div>
 

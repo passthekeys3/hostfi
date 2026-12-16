@@ -199,7 +199,7 @@ export function AutomationWebhookModal({
               );
             })}
           </div>
-          <div className="flex justify-between text-[10px] text-gray-400 px-1">
+          <div className="flex justify-between text-[10px] text-gray-500 px-1">
             {stepLabels.map(l => <span key={l}>{l}</span>)}
           </div>
         </div>
@@ -229,7 +229,7 @@ export function AutomationWebhookModal({
                 ))}
               </div>
               <button onClick={() => setStep("connect")} disabled={!selectedTemplate} className={cn("w-full py-3 text-sm font-semibold text-white", theme.primaryButton, "disabled:bg-gray-200 disabled:text-gray-400 rounded-xl transition-colors")}>
-                Next: Enter Webhook URL
+                Next: Enter webhook URL
               </button>
             </div>
           )}
@@ -240,7 +240,7 @@ export function AutomationWebhookModal({
                 <div className={`w-16 h-16 ${theme.iconBox} rounded-2xl flex items-center justify-center mx-auto mb-4`}>
                   <Link2 className={`w-8 h-8 ${theme.iconText}`} />
                 </div>
-                <h4 className="text-sm font-semibold text-gray-900 mb-2">Enter Webhook URL</h4>
+                <h4 className="text-sm font-semibold text-gray-900 mb-2">Enter webhook URL</h4>
                 <p className="text-xs text-gray-500">{connectHint}</p>
               </div>
 
@@ -253,7 +253,7 @@ export function AutomationWebhookModal({
                   placeholder={urlPlaceholder}
                   className={`w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 ${theme.inputFocus} focus:outline-none`}
                 />
-                <p className="mt-1.5 text-[11px] text-gray-400">
+                <p className="mt-1.5 text-[11px] text-gray-500">
                   {urlInstructions}
                 </p>
               </div>
@@ -320,7 +320,7 @@ export function AutomationWebhookModal({
                         <input type="checkbox" checked={customEvents.includes(event.id)} onChange={() => handleToggleCustomEvent(event.id)} className={theme.accent} />
                         <div className="flex-1">
                           <p className="text-xs font-medium text-gray-900">{event.label}</p>
-                          <p className="text-[10px] text-gray-400 font-mono">{event.id}</p>
+                          <p className="text-[10px] text-gray-500 font-mono">{event.id}</p>
                         </div>
                       </label>
                     ))}
@@ -336,7 +336,7 @@ export function AutomationWebhookModal({
                         <div key={eventId} className="flex items-center gap-2 text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded-lg">
                           <Check className="w-3.5 h-3.5 text-teal-500" />
                           <span>{event?.label || eventId}</span>
-                          <span className="text-gray-400 font-mono text-[10px]">({eventId})</span>
+                          <span className="text-gray-500 font-mono text-[10px]">({eventId})</span>
                         </div>
                       );
                     })}
@@ -347,7 +347,7 @@ export function AutomationWebhookModal({
               <div className="flex gap-3">
                 <button onClick={() => setStep("connect")} className="flex-1 py-3 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Back</button>
                 <button onClick={handleCreateWebhook} disabled={syncing || (isCustom && customEvents.length === 0)} className="flex-1 py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 disabled:bg-gray-200 disabled:text-gray-400 rounded-xl transition-colors flex items-center justify-center gap-2">
-                  {syncing ? <><RefreshCw className="w-4 h-4 animate-spin" /> Creating...</> : "Create Webhook"}
+                  {syncing ? <><RefreshCw className="w-4 h-4 animate-spin" /> Creating...</> : "Create webhook"}
                 </button>
               </div>
             </div>
@@ -359,7 +359,7 @@ export function AutomationWebhookModal({
                 <div className="w-16 h-16 bg-teal-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <Check className="w-8 h-8 text-teal-500" />
                 </div>
-                <h4 className="text-lg font-semibold text-gray-900">Webhook Created!</h4>
+                <h4 className="text-lg font-semibold text-gray-900">Webhook created!</h4>
                 <p className="text-sm text-gray-500 mt-1">{successMessage}</p>
               </div>
 
@@ -388,7 +388,7 @@ export function AutomationWebhookModal({
 
               <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-amber-800">Signing Secret</span>
+                  <span className="text-xs font-medium text-amber-800">Signing secret</span>
                   <div className="flex items-center gap-1">
                     <button onClick={() => setShowSecret(!showSecret)} className="p-1 hover:bg-amber-100 rounded transition-colors" aria-label={showSecret ? "Hide secret" : "Show secret"}>
                       {showSecret ? <EyeOff className="w-3.5 h-3.5 text-amber-700" /> : <Eye className="w-3.5 h-3.5 text-amber-700" />}

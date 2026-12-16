@@ -11,6 +11,7 @@ import { OnboardingGate } from "@/components/onboarding-gate";
 import { DuplicateAlert } from "@/components/duplicate-alert";
 import { useDashboardData } from "@/hooks/useDashboardData";
 
+import { PageHeader } from "@/components/page-header";
 // Welcome checklist component for new users
 function WelcomeChecklist({ 
   hasProperty, 
@@ -152,7 +153,7 @@ export default function DashboardPage() {
     }
   }, []);
 
-  // Current month filter for "Monthly Spend" card (must be before early returns)
+  // Current month filter for "Monthly spend" card (must be before early returns)
   const [currentMonthStr, setCurrentMonthStr] = useState<string>('');
   useEffect(() => {
     const now = new Date();
@@ -248,38 +249,41 @@ export default function DashboardPage() {
       )}
 
       {/* Header */}
-      <div className="flex items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-gray-600 mt-1.5 sm:mt-2 text-sm leading-relaxed">Overview of Your Properties</p>
-        </div>
-        <div className="hidden sm:flex gap-3">
-          <Link 
-            href="/dashboard/properties/new" 
-            className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[40px] transition-colors hover:bg-gray-800"
-          >
-            <Plus className="w-4 h-4" /> Add Property
-          </Link>
-          <Link 
-            href="/dashboard/expenses/new" 
-            className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-xl text-sm min-h-[40px] transition-colors hover:bg-gray-200"
-          >
-            <Receipt className="w-4 h-4" /> Add Expense
-          </Link>
-        </div>
-        {/* Mobile: compact add button */}
-        <Link 
-          href="/dashboard/expenses/new" 
-          className="sm:hidden flex items-center justify-center w-11 h-11 bg-gray-900 text-white rounded-xl transition-colors hover:bg-gray-800 active:scale-95"
-        >
-          <Plus className="w-5 h-5" />
-        </Link>
-      </div>
+      <PageHeader
+        title="Overview"
+        subtitle="Overview of your properties"
+        actions={
+          <>
+            <div className="hidden sm:flex gap-3">
+              <Link
+                href="/dashboard/properties/new"
+                className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[40px] transition-colors hover:bg-gray-800"
+              >
+                <Plus className="w-4 h-4" /> Add property
+              </Link>
+              <Link
+                href="/dashboard/expenses/new"
+                className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-xl text-sm min-h-[40px] transition-colors hover:bg-gray-200"
+              >
+                <Receipt className="w-4 h-4" /> Add expense
+              </Link>
+            </div>
+            {/* Mobile: compact add button */}
+            <Link
+              href="/dashboard/expenses/new"
+              aria-label="Add expense"
+              className="sm:hidden flex items-center justify-center w-11 h-11 bg-gray-900 text-white rounded-xl transition-colors hover:bg-gray-800 active:scale-95"
+            >
+              <Plus className="w-5 h-5" />
+            </Link>
+          </>
+        }
+      />
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         <StatCard
-          title="Revenue This Month"
+          title="Revenue this month"
           value={formatCurrency(totalRevenue)}
           subtitle={monthLabel ? `Net payouts, ${monthLabel}` : 'Net payouts'}
           icon={Wallet}
@@ -287,7 +291,7 @@ export default function DashboardPage() {
           href="/dashboard/revenue"
         />
         <StatCard
-          title="Spend This Month"
+          title="Spend this month"
           value={formatCurrency(totalSpend)}
           subtitle={monthLabel ? `Cash expenses, ${monthLabel}` : 'Cash expenses'}
           icon={DollarSign}
@@ -295,7 +299,7 @@ export default function DashboardPage() {
           href="/dashboard/expenses"
         />
         <StatCard
-          title="Net Profit This Month"
+          title="Net profit this month"
           value={(netProfit < 0 ? '-' : '') + formatCurrency(Math.abs(netProfit))}
           subtitle={monthLabel ? `Net payouts minus cash expenses, ${monthLabel}` : 'Net payouts minus cash expenses'}
           icon={TrendingUp}
@@ -311,7 +315,7 @@ export default function DashboardPage() {
           href="/dashboard/properties"
         />
         <StatCard
-          title="Unpaid Bills"
+          title="Unpaid bills"
           value={String(pendingExpenses.length + overdueExpenses.length)}
           subtitle={overdueExpenses.length > 0 ? `${overdueExpenses.length} overdue` : 'Pending, none overdue'}
           icon={Receipt}
@@ -337,7 +341,7 @@ export default function DashboardPage() {
       {/* Recent Expenses Section */}
       <section aria-labelledby="recent-expenses-heading" className="space-y-5">
         <div className="flex items-center justify-between">
-          <h2 id="recent-expenses-heading" className="text-sm font-semibold uppercase tracking-widest text-gray-400">Recent Expenses</h2>
+          <h2 id="recent-expenses-heading" className="text-sm font-semibold uppercase tracking-widest text-gray-500">Recent expenses</h2>
           <Link href="/dashboard/expenses" className="text-sm font-medium text-accent hover:text-teal-700 transition-colors duration-200">
             View all →
           </Link>
@@ -460,7 +464,7 @@ export default function DashboardPage() {
                   href="/dashboard/expenses/new"
                   className="inline-flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm hover:bg-gray-800 transition-colors"
                 >
-                  <Plus className="w-4 h-4" /> Add Expense
+                  <Plus className="w-4 h-4" /> Add expense
                 </Link>
               </div>
             </div>
@@ -468,7 +472,7 @@ export default function DashboardPage() {
             <div className="opacity-60 pointer-events-none select-none" aria-hidden="true">
               <div className="bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm">
                 <div className="px-5 py-3 border-b border-gray-100">
-                  <p className="text-sm font-semibold uppercase tracking-widest text-gray-400">Recent Expenses</p>
+                  <p className="text-sm font-semibold uppercase tracking-widest text-gray-500">Recent expenses</p>
                 </div>
                 {[
                   { desc: "SoCalEdison", cat: "Utility", prop: "Unit 4B · Mar 15", amount: "$187.40", color: "bg-yellow-50 border-yellow-200" },
@@ -487,7 +491,7 @@ export default function DashboardPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-semibold tabular-nums">{item.amount}</p>
-                      <p className="text-[10px] text-gray-400">{item.cat}</p>
+                      <p className="text-[10px] text-gray-500">{item.cat}</p>
                     </div>
                   </div>
                 ))}

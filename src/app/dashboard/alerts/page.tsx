@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { PageHeader } from "@/components/page-header";
 const ALERT_ICONS: Record<string, typeof Clock> = {
   due_soon: Clock,
   overdue: AlertTriangle,
@@ -148,31 +149,33 @@ function AlertsPageContent() {
   return (
     <div className="space-y-10">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Alerts</h1>
-            {unreadCount > 0 && (
-              <span className={cn(
-                "px-2.5 py-0.5 text-xs font-bold rounded-full",
-                urgentUnread > 0 
-                  ? "bg-rose-500 text-white shadow-[0_2px_8px_rgba(239,68,68,0.3)]" 
-                  : "bg-gray-100 text-muted-foreground"
-              )}>
-                {unreadCount} unread
-              </span>
-            )}
-          </div>
-          <p className="text-muted-foreground mt-2 leading-relaxed">Stay on top of your bills and expenses</p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Alerts"
+        subtitle={
+          <>
+            Stay on top of your bills and expenses
+    {unreadCount > 0 && (
+      <span className={cn(
+                "ml-3 align-middle",
+        "px-2.5 py-0.5 text-xs font-bold rounded-full",
+        urgentUnread > 0 
+          ? "bg-rose-500 text-white shadow-[0_2px_8px_rgba(239,68,68,0.3)]" 
+          : "bg-gray-100 text-muted-foreground"
+      )}>
+        {unreadCount} unread
+      </span>
+    )}
+          </>
+        }
+        actions={
+          <>
           {unreadCount > 0 && (
             <button
               onClick={markAllRead}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition-all duration-200 min-h-[40px]"
             >
               <CheckCheck className="w-4 h-4" />
-              <span className="hidden sm:inline">Mark All Read</span>
+              <span className="hidden sm:inline">Mark all read</span>
             </button>
           )}
           <button
@@ -190,8 +193,9 @@ function AlertsPageContent() {
             <Settings2 className="w-4 h-4" />
             <span className="hidden sm:inline">Settings</span>
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Settings Panel */}
       {showSettings && (
@@ -201,7 +205,7 @@ function AlertsPageContent() {
             boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 6px rgba(0, 0, 0, 0.02)',
           }}
         >
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Alert Preferences</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Alert preferences</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {(['due_soon', 'overdue', 'unusual_amount', 'missing_bill', 'new_parsed'] as const).map(type => (
               <label key={type} className="flex items-center gap-3 cursor-pointer group">
@@ -322,7 +326,7 @@ function AlertsPageContent() {
                         className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-3 transition-colors duration-200 font-medium"
                       >
                         {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        {isExpanded ? 'Less' : 'View Details'}
+                        {isExpanded ? 'Less' : 'View details'}
                       </button>
                       {isExpanded && (
                         <div className="mt-4 space-y-3 text-sm">
@@ -337,7 +341,7 @@ function AlertsPageContent() {
                           </div>
                           {anomaly.seasonal_context && (
                             <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 text-xs text-blue-700">
-                              <p className="font-medium mb-1.5 flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> Seasonal Context</p>
+                              <p className="font-medium mb-1.5 flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> Seasonal context</p>
                               {anomaly.seasonal_context}
                             </div>
                           )}
@@ -430,18 +434,18 @@ function AlertsPageContent() {
                               <div className="flex justify-between">
                                 <span className="text-muted-foreground">Property</span>
                                 <span className="font-medium text-gray-700">
-                                  {properties.find(p => p.id === alert.property_id)?.name || 'Unknown Property'}
+                                  {properties.find(p => p.id === alert.property_id)?.name || 'Unknown property'}
                                 </span>
                               </div>
                               {alert.type === 'due_soon' && (
                                 <div className="flex justify-between">
-                                  <span className="text-muted-foreground">Action Needed</span>
+                                  <span className="text-muted-foreground">Action needed</span>
                                   <span className="font-medium text-amber-600">Pay before due date</span>
                                 </div>
                               )}
                               {alert.type === 'overdue' && (
                                 <div className="flex justify-between">
-                                  <span className="text-muted-foreground">Action Needed</span>
+                                  <span className="text-muted-foreground">Action needed</span>
                                   <span className="font-medium text-rose-600">Pay immediately to avoid late fees</span>
                                 </div>
                               )}
@@ -461,8 +465,8 @@ function AlertsPageContent() {
                           )}
                           {alert.type === 'new_parsed' && (
                             <div className="bg-teal-50/50 border border-teal-100 rounded-xl p-4 text-xs text-teal-700">
-                              <p className="font-medium mb-1">Parsed Bills Ready</p>
-                              <p>Head to your Inbox to review and approve the parsed bills before they&apos;re added to your expenses.</p>
+                              <p className="font-medium mb-1">Parsed bills ready</p>
+                              <p>Head to your inbox to review and approve the parsed bills before they&apos;re added to your expenses.</p>
                             </div>
                           )}
                           <div className="flex items-center gap-2 pt-1">

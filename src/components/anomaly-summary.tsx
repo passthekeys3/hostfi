@@ -19,7 +19,7 @@ export function AnomalySummary() {
           <div className="w-8 h-8 bg-violet-500/10 rounded-full flex items-center justify-center">
             <Search className="w-4 h-4 text-violet-600" />
           </div>
-          <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">AI-Detected Anomalies</h2>
+          <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">AI-detected anomalies</h2>
         </div>
         <Link href="/dashboard/alerts?filter=anomalies" className="flex items-center gap-1 text-xs text-accent hover:underline">
           View all <ArrowRight className="w-3 h-3" />

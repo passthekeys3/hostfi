@@ -29,7 +29,7 @@ export const REVENUE_SOURCES: { value: RevenueSource; label: string; color: stri
   { value: 'airbnb', label: 'Airbnb', color: '#FF5A5F' },
   { value: 'vrbo', label: 'VRBO', color: '#3D5A80' },
   { value: 'booking', label: 'Booking.com', color: '#003580' },
-  { value: 'direct', label: 'Direct Booking', color: '#10B981' },
+  { value: 'direct', label: 'Direct booking', color: '#10B981' },
   { value: 'other', label: 'Other', color: '#6B7280' },
 ];
 

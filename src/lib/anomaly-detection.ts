@@ -238,10 +238,10 @@ export function detectAnomaliesFromData(data: MonthlyBill[]): AnomalyResult[] {
 
 export const ANOMALY_TYPE_CONFIG: Record<AnomalyType, { label: string; color: string; bgColor: string; borderColor: string; icon: LucideIcon }> = {
   spike: { label: 'Spike', color: 'text-orange-600', bgColor: 'bg-orange-400/10', borderColor: 'border-orange-400/30', icon: TrendingUp },
-  unusual_pattern: { label: 'Unusual Pattern', color: 'text-amber-600', bgColor: 'bg-amber-400/10', borderColor: 'border-amber-400/30', icon: BarChart3 },
-  possible_leak: { label: 'Possible Leak', color: 'text-red-600', bgColor: 'bg-red-400/10', borderColor: 'border-red-400/30', icon: Droplets },
-  rate_increase: { label: 'Rate Increase', color: 'text-blue-600', bgColor: 'bg-blue-400/10', borderColor: 'border-blue-400/30', icon: DollarSign },
-  new_high: { label: 'New High', color: 'text-violet-600', bgColor: 'bg-violet-400/10', borderColor: 'border-violet-400/30', icon: Mountain },
+  unusual_pattern: { label: 'Unusual pattern', color: 'text-amber-600', bgColor: 'bg-amber-400/10', borderColor: 'border-amber-400/30', icon: BarChart3 },
+  possible_leak: { label: 'Possible leak', color: 'text-red-600', bgColor: 'bg-red-400/10', borderColor: 'border-red-400/30', icon: Droplets },
+  rate_increase: { label: 'Rate increase', color: 'text-blue-600', bgColor: 'bg-blue-400/10', borderColor: 'border-blue-400/30', icon: DollarSign },
+  new_high: { label: 'New high', color: 'text-violet-600', bgColor: 'bg-violet-400/10', borderColor: 'border-violet-400/30', icon: Mountain },
 };
 
 export const SEVERITY_CONFIG: Record<AnomalySeverity, { label: string; color: string; bgColor: string }> = {

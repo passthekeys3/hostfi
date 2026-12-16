@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Import Expenses | HostFi",
+  title: "Import — HostFi",
   description: "Import expenses from CSV files into HostFi",
 };
 

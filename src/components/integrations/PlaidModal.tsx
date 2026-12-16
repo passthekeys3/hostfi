@@ -245,7 +245,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
             <Image src="/logos/plaid.svg" alt="Plaid" width={40} height={40} className="rounded-xl object-contain" />
             <div>
               <h2 id={titleId} className="text-base font-semibold text-gray-900">
-                {step === "connected" ? "Bank Connections" : "Connect Bank Account"}
+                {step === "connected" ? "Bank connections" : "Connect bank account"}
               </h2>
               <p className="text-xs text-gray-600 mt-0.5">Powered by Plaid</p>
             </div>
@@ -293,7 +293,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                     <div className="flex items-center gap-2.5">
                       <Landmark className="w-4 h-4 text-gray-500" />
                       <div>
-                        <p className="text-sm font-medium text-gray-900">{item.institution_name || "Bank Account"}</p>
+                        <p className="text-sm font-medium text-gray-900">{item.institution_name || "Bank account"}</p>
                         <p className="text-[11px] text-gray-500">
                           {item.last_synced_at
                             ? `Last synced ${new Date(item.last_synced_at).toLocaleDateString()} at ${new Date(item.last_synced_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
@@ -321,7 +321,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                             <CreditCard className="w-3 h-3 text-gray-400" />
                             <span className="text-gray-700">
                               {acct.account_name || "Account"}
-                              {acct.account_mask ? <span className="text-gray-400 ml-1">••{acct.account_mask}</span> : ""}
+                              {acct.account_mask ? <span className="text-gray-500 ml-1">••{acct.account_mask}</span> : ""}
                             </span>
                           </div>
                           <span className="text-gray-500 truncate max-w-[120px]">
@@ -366,7 +366,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                   {syncing ? (
                     <><Loader2 className="w-4 h-4 animate-spin" /> Syncing...</>
                   ) : (
-                    <><RefreshCw className="w-4 h-4" /> Sync Transactions</>
+                    <><RefreshCw className="w-4 h-4" /> Sync transactions</>
                   )}
                 </button>
 
@@ -385,7 +385,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                   {disconnecting ? (
                     <><Loader2 className="w-4 h-4 animate-spin" /> Disconnecting...</>
                   ) : (
-                    <><Unlink className="w-4 h-4" /> Disconnect {existingItems.length > 1 ? "All Banks" : "Bank"}</>
+                    <><Unlink className="w-4 h-4" /> Disconnect {existingItems.length > 1 ? "All banks" : "Bank"}</>
                   )}
                 </button>
               </div>
@@ -396,11 +396,11 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
           {step === "intro" && (
             <div className="space-y-6">
               <div className="space-y-4">
-                <h4 className="text-sm font-semibold text-gray-900">Auto-Import Bank Transactions</h4>
+                <h4 className="text-sm font-semibold text-gray-900">Auto-import bank transactions</h4>
                 {[
-                  { icon: CreditCard, label: "Automatic Categorization", desc: "Transactions are matched to properties and categorized by AI" },
-                  { icon: ArrowRight, label: "Real-Time Sync", desc: "New transactions appear within hours — no manual entry" },
-                  { icon: Shield, label: "Bank-Level Security", desc: "Plaid connects to 12,000+ institutions with 256-bit encryption" },
+                  { icon: CreditCard, label: "Automatic categorization", desc: "Transactions are matched to properties and categorized by AI" },
+                  { icon: ArrowRight, label: "Real-time sync", desc: "New transactions appear within hours — no manual entry" },
+                  { icon: Shield, label: "Bank-level security", desc: "Plaid connects to 12,000+ institutions with 256-bit encryption" },
                 ].map((item, i) => (
                   <div key={i} className="flex items-start gap-3">
                     <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center shrink-0 mt-0.5">
@@ -420,7 +420,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
               </div>
 
               <div className="bg-gray-50 rounded-xl p-4">
-                <p className="text-xs font-medium text-gray-700 mb-2">Supported Banks</p>
+                <p className="text-xs font-medium text-gray-700 mb-2">Supported banks</p>
                 <div className="flex flex-wrap gap-2">
                   {["Chase", "Bank of America", "Wells Fargo", "Citi", "Capital One", "US Bank", "PNC", "12,000+ more"].map((bank) => (
                     <span key={bank} className="px-2.5 py-1 text-[11px] font-medium text-gray-600 bg-white border border-gray-200 rounded-lg">{bank}</span>
@@ -444,7 +444,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 <div className="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <Landmark className="w-8 h-8 text-gray-700" />
                 </div>
-                <h4 className="text-sm font-semibold text-gray-900 mb-2">Connect Your Bank</h4>
+                <h4 className="text-sm font-semibold text-gray-900 mb-2">Connect your bank</h4>
                 <p className="text-xs text-gray-500">Select your bank and sign in securely through Plaid</p>
               </div>
 
@@ -460,7 +460,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 Back
               </button>
 
-              <p className="text-center text-[10px] text-gray-400">
+              <p className="text-center text-[10px] text-gray-500">
                 By connecting, you agree to Plaid&apos;s <a href="https://plaid.com/legal/#end-user-privacy-policy" target="_blank" rel="noopener noreferrer" className="underline">End User Privacy Policy</a>
               </p>
             </div>
@@ -516,7 +516,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <Link2 className="w-4 h-4 text-teal-500" />
-                  <h4 className="text-sm font-semibold text-gray-900">Link Accounts to Properties</h4>
+                  <h4 className="text-sm font-semibold text-gray-900">Link accounts to properties</h4>
                 </div>
                 <p className="text-xs text-gray-500">
                   Map each bank account to a property so transactions are automatically assigned. You can skip this and assign later.
@@ -532,7 +532,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                         <CreditCard className="w-3.5 h-3.5 text-gray-400" />
                         <p className="text-xs font-medium text-gray-900">
                           {account.name}
-                          {account.mask ? <span className="text-gray-400 ml-1">••{account.mask}</span> : ""}
+                          {account.mask ? <span className="text-gray-500 ml-1">••{account.mask}</span> : ""}
                         </p>
                       </div>
                       <select
@@ -575,7 +575,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                   disabled={savingMappings || importing}
                   className="flex-1 py-3 text-sm font-semibold text-white bg-gray-900 hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-500 rounded-xl transition-colors"
                 >
-                  {savingMappings ? "Saving..." : importing ? "Importing..." : "Import Transactions"}
+                  {savingMappings ? "Saving..." : importing ? "Importing..." : "Import transactions"}
                 </button>
               </div>
             </div>
@@ -588,7 +588,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 <Check className="w-8 h-8 text-teal-500" />
               </div>
               <div>
-                <h4 className="text-lg font-semibold text-gray-900">Bank Connected</h4>
+                <h4 className="text-lg font-semibold text-gray-900">Bank connected</h4>
                 <p className="text-sm text-gray-500 mt-1">
                   {institution?.name || "Your bank"} is now syncing {selectedAccounts.size} account{selectedAccounts.size !== 1 ? "s" : ""}.
                 </p>
@@ -604,7 +604,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 </div>
                 {Object.values(accountPropertyMap).some(v => v) && (
                   <div className="flex justify-between">
-                    <span className="text-gray-500">Linked Properties</span>
+                    <span className="text-gray-500">Linked properties</span>
                     <span className="font-medium text-gray-700">
                       {Object.values(accountPropertyMap).filter(v => v).length}
                     </span>
@@ -612,10 +612,10 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 )}
                 <div className="flex justify-between">
                   <span className="text-gray-500">Sync</span>
-                  <span className="font-medium text-teal-600">Active -- Real-Time</span>
+                  <span className="font-medium text-teal-600">Active -- real-time</span>
                 </div>
               </div>
-              <p className="text-xs text-gray-500">{txnCount > 0 ? `${txnCount} transactions imported and auto-categorized.` : "Transactions will appear in your Expenses shortly."} HostFi will match them to your properties.</p>
+              <p className="text-xs text-gray-500">{txnCount > 0 ? `${txnCount} transactions imported and auto-categorized.` : "Transactions will appear in your expenses shortly."} HostFi will match them to your properties.</p>
               <button onClick={onClose} className="w-full py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-xl transition-colors">
                 Done
               </button>

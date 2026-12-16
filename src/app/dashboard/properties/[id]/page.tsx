@@ -6,15 +6,16 @@ import { useRouter } from "next/navigation";
 import { notFound } from "next/navigation";
 import { EXPENSE_CATEGORY_CONFIG, isCashExpense } from "@/lib/expense-categories";
 import { cn, getPropertyTypeLabel, formatCurrency, plural } from "@/lib/utils";
-import { ArrowLeft, MapPin, Plus, Bed, Bath, Ruler, Building2, Landmark, Mail, TrendingUp, DollarSign, Calendar, Pencil, X, Trash2 } from "lucide-react";
+import { MapPin, Plus, Bed, Bath, Ruler, Building2, Landmark, Mail, TrendingUp, DollarSign, Calendar, Pencil, X, Trash2 } from "lucide-react";
 import { PropertyExportBar } from "@/components/property-export-bar";
 import { useDashboardData } from "@/hooks/useDashboardData";
 
+import { PageHeader } from "@/components/page-header";
 const PROPERTY_TYPES = [
-  { value: "str", label: "Short-Term Rental" },
-  { value: "ltr", label: "Long-Term Rental" },
-  { value: "primary", label: "Primary Residence" },
-  { value: "arbitrage", label: "Rental Arbitrage" },
+  { value: "str", label: "Short-term rental" },
+  { value: "ltr", label: "Long-term rental" },
+  { value: "primary", label: "Primary residence" },
+  { value: "arbitrage", label: "Rental arbitrage" },
 ];
 
 function getExpensesByCategory(expenses: { category: string; amount: number }[]): Record<string, number> {
@@ -178,35 +179,34 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-10">
-      <div className="flex items-start gap-3 sm:gap-4">
-        <Link href="/dashboard/properties" className="p-2 hover:bg-gray-100 rounded-xl transition-colors duration-150 shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center">
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight truncate">{property.name}</h1>
-            <div className="flex items-center gap-2 shrink-0">
+      <PageHeader
+        title={property.name}
+        back={{ href: "/dashboard/properties", label: "Back to properties" }}
+        subtitle={
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
               <span className={cn("w-2 h-2 rounded-full", property.status === 'active' ? 'bg-teal-500' : 'bg-gray-300')} />
               <span className="text-xs text-muted-foreground capitalize">{property.status}</span>
-              <button
-                onClick={() => setShowEditModal(true)}
-                className="ml-2 p-2 hover:bg-gray-100 rounded-lg transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
-                title="Edit property"
-              >
-                <Pencil className="w-4 h-4 text-gray-400" />
-              </button>
+            </div>
+            <div className="flex items-start gap-1.5 text-muted-foreground text-sm">
+              <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="break-words">{property.address_line1}{property.address_line2 ? `, ${property.address_line2}` : ''}, {property.city}, {property.state} {property.zip}</span>
             </div>
           </div>
-          <div className="flex items-start gap-1.5 text-muted-foreground mt-2 text-sm">
-            <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
-            <span className="break-words">{property.address_line1}{property.address_line2 ? `, ${property.address_line2}` : ''}, {property.city}, {property.state} {property.zip}</span>
-          </div>
-        </div>
-      </div>
+        }
+        actions={
+          <button
+            onClick={() => setShowEditModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors min-h-[44px]"
+          >
+            <Pencil className="w-4 h-4" aria-hidden="true" /> Edit property
+          </button>
+        }
+      />
 
       {/* Property Details */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-6">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-4">Property Details</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-4">Property details</p>
         <div className="flex flex-wrap gap-6">
           <div className="flex items-center gap-2 text-sm">
             <Bed className="w-4 h-4 text-muted-foreground" />
@@ -255,7 +255,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
           <p className="text-base sm:text-lg font-semibold mt-1">{formatCurrency(totalExpenses)}</p>
         </div>
         <div className="bg-white rounded-xl sm:rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-4 sm:p-6">
-          <p className="text-[11px] sm:text-xs font-medium uppercase tracking-wide text-muted-foreground">Net Profit</p>
+          <p className="text-[11px] sm:text-xs font-medium uppercase tracking-wide text-muted-foreground">Net profit</p>
           <p className={cn("text-base sm:text-lg font-semibold mt-1", netProfit >= 0 ? "text-teal-600" : "text-rose-600")}>{netProfit >= 0 ? '' : '-'}{formatCurrency(Math.abs(netProfit))}</p>
         </div>
       </div>
@@ -264,25 +264,25 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       {propertyRevenue.length > 0 && (
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-400 flex items-center gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 flex items-center gap-2">
               <TrendingUp className="w-4 h-4" /> Revenue
             </h2>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-gray-100">
             <div className="bg-white p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Gross Revenue</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Gross revenue</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{formatCurrency(totalRevenue)}</p>
             </div>
             <div className="bg-white p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Net Payouts</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Net payouts</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{formatCurrency(totalNetRevenue)}</p>
             </div>
             <div className="bg-white p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Bookings</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Bookings</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{propertyRevenue.length}</p>
             </div>
             <div className="bg-white p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Net Profit</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Net profit</p>
               <p className={cn("text-lg font-bold mt-1", netProfit >= 0 ? "text-teal-600" : "text-rose-600")}>
                 {netProfit >= 0 ? '' : '-'}{formatCurrency(Math.abs(netProfit))}
               </p>
@@ -294,7 +294,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-gray-900 truncate">{r.guest_name || 'Guest'}</p>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-gray-500">
                       {r.check_in ? new Date(r.check_in + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}
                       {r.check_out ? ` → ${new Date(r.check_out + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
                     </span>
@@ -306,7 +306,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                 <div className="text-right shrink-0 ml-4">
                   <p className="text-sm font-semibold text-gray-900">{formatCurrency(r.amount ?? 0)}</p>
                   {(r.platform_fee ?? 0) > 0 && (
-                    <p className="text-[11px] text-gray-400">-{formatCurrency(r.platform_fee ?? 0)} fees</p>
+                    <p className="text-[11px] text-gray-500">-{formatCurrency(r.platform_fee ?? 0)} fees</p>
                   )}
                 </div>
               </div>
@@ -324,21 +324,21 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       {propertyExpenses.length > 0 && (
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-400 flex items-center gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 flex items-center gap-2">
               <DollarSign className="w-4 h-4" /> Expenses
             </h2>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-gray-100">
             <div className="bg-white p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Total Expenses</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Total expenses</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{formatCurrency(totalExpenses)}</p>
             </div>
             <div className="bg-white p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Transactions</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Transactions</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{propertyExpenses.length}</p>
             </div>
             <div className="bg-white p-4 col-span-2 sm:col-span-1">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">Top Category</p>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500">Top category</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{topCategories.length > 0 ? (EXPENSE_CATEGORY_CONFIG[topCategories[0][0] as keyof typeof EXPENSE_CATEGORY_CONFIG]?.label || topCategories[0][0]) : '—'}</p>
             </div>
           </div>
@@ -372,7 +372,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">{e.vendor || e.description}</p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-gray-500">
                           {e.date ? new Date(e.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 capitalize">{config?.label || e.category}</span>
@@ -396,8 +396,8 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       {spendData.some(v => v > 0) && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-400">Monthly Spend</h2>
-            <span className="text-[11px] text-gray-400">Last 5 Months</span>
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Monthly spend</h2>
+            <span className="text-[11px] text-gray-500">Last 5 months</span>
           </div>
           <div className="flex items-end gap-4" style={{ height: 200 }}>
             {months.map((month, i) => {
@@ -409,7 +409,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                     {formatCurrency(spendData[i])}
                   </span>
                   <div className={cn("w-full max-w-[52px] rounded-t-lg", isCurrent ? "bg-teal-500" : "bg-teal-200")} style={{ height: barHeight }} />
-                  <span className={cn("text-xs font-medium mt-3", isCurrent ? "text-teal-600" : "text-gray-400")}>{month}</span>
+                  <span className={cn("text-xs font-medium mt-3", isCurrent ? "text-teal-600" : "text-gray-500")}>{month}</span>
                 </div>
               );
             })}
@@ -420,7 +420,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       {/* Data Sources */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-400">Data Sources</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500">Data sources</h2>
           <Link href="/dashboard/integrations" className="text-xs text-accent hover:underline font-medium">Manage →</Link>
         </div>
         <p className="text-sm text-muted-foreground mb-4">Connect integrations to automatically track expenses for this property.</p>
@@ -443,7 +443,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
           <div className="fixed inset-0 bg-black/50" onClick={() => setShowEditModal(false)} />
           <div className="relative bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Edit Property</h2>
+              <h2 className="text-lg font-semibold">Edit property</h2>
               <button onClick={() => setShowEditModal(false)} className="p-2 hover:bg-gray-100 rounded-lg min-w-[36px] min-h-[36px] flex items-center justify-center">
                 <X className="w-4 h-4" />
               </button>
@@ -455,7 +455,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
             <form onSubmit={handleEdit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1.5">Property Name</label>
+                <label className="block text-sm font-medium mb-1.5">Property name</label>
                 <input value={editName} onChange={e => setEditName(e.target.value)} required className={inputClass} />
               </div>
               <div>
@@ -476,7 +476,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                 <input value={editAddress} onChange={e => setEditAddress(e.target.value)} required className={inputClass} />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1.5">Address Line 2</label>
+                <label className="block text-sm font-medium mb-1.5">Address line 2</label>
                 <input value={editAddress2} onChange={e => setEditAddress2(e.target.value)} placeholder="Unit, Apt, etc." className={inputClass} />
               </div>
               <div className="grid grid-cols-3 gap-3">
@@ -510,7 +510,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
               <div className="flex gap-3 pt-2">
                 <button type="submit" disabled={editLoading} className="flex-1 px-4 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-colors min-h-[44px] disabled:opacity-50">
-                  {editLoading ? "Saving..." : "Save Changes"}
+                  {editLoading ? "Saving..." : "Save changes"}
                 </button>
                 <button type="button" onClick={() => setShowDeleteConfirm(true)} className="px-4 py-2.5 bg-red-50 text-red-600 font-medium rounded-xl hover:bg-red-100 transition-colors min-h-[44px] flex items-center gap-2">
                   <Trash2 className="w-4 h-4" /> Delete
@@ -525,7 +525,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                 </p>
                 <div className="flex gap-3">
                   <button onClick={handleDelete} disabled={deleteLoading} className="px-4 py-2.5 bg-red-600 text-white font-medium rounded-xl hover:bg-red-700 transition-colors min-h-[44px] disabled:opacity-50">
-                    {deleteLoading ? "Deleting..." : "Yes, Delete"}
+                    {deleteLoading ? "Deleting..." : "Yes, delete"}
                   </button>
                   <button onClick={() => setShowDeleteConfirm(false)} className="px-4 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-colors min-h-[44px]">
                     Cancel

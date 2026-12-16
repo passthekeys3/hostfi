@@ -87,18 +87,18 @@ export function XeroConnectModal({ onClose }: ModalProps) {
                 {[
                   { 
                     value: "bills" as ExportFormat, 
-                    label: "Bills (Accounts Payable)", 
+                    label: "Bills (accounts payable)", 
                     desc: "Each expense becomes a Xero bill. Best for tracking vendor payments and AP aging.",
                     recommended: true,
                   },
                   { 
                     value: "bank" as ExportFormat, 
-                    label: "Bank Statement", 
+                    label: "Bank statement", 
                     desc: "Import as bank transactions for reconciliation. Use if you match expenses to bank feeds.",
                   },
                   { 
                     value: "journal" as ExportFormat, 
-                    label: "Manual Journals", 
+                    label: "Manual journals", 
                     desc: "Double-entry journal format. Best for CPAs who want full control over debits and credits.",
                   },
                 ].map((opt) => (
@@ -170,7 +170,7 @@ export function XeroConnectModal({ onClose }: ModalProps) {
                 <p className="text-xs font-medium text-gray-700">Export summary</p>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-gray-500 flex items-center gap-1.5"><FileSpreadsheet className="w-3.5 h-3.5" /> Format</span>
-                  <span className="font-medium text-gray-700 capitalize">{format === "bills" ? "Xero Bills" : format === "bank" ? "Bank Statement" : "Manual Journals"}</span>
+                  <span className="font-medium text-gray-700 capitalize">{format === "bills" ? "Xero bills" : format === "bank" ? "Bank statement" : "Manual journals"}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-gray-500">Date range</span>
@@ -203,7 +203,7 @@ export function XeroConnectModal({ onClose }: ModalProps) {
                 <Check className="w-8 h-8 text-teal-500" />
               </div>
               <div>
-                <h4 className="text-lg font-semibold text-gray-900">Export Complete</h4>
+                <h4 className="text-lg font-semibold text-gray-900">Export complete</h4>
                 <p className="text-sm text-gray-500 mt-1">Your CSV file has been downloaded.</p>
               </div>
               <div className="bg-gray-50 rounded-xl p-4 text-left space-y-3">
@@ -222,7 +222,7 @@ export function XeroConnectModal({ onClose }: ModalProps) {
                     <>
                       <li>Go to <strong>Accounting &gt; Bank accounts</strong> in Xero</li>
                       <li>Select your rental expense account</li>
-                      <li>Click <strong>Import a Statement</strong></li>
+                      <li>Click <strong>Import a statement</strong></li>
                       <li>Upload the downloaded CSV file</li>
                       <li>Review and reconcile transactions</li>
                     </>
@@ -240,7 +240,7 @@ export function XeroConnectModal({ onClose }: ModalProps) {
               </div>
               <div className="flex gap-3">
                 <button onClick={() => setStep("intro")} className="flex-1 py-3 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">
-                  Export Again
+                  Export again
                 </button>
                 <button onClick={onClose} className="flex-1 py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-xl transition-colors">
                   Done

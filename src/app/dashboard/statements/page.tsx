@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ScrollText } from "lucide-react";
+import {  } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency, plural } from "@/lib/utils";
 import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
+import { PageHeader } from "@/components/page-header";
 import {
   buildOwnerStatements,
   ownerStatementCsv,
@@ -166,19 +167,16 @@ export default function StatementsPage() {
   const periodSlug = statements[0]?.periodLabel.toLowerCase().replace(/\s+/g, "-") || `${year}`;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-teal-700 mb-1">
-            <ScrollText className="w-4 h-4" aria-hidden="true" />
-            <p className="text-xs font-semibold uppercase tracking-widest">Statements</p>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900">Owner and co-host statements</h1>
-          <p className="text-sm text-gray-600 mt-1 max-w-2xl">
-            Gross bookings, platform fees, the co-host fee you set, expenses, and net to the owner. On an arbitrage property, rent paid is an expense on Schedule E line 19.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader
+        title="Statements"
+        subtitle={
+          <>
+            Owner and co-host statements. Gross bookings, platform fees, the co-host fee you set, expenses, and net to the owner. On an arbitrage property, rent paid is an expense on Schedule E line 19.
+          </>
+        }
+        actions={
+          <>
           <label htmlFor="stmt-year" className="text-sm text-gray-600">Year</label>
           <select id="stmt-year" value={year} onChange={e => setYear(Number(e.target.value))} className="px-3 py-2 text-sm border border-gray-200 rounded-lg">
             {years.map(value => <option key={value} value={value}>{value}</option>)}
@@ -194,8 +192,9 @@ export default function StatementsPage() {
           <button type="button" onClick={printPdf} disabled={statements.length === 0} className="px-3 py-2 text-sm font-medium border border-gray-200 rounded-lg disabled:opacity-40">
             Print PDF
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <p className="text-sm text-gray-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
         A flat fee is charged once for the period selected above. A full-year view does not multiply it by 12. This statement is not a payment and not a tax return.

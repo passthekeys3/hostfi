@@ -80,13 +80,13 @@ export function PropertyCard({ property, monthlySpend = 0, monthlyRevenue = 0, b
         {/* Footer stats */}
         <div className="flex items-center justify-between pt-4 border-t border-gray-200/80">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Monthly Revenue</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Monthly revenue</p>
             <p className="font-bold text-lg tabular-nums mt-0.5 text-teal-600" style={{ letterSpacing: '-0.02em' }}>
               {formatCurrency(monthlyRevenue)}
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Monthly Spend</p>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">Monthly spend</p>
             <p className="font-bold text-lg tabular-nums mt-0.5" style={{ letterSpacing: '-0.02em' }}>
               {formatCurrency(monthlySpend)}
             </p>

@@ -42,7 +42,7 @@ export function UpgradeGate({ feature, children }: UpgradeGateProps) {
             href="/dashboard/billing"
             className="inline-flex items-center justify-center px-6 py-3 bg-gray-900 text-white text-sm font-semibold rounded-xl hover:bg-gray-800 transition-colors"
           >
-            View Plans
+            View plans
           </Link>
         </div>
       </div>

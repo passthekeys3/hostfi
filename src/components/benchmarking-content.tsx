@@ -15,6 +15,7 @@ import { cn, parseDateOnly } from "@/lib/utils";
 import { isCashExpense } from "@/lib/expense-categories";
 import { Trophy, AlertTriangle, Lightbulb, TrendingUp, DollarSign, Target, Crown, PiggyBank, Coins, Bed, Loader2 } from "lucide-react";
 
+import { PageHeader } from "@/components/page-header";
 const PROPERTY_COLORS = ['#14B8A6', '#3B82F6', '#F59E0B', '#8B5CF6', '#EC4899', '#10B981', '#6366F1', '#F97316'];
 const tooltipStyle = {
   contentStyle: { backgroundColor: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '12px', color: '#111827', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.06), 0 2px 4px -2px rgb(0 0 0 / 0.04)', padding: '12px 16px' },
@@ -181,17 +182,14 @@ export default function BenchmarkingContent() {
 
   return (
     <div className="space-y-10">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Benchmarking</h1>
-        <p className="text-gray-500 mt-1 sm:mt-2 text-sm leading-relaxed">Compare Utility Costs Across Your Portfolio</p>
-      </div>
+      <PageHeader title="Benchmarking" subtitle="Compare utility costs across your portfolio" />
 
       {/* Portfolio Overview Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-4 sm:p-7 hover:shadow-md hover:translate-y-[-1px] transition-all duration-200">
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Most Efficient</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Most efficient</p>
               <p className="text-sm sm:text-lg font-bold truncate">{summary.most_efficient.property_name}</p>
               <p className="text-xs text-teal-600 font-medium">{fmt(summary.most_efficient.monthly_avg)}/mo avg</p>
             </div>
@@ -203,7 +201,7 @@ export default function BenchmarkingContent() {
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-4 sm:p-7 hover:shadow-md hover:translate-y-[-1px] transition-all duration-200">
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Least Efficient</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Least efficient</p>
               <p className="text-sm sm:text-lg font-bold truncate">{summary.least_efficient.property_name}</p>
               <p className="text-xs text-amber-600 font-medium">{fmt(summary.least_efficient.monthly_avg)}/mo avg</p>
             </div>
@@ -215,7 +213,7 @@ export default function BenchmarkingContent() {
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-4 sm:p-7 hover:shadow-md hover:translate-y-[-1px] transition-all duration-200">
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Biggest Savings</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Biggest savings</p>
               <p className="text-sm sm:text-lg font-bold truncate">{summary.biggest_savings.property_name}</p>
               <p className="text-xs text-violet-600 font-medium">{summary.biggest_savings.utility_type} — save {fmt(summary.biggest_savings.annual_savings)}/yr</p>
             </div>
@@ -227,7 +225,7 @@ export default function BenchmarkingContent() {
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-4 sm:p-7 hover:shadow-md hover:translate-y-[-1px] transition-all duration-200">
           <div className="flex items-start justify-between">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Portfolio Monthly Avg</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Portfolio monthly avg</p>
               <p className="text-3xl font-bold tracking-tight">{fmt(summary.total_monthly_avg)}</p>
               <p className="text-xs text-muted-foreground">per property (excl. rent)</p>
             </div>
@@ -241,7 +239,7 @@ export default function BenchmarkingContent() {
       {/* Charts Row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-6">
-          <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground mb-5">Monthly Avg by Utility Type</h3>
+          <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground mb-5">Monthly avg by utility type</h3>
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%" minHeight={200}>
               <BarChart data={comparison}>
@@ -259,7 +257,7 @@ export default function BenchmarkingContent() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-6">
-          <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground mb-5">Efficiency Comparison</h3>
+          <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground mb-5">Efficiency comparison</h3>
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%" minHeight={200}>
               <RadarChart data={radarData}>
@@ -279,7 +277,7 @@ export default function BenchmarkingContent() {
 
       {/* Heatmap Table */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-4 sm:p-6">
-        <h3 className="text-sm sm:text-base font-semibold uppercase tracking-wide text-muted-foreground mb-4 sm:mb-5">Cost Heatmap — Monthly Averages</h3>
+        <h3 className="text-sm sm:text-base font-semibold uppercase tracking-wide text-muted-foreground mb-4 sm:mb-5">Cost heatmap — monthly averages</h3>
         <div className="overflow-x-auto -mx-4 sm:mx-0 scrollbar-hide">
           <table className="w-full text-sm">
             <thead>
@@ -321,7 +319,7 @@ export default function BenchmarkingContent() {
                 );
               })}
               <tr className="bg-gray-50">
-                <td className="px-6 py-5 font-medium text-muted-foreground">Portfolio Avg</td>
+                <td className="px-6 py-5 font-medium text-muted-foreground">Portfolio avg</td>
                 {heatmap.utilities.map(ut => (
                   <td key={ut} className="px-6 py-5 text-center text-muted-foreground font-medium">{fmt(heatmap.portfolioAvgs[ut])}</td>
                 ))}
@@ -338,7 +336,7 @@ export default function BenchmarkingContent() {
           <div className="w-8 h-8 bg-violet-500/10 rounded-full flex items-center justify-center shrink-0">
             <Bed className="w-4 h-4 text-violet-600" />
           </div>
-          <h3 className="text-sm sm:text-base font-semibold uppercase tracking-wide text-muted-foreground">Cost per Bedroom</h3>
+          <h3 className="text-sm sm:text-base font-semibold uppercase tracking-wide text-muted-foreground">Cost per bedroom</h3>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
           {benchmarks.map((bm, i) => {
@@ -373,7 +371,7 @@ export default function BenchmarkingContent() {
           <div className="w-8 h-8 bg-accent/10 rounded-full flex items-center justify-center shrink-0">
             <Lightbulb className="w-4 h-4 text-accent" />
           </div>
-          <h3 className="text-sm sm:text-base font-semibold uppercase tracking-wide text-muted-foreground">AI-Generated Insights</h3>
+          <h3 className="text-sm sm:text-base font-semibold uppercase tracking-wide text-muted-foreground">AI-generated insights</h3>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {insights.slice(0, 8).map(insight => {
@@ -396,7 +394,7 @@ export default function BenchmarkingContent() {
 
       {/* Trend Comparison */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-6">
-        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground mb-5">Monthly Spend Trend by Property</h3>
+        <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground mb-5">Monthly spend trend by property</h3>
         <div className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%" minHeight={200}>
             <LineChart data={trends}>

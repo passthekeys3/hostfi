@@ -7,8 +7,9 @@ import { getCategoryConfig, FREQUENCY_LABELS, getCategoryColorClasses, type Expe
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { ExpenseEditCommonFields, ExpenseEditFooter } from "@/components/expense-edit-shared";
 import { formatCurrency, formatDate, cn } from "@/lib/utils";
-import { Plus, ArrowLeft, RefreshCw, X } from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 
+import { PageHeader } from "@/components/page-header";
 interface EditState {
   description: string;
   category: ExpenseCategory;
@@ -201,22 +202,16 @@ export default function RecurringExpensesPage() {
 
   return (
     <div className="space-y-10">
-      <div className="flex items-start sm:items-center justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3 sm:gap-4">
-          <Link href="/dashboard/expenses" className="p-2 hover:bg-gray-100 rounded-xl transition-colors duration-150 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0">
-            <ArrowLeft className="w-5 h-5" />
+      <PageHeader
+        title="Recurring expenses"
+        subtitle={`${activeExpenses.length} active · ~${formatCurrency(totalMonthly)}/mo`}
+        back={{ href: "/dashboard/expenses", label: "Back to expenses" }}
+        actions={
+          <Link href="/dashboard/expenses/new" className="flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm shadow-sm min-h-[44px] shrink-0">
+            <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add recurring</span><span className="sm:hidden">Add</span>
           </Link>
-          <div>
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight">Recurring</h1>
-            <p className="text-muted-foreground mt-1 sm:mt-2 text-sm leading-relaxed">
-              {activeExpenses.length} active · ~{formatCurrency(totalMonthly)}/mo
-            </p>
-          </div>
-        </div>
-        <Link href="/dashboard/expenses/new" className="flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm shadow-sm min-h-[44px] shrink-0">
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add Recurring</span><span className="sm:hidden">Add</span>
-        </Link>
-      </div>
+        }
+      />
 
       {recurringExpenses.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
@@ -275,7 +270,7 @@ export default function RecurringExpensesPage() {
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={closeEdit}>
           <div role="dialog" aria-modal="true" className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg max-h-[90vh] overflow-y-auto safe-area-bottom" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-              <h3 className="text-base font-semibold text-gray-900">Edit Recurring Expense</h3>
+              <h3 className="text-base font-semibold text-gray-900">Edit recurring expense</h3>
               <button onClick={closeEdit} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
                 <X className="w-4 h-4 text-gray-400" />
               </button>
@@ -297,7 +292,7 @@ export default function RecurringExpensesPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1.5">Next Due Date</label>
+                <label className="block text-xs font-medium text-gray-700 mb-1.5">Next due date</label>
                 <input type="date" value={editState.next_due_date} onChange={e => setEditState({ ...editState, next_due_date: e.target.value })} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none" />
               </div>
               <div className="flex items-center gap-3 pt-2">
@@ -310,7 +305,7 @@ export default function RecurringExpensesPage() {
                       : "bg-teal-50 text-teal-700 hover:bg-teal-100"
                   )}
                 >
-                  {editState.is_active ? 'Pause Recurring' : 'Resume Recurring'}
+                  {editState.is_active ? 'Pause recurring' : 'Resume recurring'}
                 </button>
               </div>
             </div>

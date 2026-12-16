@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Check, CreditCard, Zap, Crown, Building2, ArrowRight, Shield, AlertCircle, Mail, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+import { PageHeader } from "@/components/page-header";
 type BillingPeriod = "monthly" | "annual";
 type PlanId = "free" | "pro" | "business";
 type SubscriptionStatus = "active" | "past_due" | "canceled" | "trialing" | null;
@@ -45,7 +46,7 @@ const PLANS = [
     annualPrice: 12,
     icon: Zap,
     description: "For growing portfolios",
-    badge: "Most Popular",
+    badge: "Most popular",
     properties: "10 properties included",
     extraPropertyRate: "$2.50/property beyond 10",
     features: [
@@ -165,13 +166,13 @@ export default function BillingPage() {
             } else if (res.ok && data.pending) {
               await loadProfilePlan();
               setErrorMessage(
-                'Your payment is still being finalized by Stripe. Click "Sync Billing Status" in a moment instead of paying again.'
+                'Your payment is still being finalized by Stripe. Click "Sync billing status" in a moment instead of paying again.'
               );
             } else {
               await loadProfilePlan();
               setErrorMessage(
                 data.error ||
-                  'We could not confirm your upgrade automatically yet. Click "Sync Billing Status" below instead of paying again.'
+                  'We could not confirm your upgrade automatically yet. Click "Sync billing status" below instead of paying again.'
               );
             }
           }
@@ -185,7 +186,7 @@ export default function BillingPage() {
           setSyncing(false);
           if (upgrade === "success") {
             setErrorMessage(
-              'We could not confirm your upgrade automatically yet. Click "Sync Billing Status" below instead of paying again.'
+              'We could not confirm your upgrade automatically yet. Click "Sync billing status" below instead of paying again.'
             );
           }
         }
@@ -373,17 +374,7 @@ export default function BillingPage() {
   return (
     <div className="space-y-8 pb-24 lg:pb-6">
       {/* Header */}
-      <div>
-        <div className="flex items-center gap-3 mb-1">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center">
-            <CreditCard className="w-5 h-5 text-teal-600" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Billing & Plans</h1>
-            <p className="text-sm text-gray-500">Manage Your Subscription and Payment Methods</p>
-          </div>
-        </div>
-      </div>
+      <PageHeader title="Billing" subtitle="Manage your subscription and payment methods" />
 
       {/* Success message */}
       {successMessage && (
@@ -435,9 +426,9 @@ export default function BillingPage() {
       <div className="bg-white rounded-xl border border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.04)] p-5">
         <div className="flex items-center justify-between flex-wrap gap-4">
           <div>
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">Current Plan</p>
+            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">Current plan</p>
             <p className="text-lg font-bold text-gray-900 mt-1">
-              {loading ? "Loading..." : `${currentPlanConfig?.name} Plan`}
+              {loading ? "Loading..." : `${currentPlanConfig?.name} plan`}
             </p>
             <p className="text-sm text-gray-500">
               {currentPlanConfig?.properties}
@@ -455,7 +446,7 @@ export default function BillingPage() {
               )}
             >
               {userPlan.subscriptionStatus === "past_due"
-                ? "Past Due"
+                ? "Past due"
                 : userPlan.subscriptionStatus === "canceled"
                 ? "Cancelling"
                 : "Active"}
@@ -466,7 +457,7 @@ export default function BillingPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors disabled:opacity-50"
             >
               <RefreshCw className={cn("w-3.5 h-3.5", syncing && "animate-spin")} />
-              {syncing ? "Syncing..." : "Sync Billing Status"}
+              {syncing ? "Syncing..." : "Sync billing status"}
             </button>
             {currentPlan !== "free" && userPlan.subscriptionStatus !== "canceled" && (
               <button
@@ -485,7 +476,7 @@ export default function BillingPage() {
       {!userPlan.stripeConfigured && (
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 text-center">
           <Mail className="w-10 h-10 text-blue-400 mx-auto mb-3" />
-          <h3 className="text-sm font-semibold text-gray-900 mb-2">Upgrade Coming Soon</h3>
+          <h3 className="text-sm font-semibold text-gray-900 mb-2">Upgrade coming soon</h3>
           <p className="text-sm text-gray-600 mb-4">
             Online upgrades are not yet available. Contact us to upgrade your plan.
           </p>
@@ -494,7 +485,7 @@ export default function BillingPage() {
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors"
           >
             <Mail className="w-4 h-4" />
-            Contact Us to Upgrade
+            Contact us to upgrade
           </a>
         </div>
       )}
@@ -572,13 +563,13 @@ export default function BillingPage() {
 
               <div className="mb-5">
                 <span className="text-3xl font-bold text-gray-900">${price}</span>
-                <span className="text-sm text-gray-400">{price > 0 ? "/mo" : ""}</span>
+                <span className="text-sm text-gray-500">{price > 0 ? "/mo" : ""}</span>
                 {billing === "annual" && price > 0 && (
                   <p className="text-[11px] text-teal-600 font-medium mt-1">
                     Billed ${price * 12}/year (save ${(plan.monthlyPrice - plan.annualPrice) * 12}/yr)
                   </p>
                 )}
-                {price === 0 && <p className="text-[11px] text-gray-400 mt-1">Free forever</p>}
+                {price === 0 && <p className="text-[11px] text-gray-500 mt-1">Free forever</p>}
               </div>
 
               {/* Features */}
@@ -603,14 +594,14 @@ export default function BillingPage() {
                   disabled
                   className="w-full py-2.5 text-sm font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg cursor-default"
                 >
-                  Current Plan
+                  Current plan
                 </button>
               ) : isDowngrade ? (
                 <button
                   disabled
                   className="w-full py-2.5 text-sm font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed"
                 >
-                  {plan.id === "free" ? "Downgrade" : "Switch Plan"}
+                  {plan.id === "free" ? "Downgrade" : "Switch plan"}
                 </button>
               ) : (
                 <button
@@ -646,19 +637,19 @@ export default function BillingPage() {
           <div className="border border-dashed border-gray-200 rounded-lg p-8 text-center">
             <CreditCard className="w-8 h-8 text-gray-300 mx-auto mb-3" />
             <p className="text-sm text-gray-500 mb-1">No payment method on file</p>
-            <p className="text-xs text-gray-400">Your payment method will be saved securely by Stripe when you upgrade.</p>
+            <p className="text-xs text-gray-500">Your payment method will be saved securely by Stripe when you upgrade.</p>
           </div>
         ) : (
           <div className="border border-gray-200 rounded-lg p-6 text-center">
             <CreditCard className="w-8 h-8 text-teal-500 mx-auto mb-3" />
             <p className="text-sm text-gray-700 mb-1">Payment methods are managed securely in Stripe</p>
-            <p className="text-xs text-gray-500 mb-4">Update your card or billing details in the Stripe Billing Portal.</p>
+            <p className="text-xs text-gray-500 mb-4">Update your card or billing details in the Stripe billing portal.</p>
             <button
               onClick={handleOpenPortal}
               disabled={openingPortal}
               className="px-4 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors disabled:opacity-60"
             >
-              {openingPortal ? "Opening Portal..." : "Manage Payment Method"}
+              {openingPortal ? "Opening portal..." : "Manage payment method"}
             </button>
           </div>
         )}
@@ -666,10 +657,10 @@ export default function BillingPage() {
 
       {/* Billing history */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.04)] p-6">
-        <h2 className="text-sm font-semibold text-gray-900 mb-4">Billing History</h2>
+        <h2 className="text-sm font-semibold text-gray-900 mb-4">Billing history</h2>
         {currentPlan === "free" ? (
           <div className="text-center py-6">
-            <p className="text-sm text-gray-400">No invoices yet. Upgrade to see billing history.</p>
+            <p className="text-sm text-gray-500">No invoices yet. Upgrade to see billing history.</p>
           </div>
         ) : (
           <div className="text-center py-6">
@@ -679,7 +670,7 @@ export default function BillingPage() {
               disabled={openingPortal}
               className="text-sm text-teal-600 hover:text-teal-700 font-medium disabled:opacity-60"
             >
-              {openingPortal ? "Opening Billing Portal..." : "View Billing Portal →"}
+              {openingPortal ? "Opening billing portal..." : "View billing portal →"}
             </button>
           </div>
         )}

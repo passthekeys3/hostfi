@@ -128,11 +128,11 @@ export function PlaidLinkButton({
   const buttonText = () => {
     switch (status) {
       case "loading": return "Preparing...";
-      case "linking": return "Connecting Bank...";
-      case "exchanging": return "Securing Connection...";
+      case "linking": return "Connecting bank...";
+      case "exchanging": return "Securing connection...";
       case "success": return "Connected";
-      case "error": return "Try Again";
-      default: return children || "Connect Bank Account";
+      case "error": return "Try again";
+      default: return children || "Connect bank account";
     }
   };
 

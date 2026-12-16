@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Scale } from "lucide-react";
+import {  } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency, plural } from "@/lib/utils";
 import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
+import { PageHeader } from "@/components/page-header";
 import {
   reconcilePlatforms,
   taxYearOf,
@@ -146,19 +147,16 @@ export default function ReconciliationPage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-teal-700 mb-1">
-            <Scale className="w-4 h-4" aria-hidden="true" />
-            <p className="text-xs font-semibold uppercase tracking-widest">Tax</p>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900">1099-K and bank payouts</h1>
-          <p className="text-sm text-gray-600 mt-1 max-w-2xl">
-            Gross bookings minus the host fee, the occupancy tax you enter, and refunds you enter. That expected payout is compared with deposits Plaid imported for the same platform.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="space-y-6 sm:space-y-8">
+      <PageHeader
+        title="1099-K"
+        subtitle={
+          <>
+            1099-K and bank payouts. Gross bookings minus the host fee, the occupancy tax you enter, and refunds you enter. That expected payout is compared with deposits Plaid imported for the same platform.
+          </>
+        }
+        actions={
+          <>
           <label htmlFor="recon-year" className="text-sm text-gray-600">Tax year</label>
           <select
             id="recon-year"
@@ -176,8 +174,9 @@ export default function ReconciliationPage() {
           >
             Export CSV
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {saveNote && (
         <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{saveNote}</p>
@@ -202,10 +201,10 @@ export default function ReconciliationPage() {
                   </p>
                 </div>
                 <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                  <div><dt className="text-gray-500">Gross bookings</dt><dd className="font-medium">{formatCurrency(row.grossBookings)}</dd><dd className="text-xs text-gray-400">{plural(row.bookingCount, "stay")}</dd></div>
+                  <div><dt className="text-gray-500">Gross bookings</dt><dd className="font-medium">{formatCurrency(row.grossBookings)}</dd><dd className="text-xs text-gray-500">{plural(row.bookingCount, "stay")}</dd></div>
                   <div><dt className="text-gray-500">Host fees</dt><dd className="font-medium">{formatCurrency(row.platformFees)}</dd></div>
                   <div><dt className="text-gray-500">Expected payout</dt><dd className="font-medium">{formatCurrency(row.expectedPayout)}</dd></div>
-                  <div><dt className="text-gray-500">Bank deposits</dt><dd className="font-medium">{formatCurrency(row.bankDeposits)}</dd><dd className="text-xs text-gray-400">{plural(row.depositCount, "deposit")}</dd></div>
+                  <div><dt className="text-gray-500">Bank deposits</dt><dd className="font-medium">{formatCurrency(row.bankDeposits)}</dd><dd className="text-xs text-gray-500">{plural(row.depositCount, "deposit")}</dd></div>
                 </dl>
                 <div className="grid sm:grid-cols-3 gap-3">
                   <label className="text-xs text-gray-600 block">

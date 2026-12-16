@@ -4,6 +4,7 @@ import { Copy, Check, RotateCcw, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { resetOnboarding } from "@/lib/onboarding";
 
+import { PageHeader } from "@/components/page-header";
 export default function SettingsPage() {
   const [copied, setCopied] = useState(false);
   const [testSent, setTestSent] = useState(false);
@@ -120,17 +121,14 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-10">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-gray-500 mt-2 leading-relaxed">Manage Your Account and Preferences</p>
-      </div>
+      <PageHeader title="Settings" subtitle="Manage your account and preferences" />
 
       {/* Profile */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-7 space-y-6">
         <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Profile</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-xl">
           <div>
-            <label htmlFor="settings-fullname" className="block text-sm font-medium mb-2">Full Name</label>
+            <label htmlFor="settings-fullname" className="block text-sm font-medium mb-2">Full name</label>
             <input id="settings-fullname" defaultValue={userName} placeholder="Your name" className={inputClass} />
           </div>
           <div>
@@ -144,14 +142,14 @@ export default function SettingsPage() {
           disabled={saving}
           className="px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl transition-all text-sm hover:bg-gray-800 disabled:opacity-50"
         >
-          {saving ? "Saving..." : saved ? "Saved!" : "Save Changes"}
+          {saving ? "Saving..." : saved ? "Saved!" : "Save changes"}
         </button>
       </div>
 
       {/* Billing Email */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-7 space-y-6">
         <div className="space-y-5">
-          <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Your HostFi Billing Email</h2>
+          <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Your HostFi billing email</h2>
           <p className="text-sm text-muted-foreground max-w-lg leading-relaxed">
             Use this email address to receive bills directly. Add it to your utility accounts so bills are automatically parsed and tracked.
           </p>
@@ -170,14 +168,14 @@ export default function SettingsPage() {
                 </button>
               </>
             ) : billingEmail === "loading..." ? (
-              <div className="flex-1 px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-400 text-center">Loading...</div>
+              <div className="flex-1 px-4 py-3.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-500 text-center">Loading...</div>
             ) : (
               <button
                 onClick={generateEmail}
                 disabled={generating}
                 className="px-5 py-3 bg-gray-900 text-white font-medium rounded-xl hover:bg-gray-800 transition-all text-sm disabled:opacity-60"
               >
-                {generating ? "Generating..." : "Generate Your Billing Email"}
+                {generating ? "Generating..." : "Generate your billing email"}
               </button>
             )}
           </div>
@@ -203,7 +201,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="border-t border-gray-200 pt-6 space-y-5">
-          <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">How to Connect Your Bills</h3>
+          <h3 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">How to connect your bills</h3>
           
           {/* Primary method */}
           <div className="bg-teal-500/5 border border-teal-500/15 rounded-xl p-5 space-y-3">
@@ -217,13 +215,13 @@ export default function SettingsPage() {
               <li>Go to Account Settings → Notifications or Paperless Billing</li>
               <li>Add <code className="text-accent font-mono bg-teal-500/5 px-1.5 py-0.5 rounded">{billingEmail}</code> as your billing email</li>
               <li>Most providers let you keep your personal email too — add HostFi as a secondary</li>
-              <li>That&apos;s it! Bills will appear in your Inbox automatically</li>
+              <li>That&apos;s it! Bills will appear in your inbox automatically</li>
             </ol>
           </div>
 
           {/* Common providers */}
           <div className="space-y-3">
-            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Quick Links for Common Providers</h4>
+            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Quick links for common providers</h4>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { name: "SoCalGas", url: "https://www.socalgas.com/myaccount" },
@@ -278,7 +276,7 @@ export default function SettingsPage() {
 
       {/* Setup Wizard */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-7 space-y-4">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Setup Wizard</h2>
+        <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">Setup wizard</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Re-run the onboarding setup wizard to walk through initial configuration again.
         </p>
@@ -305,7 +303,7 @@ export default function SettingsPage() {
 
       {/* Email Preferences */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-100 p-7 space-y-5">
-        <h2 className="text-base font-semibold uppercase tracking-wide">Email Preferences</h2>
+        <h2 className="text-base font-semibold uppercase tracking-wide">Email preferences</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Choose which emails you receive from HostFi.
         </p>
@@ -316,10 +314,10 @@ export default function SettingsPage() {
         ) : (
           <div className="space-y-4">
             {[
-              { id: 'email_weekly_digest', label: 'Weekly Digest', desc: 'Expense summary every Monday' },
-              { id: 'email_monthly_report', label: 'Monthly Report', desc: 'Full financial report on the 1st of each month' },
-              { id: 'email_tips', label: 'Tips and Updates', desc: 'Product tips and feature announcements' },
-              { id: 'email_anomaly_alerts', label: 'Anomaly Alerts', desc: 'Unusual expense notifications' },
+              { id: 'email_weekly_digest', label: 'Weekly digest', desc: 'Expense summary every Monday' },
+              { id: 'email_monthly_report', label: 'Monthly report', desc: 'Full financial report on the 1st of each month' },
+              { id: 'email_tips', label: 'Tips and updates', desc: 'Product tips and feature announcements' },
+              { id: 'email_anomaly_alerts', label: 'Anomaly alerts', desc: 'Unusual expense notifications' },
             ].map((pref) => (
               <label key={pref.id} className="flex items-start gap-3 cursor-pointer">
                 <input
@@ -359,7 +357,7 @@ export default function SettingsPage() {
 
       {/* Danger Zone */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-red-500/15 p-7 space-y-4">
-        <h2 className="text-base font-semibold uppercase tracking-wide text-red-600">Danger Zone</h2>
+        <h2 className="text-base font-semibold uppercase tracking-wide text-red-600">Danger zone</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Permanently delete your account and all associated data.
         </p>
@@ -382,7 +380,7 @@ export default function SettingsPage() {
           }}
           className="px-5 py-2.5 bg-red-50 text-red-600 font-medium rounded-xl transition-all border border-red-200 text-sm hover:bg-red-100"
         >
-          Delete Account
+          Delete account
         </button>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { cn, todayDateInput } from "@/lib/utils";
 import { Check, Camera, Info } from "lucide-react";
 import ReceiptUpload from "@/components/receipt-upload";
 
+import { PageHeader } from "@/components/page-header";
 function NewExpenseForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -160,10 +161,7 @@ function NewExpenseForm() {
 
   return (
     <div className="space-y-10">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Add Expense</h1>
-        <p className="text-muted-foreground mt-2 leading-relaxed">Record a new expense for one of your properties</p>
-      </div>
+      <PageHeader title="Add expense" subtitle="Record a new expense for one of your properties" back={{ href: "/dashboard/expenses", label: "Back to expenses" }} />
 
       {error && (
         <div className="max-w-2xl mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 flex items-center gap-2">
@@ -281,7 +279,7 @@ function NewExpenseForm() {
             <input ref={dateRef} name="date" type="date" defaultValue={todayStr} key={todayStr} required className={inputClass} />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-2">Vendor / Description</label>
+            <label className="block text-sm font-medium mb-2">Vendor / description</label>
             <input ref={vendorRef} name="vendor" type="text" placeholder="e.g. CleanBnB, Home Depot..." className={inputClass} />
           </div>
         </div>
@@ -341,7 +339,7 @@ function NewExpenseForm() {
             disabled={loading}
             className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
-            {loading ? "Adding..." : "Add Expense"}
+            {loading ? "Adding..." : "Add expense"}
           </button>
         </div>
       </form>

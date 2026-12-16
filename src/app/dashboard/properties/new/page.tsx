@@ -1,12 +1,10 @@
 import { AddPropertyForm } from "@/components/add-property-form";
 
+import { PageHeader } from "@/components/page-header";
 export default function NewPropertyPage() {
   return (
     <div className="space-y-10">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Add Property</h1>
-        <p className="text-muted-foreground mt-2 leading-relaxed">Add a new rental property to track</p>
-      </div>
+      <PageHeader title="Add property" subtitle="Add a new rental property to track" back={{ href: "/dashboard/properties", label: "Back to properties" }} />
       <AddPropertyForm />
     </div>
   );

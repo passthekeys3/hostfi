@@ -50,7 +50,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, accent = "
       className,
     )}>
       <div className="flex items-start justify-between mb-3">
-        <p className="text-[11px] font-medium uppercase tracking-widest text-gray-400">{title}</p>
+        <p className="text-[11px] font-medium uppercase tracking-widest text-gray-500">{title}</p>
         <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center", a.iconBg)}>
           <Icon className={cn("w-4 h-4", a.iconText)} />
         </div>
@@ -61,7 +61,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, accent = "
       </p>
       
       {subtitle && (
-        <p className="text-xs text-gray-400 mt-1.5">{subtitle}</p>
+        <p className="text-xs text-gray-500 mt-1.5">{subtitle}</p>
       )}
       
       {trend && (

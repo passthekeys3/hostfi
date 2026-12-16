@@ -187,7 +187,7 @@ export function GooglePicker({
         .setOAuthToken(accessToken)
         .setDeveloperKey(GOOGLE_API_KEY)
         .setAppId(appId)
-        .setTitle(title || (mode === "spreadsheet" ? "Select a Spreadsheet" : "Select a Folder"))
+        .setTitle(title || (mode === "spreadsheet" ? "Select a spreadsheet" : "Select a folder"))
         .setCallback((data: GooglePickerResult) => {
           setLoading(false);
           if (data.action === window.google.picker.Action.PICKED && data.docs?.[0]) {
@@ -206,7 +206,7 @@ export function GooglePicker({
   }, [apiLoaded, initialAccessToken, autoRefreshToken, mode, title, onSelect, onCancel]);
 
   const Icon = mode === "spreadsheet" ? FileSpreadsheet : FolderOpen;
-  const defaultText = mode === "spreadsheet" ? "Choose Spreadsheet" : "Choose Folder";
+  const defaultText = mode === "spreadsheet" ? "Choose spreadsheet" : "Choose folder";
 
   return (
     <button
