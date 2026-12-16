@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PropertyCard } from "@/components/property-card";
 import { Plus, Building2, Search, SlidersHorizontal, ArrowUpDown } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import { isCashExpense } from "@/lib/expense-categories";
 
 const TYPE_LABELS: Record<string, string> = {
   str: 'Short-Term Rental',
@@ -44,7 +45,7 @@ export default function PropertiesPage() {
     const map = new Map<string, { spend: number; rev: number; expenseCount: number }>();
     for (const p of properties) {
       const pExpenses = expenses.filter(e => e.property_id === p.id);
-      const spend = pExpenses.filter(e => cmStr ? e.date?.startsWith(cmStr) : false).reduce((s, e) => s + e.amount, 0);
+      const spend = pExpenses.filter(e => isCashExpense(e) && (cmStr ? e.date?.startsWith(cmStr) : false)).reduce((s, e) => s + e.amount, 0);
       const pRevenue = revenue.filter(r => r.property_id === p.id);
       const rev = pRevenue.filter(r => cmStr ? r.date?.startsWith(cmStr) : false).reduce((s, r) => s + (r.payout_amount ?? r.amount ?? 0), 0);
       map.set(p.id, { spend, rev, expenseCount: pExpenses.length });

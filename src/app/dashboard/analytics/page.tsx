@@ -17,6 +17,7 @@ import { type MonthlyBill, type MonthlyRevenue, type UtilityType } from "@/lib/t
 import { DollarSign, BarChart3, Percent, Wallet, ArrowUpDown } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { netPayout } from "@/lib/profit";
+import { isCashExpense } from "@/lib/expense-categories";
 
 function formatMonthLabel(ym: string): string {
   const [y, m] = ym.split('-');
@@ -34,7 +35,9 @@ export default function AnalyticsPage() {
 
   // Transform real expenses into MonthlyBill format for charts
   const analyticsData: MonthlyBill[] = useMemo(() => {
+    // Mortgage interest is a tax-only entry (the full payment is the cash), so charts leave it out.
     return expenses
+      .filter(isCashExpense)
       .map(exp => {
         const month = (exp.date || '').slice(0, 7); // YYYY-MM with null guard
         if (!month) return null;

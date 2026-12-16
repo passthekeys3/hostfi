@@ -6,6 +6,7 @@ import type { Property, Expense, RecurringExpense, RevenueEntry } from "@/lib/da
 import type { Alert } from "@/lib/alerts";
 import type { AnomalyResult } from "@/lib/anomaly-detection";
 import { todayDateInput } from "@/lib/utils";
+import { isCashExpense } from "@/lib/expense-categories";
 
 interface DashboardData {
   properties: Property[];
@@ -34,7 +35,8 @@ function generateAlertsFromExpenses(
   const sevenDaysFromNow = todayDateInput(weekAhead);
 
   for (const expense of expenses) {
-    if (!expense.due_date) continue;
+    // Mortgage interest is a tax-only entry, not a bill to pay.
+    if (!isCashExpense(expense) || !expense.due_date) continue;
     const property = properties.find(p => p.id === expense.property_id);
     const propertyName = property?.name || 'Unknown Property';
     const dueDate = expense.due_date;

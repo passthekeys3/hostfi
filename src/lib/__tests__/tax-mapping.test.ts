@@ -96,7 +96,9 @@ describe('Schedule E line map', () => {
       cleaning: 7,
       insurance: 9,
       management: 11,
-      mortgage: 12,
+      // Full payments are never deducted (checked as null below); 0 is a placeholder.
+      mortgage: 0,
+      mortgage_interest: 12,
       maintenance: 14,
       supplies: 15,
       taxes: 16,
@@ -108,6 +110,11 @@ describe('Schedule E line map', () => {
       other: 19,
     };
     for (const category of ALL_EXPENSE_CATEGORIES) {
+      // The full mortgage payment is never deducted: see the mortgage tests below.
+      if (category === 'mortgage') {
+        expect(expenseScheduleELine(expense(category), 'str')).toBeNull();
+        continue;
+      }
       expect(categoryScheduleELine(category, 'str')).toBe(expected[category]);
     }
     const assigned = getScheduleELinesForPropertyType('str')
@@ -117,8 +124,9 @@ describe('Schedule E line map', () => {
   });
 
   it('files arbitrage rent on line 19 and does not treat it as mortgage interest', () => {
+    expect(categoryScheduleELine('mortgage_interest', 'arbitrage')).toBe(19);
     expect(categoryScheduleELine('rent', 'arbitrage')).toBe(19);
-    expect(categoryScheduleELine('mortgage', 'arbitrage')).toBe(19);
+    expect(expenseScheduleELine(expense('mortgage'), 'arbitrage')).toBeNull();
     expect(getScheduleELinesForPropertyType('arbitrage').some(line => line.line === 12)).toBe(false);
     const mapped = mapExpensesToScheduleE(
       [expense('rent', 2200), expense('cleaning', 150), expense('maintenance', 80)],
@@ -161,7 +169,8 @@ describe('depreciation and improvements on Schedule E', () => {
     const line19 = summary.lineItems.find(l => l.line === 19);
     expect(line19?.amount).toBe(2540);
     expect(line19?.notes?.join(' ')).toContain('de minimis safe-harbor improvements');
-    expect(line19?.notes?.join(' ')).toContain('election statement must be attached');
+    expect(line19?.notes?.join(' ')).toContain('($2,500 or less each). Attach the de minimis election statement to your return.');
+    expect(line19?.notes?.join(' ')).not.toContain('Improvements of $2,500 or less are deducted');
     expect(summary.lineItems.find(l => l.line === 18)).toBeUndefined();
     expect(summary.deMinimisImprovementTotal).toBe(2500);
     expect(summary.needsAssetExpenses).toEqual([]);
@@ -201,7 +210,7 @@ describe('depreciation and improvements on Schedule E', () => {
     const csv = generateScheduleECSV([summary], '2026', {});
     expect(csv).toContain(',18,"Depreciation expense or depletion",800.00,2026');
     expect(csv).toContain(',19,"Other",400.00,2026');
-    expect(csv).toContain('election statement must be attached');
+    expect(csv).toContain('Attach the de minimis election statement to your return.');
   });
 
   it('maps single expenses to a line or to none', () => {
@@ -209,5 +218,59 @@ describe('depreciation and improvements on Schedule E', () => {
     expect(expenseScheduleELine(improvement('a', 3000))).toBeNull();
     expect(expenseScheduleELine(improvement('a', 100), 'str', new Set(['a']))).toBeNull();
     expect(expenseScheduleELine(expense('cleaning'))).toBe(7);
+  });
+
+  it('puts the de minimis insight in one sentence', () => {
+    const summary = generatePropertyTaxSummary(property, [improvement('i1', 400)]);
+    const message = generateTaxInsights([summary]).find(i => i.message.includes('de minimis'))?.message ?? '';
+    expect(message).toBe('$400 of improvements ($2,500 or less each) are deducted on line 19 under the de minimis safe harbor. Attach the de minimis election statement to your return.');
+  });
+
+  describe('mortgage payments and interest', () => {
+    it('does not deduct the full mortgage payment', () => {
+      const summary = generatePropertyTaxSummary(property, [expense('mortgage', 2000)]);
+      expect(summary.totalDeductions).toBe(0);
+      expect(summary.lineItems.some(l => l.line !== 12 && l.amount > 0)).toBe(false);
+      expect(summary.lineItems.find(l => l.line === 12)?.amount).toBe(0);
+      expect(expenseScheduleELine(expense('mortgage'), 'str')).toBeNull();
+    });
+
+    it('deducts mortgage interest on line 12 for owners', () => {
+      const summary = generatePropertyTaxSummary(property, [expense('mortgage', 2000), expense('mortgage_interest', 700)]);
+      expect(summary.lineItems.find(l => l.line === 12)?.amount).toBe(700);
+      expect(summary.totalDeductions).toBe(700);
+      expect(expenseScheduleELine(expense('mortgage_interest'), 'str')).toBe(12);
+    });
+
+    it('deducts mortgage interest on line 19 for arbitrage properties', () => {
+      const arbitrage = { ...property, property_type: 'arbitrage' } as Property;
+      const summary = generatePropertyTaxSummary(arbitrage, [expense('mortgage', 2000), expense('mortgage_interest', 700)]);
+      expect(summary.lineItems.find(l => l.line === 12)).toBeUndefined();
+      expect(summary.lineItems.find(l => l.line === 19)?.amount).toBe(700);
+      expect(expenseScheduleELine(expense('mortgage_interest'), 'arbitrage')).toBe(19);
+    });
+
+    it('exposes the non-deducted payment total and notes it under line 12', () => {
+      const summary = generatePropertyTaxSummary(property, [expense('mortgage', 2000), expense('mortgage', 1500), expense('mortgage_interest', 900)]);
+      expect(summary.mortgagePaymentTotal).toBe(3500);
+      expect(summary.mortgageInterestTotal).toBe(900);
+      const note = summary.lineItems.find(l => l.line === 12)?.notes?.join(' ');
+      expect(note).toContain('Mortgage payments not deducted: $3,500.');
+      expect(note).toContain('Form 1098');
+    });
+
+    it('warns when there are payments but no interest', () => {
+      const without = generateTaxInsights([generatePropertyTaxSummary(property, [expense('mortgage', 2000)])]);
+      expect(without.some(i => i.type === 'warning' && i.message.includes('no mortgage interest'))).toBe(true);
+      const withInterest = generateTaxInsights([generatePropertyTaxSummary(property, [expense('mortgage', 2000), expense('mortgage_interest', 600)])]);
+      expect(withInterest.some(i => i.message.includes('no mortgage interest'))).toBe(false);
+    });
+
+    it('exports only the interest in the CSV and notes the payments', () => {
+      const summary = generatePropertyTaxSummary(property, [expense('mortgage', 2000), expense('mortgage_interest', 700)]);
+      const csv = generateScheduleECSV([summary], '2026', {});
+      expect(csv).toContain(',12,"Mortgage interest paid to banks, etc.",700.00,2026');
+      expect(csv).toContain('Mortgage payments not deducted: $2,000.');
+    });
   });
 });

@@ -4,7 +4,7 @@ import { use, useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { notFound } from "next/navigation";
-import { EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
+import { EXPENSE_CATEGORY_CONFIG, isCashExpense } from "@/lib/expense-categories";
 import { cn, getPropertyTypeLabel, formatCurrency, plural } from "@/lib/utils";
 import { ArrowLeft, MapPin, Plus, Bed, Bath, Ruler, Building2, Landmark, Mail, TrendingUp, DollarSign, Calendar, Pencil, X, Trash2 } from "lucide-react";
 import { PropertyExportBar } from "@/components/property-export-bar";
@@ -54,6 +54,8 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   // Compute filtered data with stable deps
   const property = useMemo(() => properties.find(p => p.id === id), [properties, id]);
   const propertyExpenses = useMemo(() => expenses.filter(e => e.property_id === id), [expenses, id]);
+  // Mortgage interest is a tax-only entry (the full payment is the cash), so spend totals leave it out.
+  const cashExpenses = useMemo(() => propertyExpenses.filter(isCashExpense), [propertyExpenses]);
   const propertyRevenue = useMemo(
     () => (revenue || []).filter(r => r.property_id === id).sort((a, b) => (b.check_in || b.date || '').localeCompare(a.check_in || a.date || '')),
     [revenue, id]
@@ -69,13 +71,13 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       monthLabels.push(d.toLocaleString('en-US', { month: 'short' }));
       const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const monthTotal = propertyExpenses
+      const monthTotal = cashExpenses
         .filter(e => e.date?.startsWith(monthStr))
         .reduce((sum, e) => sum + e.amount, 0);
       spendData.push(Math.round(monthTotal * 100) / 100);
     }
     setMonthlySpend({ months: monthLabels, data: spendData, max: Math.max(...spendData, 1) });
-  }, [property, propertyExpenses]);
+  }, [property, cashExpenses]);
 
   // Populate edit form when property loads or modal opens
   useEffect(() => {
@@ -111,8 +113,8 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
   if (!property) return notFound();
 
-  const expensesByCategory = getExpensesByCategory(propertyExpenses);
-  const totalExpenses = propertyExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const expensesByCategory = getExpensesByCategory(cashExpenses);
+  const totalExpenses = cashExpenses.reduce((sum, e) => sum + e.amount, 0);
   const totalRevenue = propertyRevenue.reduce((sum, r) => sum + (r.amount ?? 0), 0);
   const totalNetRevenue = propertyRevenue.reduce((sum, r) => sum + (r.payout_amount ?? r.amount ?? 0), 0);
   const totalFees = propertyRevenue.reduce((sum, r) => sum + (r.platform_fee ?? 0), 0);
@@ -233,7 +235,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       {/* Export & Share */}
       <PropertyExportBar
         property={property}
-        expenses={propertyExpenses}
+        expenses={cashExpenses}
         expensesByCategory={expensesByCategory}
         totalExpenses={totalExpenses}
       />

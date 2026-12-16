@@ -43,7 +43,7 @@ const categoryMap: Record<string, string> = {
   trash: "utility", rent: "rent", insurance: "insurance", cleaning: "cleaning",
   maintenance: "maintenance", supplies: "supplies", taxes: "taxes",
   management: "management", subscription: "subscription", improvement: "improvement",
-  mortgage: "mortgage", other: "other",
+  mortgage: "mortgage", mortgage_interest: "mortgage_interest", other: "other",
 };
 
 function ConfidenceBadge({ score }: { score: number }) {

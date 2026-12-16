@@ -328,10 +328,10 @@ export default function TaxPage() {
       return summary;
     });
   const propertySummaries = allPropertySummaries
-    .filter(summary => summary.totalDeductions > 0 || summary.needsAssetExpenses.length > 0 || summary.lineItems.some(l => l.expenses.length > 0));
+    .filter(summary => summary.totalDeductions > 0 || summary.needsAssetExpenses.length > 0 || summary.mortgagePaymentTotal > 0 || summary.lineItems.some(l => l.expenses.length > 0));
   // Properties with no expenses for the selected year
   const emptyProperties = allPropertySummaries
-    .filter(summary => summary.totalDeductions === 0 && summary.needsAssetExpenses.length === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
+    .filter(summary => summary.totalDeductions === 0 && summary.needsAssetExpenses.length === 0 && summary.mortgagePaymentTotal === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
   
   // Generate insights
   const insights = generateTaxInsights(propertySummaries, depreciationYear.warnings);
@@ -511,7 +511,7 @@ export default function TaxPage() {
           </div>
           <div>
             <h2 className="text-lg font-semibold">Tax Insights</h2>
-            <p className="text-sm text-muted-foreground">AI-powered recommendations</p>
+            <p className="text-sm text-muted-foreground">Checks on your numbers</p>
           </div>
         </div>
         

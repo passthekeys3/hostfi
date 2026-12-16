@@ -1,3 +1,5 @@
+import { isCashExpense } from "./expense-categories";
+
 export interface PnLRevenue {
   property_id: string;
   amount?: number;
@@ -10,6 +12,8 @@ export interface PnLExpense {
   property_id: string;
   amount: number;
   date?: string;
+  /** Tax-only categories (mortgage interest) are left out of expenses and profit. */
+  category?: string;
 }
 
 export interface PnLProperty {
@@ -53,7 +57,7 @@ export function buildPropertyPnL(
       row.property_id === property.id && inPnLPeriod(row.check_in || row.date, year, month)
     );
     const costs = expenses.filter(row =>
-      row.property_id === property.id && inPnLPeriod(row.date, year, month)
+      row.property_id === property.id && inPnLPeriod(row.date, year, month) && isCashExpense(row)
     );
     const gross = round2(bookings.reduce((sum, row) => sum + (row.amount || 0), 0));
     const net = round2(bookings.reduce((sum, row) => sum + (row.payout_amount ?? row.amount ?? 0), 0));

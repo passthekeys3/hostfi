@@ -5,8 +5,17 @@ import { DE_MINIMIS_LIMIT } from './depreciation';
 export { DE_MINIMIS_LIMIT };
 
 export const DE_MINIMIS_LABEL = 'De minimis safe-harbor improvements';
-export const DE_MINIMIS_NOTE =
-  'Improvements of $2,500 or less are deducted under the de minimis safe harbor. The election statement must be attached to the return.';
+export const DE_MINIMIS_NOTE = 'Attach the de minimis election statement to your return.';
+
+/**
+ * Categories that are never a Schedule E deduction. The full mortgage payment
+ * is cash flow only: principal is not deductible, so the interest is entered
+ * separately as mortgage_interest (Form 1098).
+ */
+export const NON_DEDUCTIBLE_CATEGORIES: readonly string[] = ['mortgage'];
+
+export const MORTGAGE_NOT_DEDUCTED_NOTE =
+  'Add the interest from your Form 1098 as a Mortgage interest expense.';
 
 export type PropertyType = Property['property_type'];
 
@@ -34,7 +43,7 @@ export const SCHEDULE_E_LINES: ScheduleELine[] = [
   { line: 9, description: 'Insurance', categories: ['insurance'] },
   { line: 10, description: 'Legal and professional fees', categories: [] },
   { line: 11, description: 'Management fees', categories: ['management'] },
-  { line: 12, description: 'Mortgage interest paid to banks, etc.', categories: ['mortgage'], ownerOnly: true },
+  { line: 12, description: 'Mortgage interest paid to banks, etc.', categories: ['mortgage_interest'], ownerOnly: true },
   { line: 13, description: 'Other interest', categories: [] },
   { line: 14, description: 'Repairs', categories: ['maintenance'] },
   { line: 15, description: 'Supplies', categories: ['supplies'] },
@@ -53,7 +62,7 @@ export function getScheduleELinesForPropertyType(propertyType: PropertyType): Sc
       return [{
         ...line,
         description: 'Other (including rent paid)',
-        categories: ['rent', 'subscription', 'other', 'mortgage'],
+        categories: ['rent', 'subscription', 'other', 'mortgage_interest'],
       }];
     }
     return [line];
@@ -83,12 +92,13 @@ export function improvementTreatment(
   return expense.amount <= DE_MINIMIS_LIMIT ? 'de_minimis' : 'needs_asset';
 }
 
-/** Schedule E line an expense is deducted on, or null when it is not deducted (linked or needs an asset). */
+/** Schedule E line an expense is deducted on, or null when it is not deducted (linked or needs an asset, or a full mortgage payment). */
 export function expenseScheduleELine(
   expense: Pick<Expense, 'id' | 'amount' | 'category'>,
   propertyType: PropertyType = 'str',
   linkedExpenseIds: ReadonlySet<string> = new Set()
 ): number | null {
+  if (NON_DEDUCTIBLE_CATEGORIES.includes(expense.category)) return null;
   if (expense.category === 'improvement') {
     return improvementTreatment(expense, linkedExpenseIds) === 'de_minimis' ? 19 : null;
   }
@@ -123,6 +133,10 @@ export interface ScheduleELineTotal {
   notes?: string[];
 }
 
+function sumByCategory(expenses: Expense[], category: string): number {
+  return expenses.filter(exp => exp.category === category).reduce((sum, exp) => sum + exp.amount, 0);
+}
+
 export function mapExpensesToScheduleE(
   expenses: Expense[],
   propertyType: PropertyType,
@@ -131,6 +145,8 @@ export function mapExpensesToScheduleE(
   const lines = getScheduleELinesForPropertyType(propertyType);
   const linked = context.linkedExpenseIds ?? new Set<string>();
   const result: ScheduleELineTotal[] = [];
+  // Lines kept even at $0 because they carry a note the owner needs to see.
+  const keepWhenZero = new Set<number>();
 
   for (const lineDef of lines) {
     let matchingExpenses = expenses.filter(exp =>
@@ -150,7 +166,14 @@ export function mapExpensesToScheduleE(
         if (deMinimis.length > 0) {
           matchingExpenses = [...matchingExpenses, ...deMinimis];
           const deMinimisTotal = deMinimis.reduce((sum, exp) => sum + exp.amount, 0);
-          notes.push(`Includes ${formatMoney(deMinimisTotal)} of ${DE_MINIMIS_LABEL.toLowerCase()}. ${DE_MINIMIS_NOTE}`);
+          notes.push(`Includes ${formatMoney(deMinimisTotal)} of de minimis safe-harbor improvements ($${DE_MINIMIS_LIMIT.toLocaleString()} or less each). ${DE_MINIMIS_NOTE}`);
+        }
+      }
+      if (lineDef.line === 12) {
+        const mortgagePaid = sumByCategory(expenses, 'mortgage');
+        if (mortgagePaid > 0) {
+          notes.push(`Mortgage payments not deducted: ${formatMoney(mortgagePaid)}. ${MORTGAGE_NOT_DEDUCTED_NOTE}`);
+          keepWhenZero.add(12);
         }
       }
       total = matchingExpenses.reduce((sum, exp) => sum + exp.amount, 0);
@@ -168,7 +191,7 @@ export function mapExpensesToScheduleE(
   }
 
   return result
-    .filter(line => line.amount > 0 || line.income)
+    .filter(line => line.amount > 0 || line.income || keepWhenZero.has(line.line))
     .sort((a, b) => a.line - b.line);
 }
 
@@ -183,6 +206,10 @@ export interface PropertyTaxSummary {
   /** Improvements over $2,500 not linked to an asset. Not deducted until added as assets. */
   needsAssetExpenses: Expense[];
   needsAssetTotal: number;
+  /** Full mortgage payments for the year. Cash flow only: never deducted. */
+  mortgagePaymentTotal: number;
+  /** Mortgage interest entered for the year (deducted on line 12 for owners, line 19 for arbitrage). */
+  mortgageInterestTotal: number;
   missingCategories: string[];
 }
 
@@ -208,6 +235,9 @@ export function generatePropertyTaxSummary(
   const needsAssetExpenses = improvements.filter(exp => improvementTreatment(exp, linked) === 'needs_asset');
   const needsAssetTotal = needsAssetExpenses.reduce((sum, exp) => sum + exp.amount, 0);
 
+  const mortgagePaymentTotal = sumByCategory(propertyExpenses, 'mortgage');
+  const mortgageInterestTotal = sumByCategory(propertyExpenses, 'mortgage_interest');
+
   // Check for common missing deductions
   const missingCategories: string[] = [];
   const hasAdvertising = propertyExpenses.some(exp => exp.description?.toLowerCase().includes('advertising'));
@@ -224,6 +254,8 @@ export function generatePropertyTaxSummary(
     deMinimisImprovementTotal,
     needsAssetExpenses,
     needsAssetTotal,
+    mortgagePaymentTotal,
+    mortgageInterestTotal,
     missingCategories,
   };
 }
@@ -248,6 +280,14 @@ export function generateTaxInsights(summaries: PropertyTaxSummary[], extraWarnin
     insights.push({
       type: 'warning',
       message: `${needsAssetCount} improvement expense${needsAssetCount === 1 ? '' : 's'} over $${DE_MINIMIS_LIMIT.toLocaleString()} (${formatMoney(needsAssetTotal)}) ${needsAssetCount === 1 ? 'is' : 'are'} not deducted yet — add ${needsAssetCount === 1 ? 'it as an asset' : 'them as assets'} so the depreciation is deducted on line 18`,
+    });
+  }
+
+  const missingInterest = summaries.filter(s => s.mortgagePaymentTotal > 0 && s.mortgageInterestTotal === 0);
+  for (const s of missingInterest) {
+    insights.push({
+      type: 'warning',
+      message: `${s.property.name} has ${formatMoney(s.mortgagePaymentTotal)} in mortgage payments but no mortgage interest. Payments are not deducted. ${MORTGAGE_NOT_DEDUCTED_NOTE}`,
     });
   }
 

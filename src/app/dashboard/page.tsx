@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { StatCard } from "@/components/stat-card";
-import { getCategoryConfig, getCategoryColorClasses } from "@/lib/expense-categories";
+import { getCategoryConfig, getCategoryColorClasses, isCashExpense } from "@/lib/expense-categories";
 import { formatCurrency, formatDate, cn, getStatusColor } from "@/lib/utils";
 import { DollarSign, Building2, Receipt, Plus, Search, CheckCircle2, ArrowRight, Sparkles, Link2, Wallet, TrendingUp } from "lucide-react";
 import { AnomalySummary } from "@/components/anomaly-summary";
@@ -219,12 +219,15 @@ export default function DashboardPage() {
   const showWelcome = isNewUser && !welcomeDismissed;
 
   const currentMonthExpenses = currentMonthStr ? expenses.filter((e) => e.date?.startsWith(currentMonthStr)) : [];
-  const totalSpend = currentMonthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  // Mortgage interest is a tax-only entry: the full mortgage payment is the cash, so it is not counted twice.
+  const totalSpend = currentMonthExpenses.filter(isCashExpense).reduce((sum, e) => sum + e.amount, 0);
+  const [monthYear, monthNumber] = currentMonthStr.split('-').map(Number);
+  const monthLabel = currentMonthStr ? new Date(monthYear, monthNumber - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' }) : '';
   const currentMonthRevenue = currentMonthStr ? revenue.filter((r) => (r.date || r.payout_date)?.startsWith(currentMonthStr)) : [];
   const totalRevenue = currentMonthRevenue.reduce((sum, r) => sum + (r.payout_amount ?? r.amount ?? 0), 0);
   const netProfit = totalRevenue - totalSpend;
-  const pendingExpenses = expenses.filter((e) => e.status === 'pending');
-  const overdueExpenses = expenses.filter((e) => e.status === 'overdue');
+  const pendingExpenses = expenses.filter((e) => e.status === 'pending' && isCashExpense(e));
+  const overdueExpenses = expenses.filter((e) => e.status === 'overdue' && isCashExpense(e));
   const recentExpenses = [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5);
 
   const anomalyCount = anomalies.length;
@@ -248,7 +251,7 @@ export default function DashboardPage() {
       <div className="flex items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-gray-600 mt-1.5 sm:mt-2 text-sm leading-relaxed">Overview of Your Property Expenses</p>
+          <p className="text-gray-600 mt-1.5 sm:mt-2 text-sm leading-relaxed">Overview of Your Properties</p>
         </div>
         <div className="hidden sm:flex gap-3">
           <Link 
@@ -276,23 +279,25 @@ export default function DashboardPage() {
       {/* Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         <StatCard
-          title="Monthly Revenue"
+          title="Revenue This Month"
           value={formatCurrency(totalRevenue)}
+          subtitle={monthLabel ? `Net payouts, ${monthLabel}` : 'Net payouts'}
           icon={Wallet}
           accent="teal"
           href="/dashboard/revenue"
         />
         <StatCard
-          title="Monthly Spend"
+          title="Spend This Month"
           value={formatCurrency(totalSpend)}
+          subtitle={monthLabel ? `Cash expenses, ${monthLabel}` : 'Cash expenses'}
           icon={DollarSign}
           accent="amber"
           href="/dashboard/expenses"
         />
         <StatCard
-          title="Net Profit"
+          title="Net Profit This Month"
           value={(netProfit < 0 ? '-' : '') + formatCurrency(Math.abs(netProfit))}
-          subtitle={netProfit >= 0 ? 'Profitable' : 'Loss'}
+          subtitle={monthLabel ? `Net payouts minus cash expenses, ${monthLabel}` : 'Net payouts minus cash expenses'}
           icon={TrendingUp}
           accent={netProfit >= 0 ? 'teal' : 'rose'}
           href="/dashboard/analytics"
@@ -306,9 +311,9 @@ export default function DashboardPage() {
           href="/dashboard/properties"
         />
         <StatCard
-          title="Pending"
+          title="Unpaid Bills"
           value={String(pendingExpenses.length + overdueExpenses.length)}
-          subtitle={overdueExpenses.length > 0 ? `${overdueExpenses.length} overdue` : 'This month'}
+          subtitle={overdueExpenses.length > 0 ? `${overdueExpenses.length} overdue` : 'Pending, none overdue'}
           icon={Receipt}
           accent="amber"
           href="/dashboard/expenses"
@@ -316,11 +321,10 @@ export default function DashboardPage() {
         <StatCard
           title="Anomalies"
           value={String(anomalyCount)}
-          subtitle={`${criticalCount} critical, ${highCount} high`}
+          subtitle={`${newCount} new, ${criticalCount} critical, ${highCount} high`}
           icon={Search}
           accent="rose"
           href="/dashboard/alerts"
-          trend={newCount > 0 ? { value: `${newCount} new`, positive: false } : undefined}
         />
       </div>
 

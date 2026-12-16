@@ -5,6 +5,7 @@
  */
 
 import { categoryScheduleELine } from "./tax-mapping";
+import { isCashExpense } from "./expense-categories";
 import { inPnLPeriod, pnlPeriodLabel } from "./property-pnl";
 import { isBankDeposit } from "./payout-reconciliation";
 import { escapeHtml } from "@/lib/escape-html";
@@ -103,7 +104,7 @@ export function buildOwnerStatements(
       && inPnLPeriod(bookingDate(booking), year, month)
     );
     const costs = expenses.filter(expense =>
-      expense.propertyId === property.id && inPnLPeriod(expense.date, year, month)
+      expense.propertyId === property.id && inPnLPeriod(expense.date, year, month) && isCashExpense(expense)
     );
     const term = termsByProperty.get(property.id);
     const feePercent = term?.feePercent && term.feePercent > 0 ? term.feePercent : 0;

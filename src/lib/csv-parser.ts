@@ -97,7 +97,10 @@ export function autoDetectMappings(headers: string[]): ColumnMapping {
 
 function detectCategory(text: string): ExpenseCategory | null {
   const lower = text.toLowerCase();
+  // Order matters: the first category with a matching keyword wins, so
+  // mortgage_interest must come before mortgage ("mortgage interest" contains "mortgage").
   const keywords: Record<ExpenseCategory, string[]> = {
+    mortgage_interest: ['mortgage interest', '1098', 'interest'],
     cleaning: ['clean', 'turnover', 'maid', 'housekeep'],
     maintenance: ['repair', 'fix', 'plumb', 'hvac', 'electric', 'handyman', 'maintenance'],
     utility: ['electric', 'gas', 'water', 'internet', 'wifi', 'trash', 'sewer', 'utility'],

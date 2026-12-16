@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { sendSlackMessage, buildWeeklyDigestBlocks, buildAlertBlocks } from '@/lib/integrations/slack';
 import { readCredentials } from '@/lib/crypto';
+import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supabase = SupabaseClient<any>;
@@ -175,7 +176,8 @@ async function handleSpending(
     .select('amount, category, property_id, properties(name)')
     .eq('user_id', connection.userId)
     .gte('date', sevenDaysAgo.toISOString().split('T')[0])
-    .lte('date', today.toISOString().split('T')[0]);
+    .lte('date', today.toISOString().split('T')[0])
+    .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
 
   const totalSpent = expenses?.reduce((sum, e) => sum + Number(e.amount || 0), 0) || 0;
   const expenseCount = expenses?.length || 0;

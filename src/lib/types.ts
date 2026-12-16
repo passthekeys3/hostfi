@@ -248,7 +248,7 @@ export interface BillMapping {
 // Analytics Types (for charts and benchmarking)
 // ============================================================================
 
-export type UtilityType = 'electric' | 'gas' | 'water' | 'internet' | 'trash' | 'rent' | 'insurance' | 'cleaning' | 'maintenance' | 'mortgage' | 'supplies' | 'taxes' | 'management' | 'subscription' | 'improvement' | 'other';
+export type UtilityType = 'electric' | 'gas' | 'water' | 'internet' | 'trash' | 'rent' | 'insurance' | 'cleaning' | 'maintenance' | 'mortgage' | 'mortgage_interest' | 'supplies' | 'taxes' | 'management' | 'subscription' | 'improvement' | 'other';
 
 export const UTILITY_LABELS: Record<string, string> = {
   utility: 'Utility',
@@ -261,7 +261,8 @@ export const UTILITY_LABELS: Record<string, string> = {
   insurance: 'Insurance',
   cleaning: 'Cleaning',
   maintenance: 'Maintenance',
-  mortgage: 'Mortgage',
+  mortgage: 'Mortgage payment',
+  mortgage_interest: 'Mortgage interest',
   supplies: 'Supplies',
   taxes: 'Taxes',
   management: 'Management',
@@ -272,7 +273,7 @@ export const UTILITY_LABELS: Record<string, string> = {
 
 export const ALL_EXPENSE_TYPES: UtilityType[] = [
   'electric', 'gas', 'water', 'internet', 'trash', 'rent', 'insurance',
-  'cleaning', 'maintenance', 'mortgage', 'supplies', 'taxes', 'management',
+  'cleaning', 'maintenance', 'mortgage', 'mortgage_interest', 'supplies', 'taxes', 'management',
   'subscription', 'improvement', 'other'
 ];
 
@@ -311,6 +312,7 @@ export function getUtilityBreakdown(data: MonthlyBill[]) {
     cleaning: '#10B981',
     maintenance: '#6366F1',
     mortgage: '#14B8A6',
+    mortgage_interest: '#0D9488',
     supplies: '#EC4899',
     taxes: '#EF4444',
     management: '#8B5CF6',

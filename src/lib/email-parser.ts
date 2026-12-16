@@ -20,7 +20,7 @@ Return ONLY valid JSON with this exact structure:
   "amount": number - amount due,
   "due_date": "YYYY-MM-DD or null",
   "billing_period": "string or null - e.g. Jan 1 - Jan 31, 2026",
-  "category_suggestion": "string - one of: utility, cleaning, insurance, maintenance, mortgage, supplies, taxes, management, subscription, improvement, other",
+  "category_suggestion": "string - one of: utility, cleaning, insurance, maintenance, mortgage, mortgage_interest, supplies, taxes, management, subscription, improvement, other",
   "account_number": "string or null - last 4 digits if visible",
   "confidence": number between 0 and 1,
   "raw_text": "string - key text you extracted"
@@ -34,7 +34,8 @@ Category inference rules:
 - Plumbers, electricians, HVAC, handyman, contractors → "maintenance"
 - Software, SaaS, smart locks, PMS fees → "subscription"
 - Property management, co-host fees → "management"
-- Mortgage, rent payments → "mortgage"
+- Mortgage payments, rent payments → "mortgage"
+- Mortgage interest statements (Form 1098) → "mortgage_interest"
 - Hardware stores, renovation → "improvement"
 - Household supplies, linens, toiletries → "supplies"
 - If unclear, use "other"

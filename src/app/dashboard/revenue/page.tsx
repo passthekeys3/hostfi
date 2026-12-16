@@ -8,6 +8,7 @@ import {
   ChevronUp, ChevronDown, ChevronLeft, ChevronRight
 } from "lucide-react";
 import { cn, formatCurrency, formatDate, plural } from "@/lib/utils";
+import { isCashExpense } from "@/lib/expense-categories";
 import { netPayout } from "@/lib/profit";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -274,7 +275,7 @@ export default function RevenuePage() {
   const totalFees = useMemo(() => revenue.reduce((s, r) => s + (r.platform_fee ?? 0), 0), [revenue]);
   const allExpenses = realExpenses;
   const allProperties = realProperties;
-  const totalExpenses = useMemo(() => allExpenses.reduce((s, e) => s + e.amount, 0), [allExpenses]);
+  const totalExpenses = useMemo(() => allExpenses.filter(isCashExpense).reduce((s, e) => s + e.amount, 0), [allExpenses]);
   const netProfit = totalNet - totalExpenses;
   const totalBookings = revenue.length;
 

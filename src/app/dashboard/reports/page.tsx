@@ -18,13 +18,15 @@ import {
 } from "lucide-react";
 import { recentReportMonths } from "@/lib/data";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
+import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, isCashExpense } from "@/lib/expense-categories";
 import type { MonthlyReportData, PropertySummary, ReportInsight, ReportAnomaly, Expense, Property } from "@/lib/types";
 import { cn, formatCurrency, parseDateOnly } from "@/lib/utils";
 import { annualSpendProjection } from "@/lib/report-projection";
 
 // Generate monthly report from real data
-function generateMonthlyReport(monthKey: string, expenses: Expense[], properties: Property[]): MonthlyReportData | null {
+function generateMonthlyReport(monthKey: string, allExpenses: Expense[], properties: Property[]): MonthlyReportData | null {
+  // Mortgage interest is a tax-only entry (the full payment is the cash), so spend leaves it out.
+  const expenses = allExpenses.filter(isCashExpense);
   if (expenses.length === 0 || properties.length === 0) return null;
   
   const [year, month] = monthKey.split('-').map(Number);

@@ -4,7 +4,7 @@ import { getServiceClient } from '@/lib/supabase/service';
 
 // Valid expense categories
 const VALID_CATEGORIES = [
-  'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage',
+  'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage', 'mortgage_interest',
   'supplies', 'taxes', 'management', 'subscription', 'improvement', 'other'
 ];
 

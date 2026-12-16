@@ -12,6 +12,7 @@ import {
 } from "@/lib/benchmarking";
 import { UTILITY_LABELS, type UtilityType, type MonthlyBill } from "@/lib/types";
 import { cn, parseDateOnly } from "@/lib/utils";
+import { isCashExpense } from "@/lib/expense-categories";
 import { Trophy, AlertTriangle, Lightbulb, TrendingUp, DollarSign, Target, Crown, PiggyBank, Coins, Bed, Loader2 } from "lucide-react";
 
 const PROPERTY_COLORS = ['#14B8A6', '#3B82F6', '#F59E0B', '#8B5CF6', '#EC4899', '#10B981', '#6366F1', '#F97316'];
@@ -44,6 +45,7 @@ const CATEGORY_TO_UTILITY: Record<string, string> = {
   insurance: 'insurance',
   maintenance: 'maintenance',
   mortgage: 'mortgage',
+  mortgage_interest: 'mortgage_interest',
   supplies: 'supplies',
   taxes: 'taxes',
   management: 'management',
@@ -67,6 +69,8 @@ export default function BenchmarkingContent() {
     const expensesByMonthPropCat = new Map<string, { total: number; count: number }>();
 
     for (const expense of expenses) {
+      // Tax-only entries (mortgage interest) are not cash spend, so they are not benchmarked.
+      if (!isCashExpense(expense)) continue;
       const date = parseDateOnly(expense.date);
       if (!date) continue;
       const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;

@@ -122,6 +122,14 @@ describe('materialParticipationTests', () => {
     expect(t.test3.status).toBe('not_met');
     expect(t.test3.hoursNeeded).toBe(0.5);
   });
+  it('explains the requirement when a test is not met and the pass sentence when it is', () => {
+    const failing = materialParticipationTests(summaryFor(40, 80));
+    expect(failing.test1.explanation).toBe('Needs 500 hours or more by you and your spouse on this property.');
+    expect(failing.test3.explanation).toBe('Needs more than 100 hours by you and your spouse, and no other individual working more hours than you.');
+    const passing = materialParticipationTests({ ...summaryFor(600), host: 600, self: 600 });
+    expect(passing.test1.explanation).toBe('You (with your spouse) worked at least 500 hours on this property.');
+    expect(passing.test3.explanation).toBe('You (with your spouse) worked more than 100 hours, and no other individual worked more hours than you.');
+  });
   it('adds a caution when no one else logged hours', () => {
     const t = materialParticipationTests(summaryFor(150));
     expect(t.test3.status).toBe('met');

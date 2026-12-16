@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { handleSlackFileUpload, buildWeeklyDigestBlocks, sendSlackMessage } from '@/lib/integrations/slack';
 import { readCredentials } from '@/lib/crypto';
+import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
 /**
  * Get bot token from Supabase by Slack team ID
@@ -184,7 +185,8 @@ async function processSpendingQuery(
     .select('amount, category, property_id, properties(name)')
     .eq('user_id', connection.userId)
     .gte('date', sevenDaysAgo.toISOString().split('T')[0])
-    .lte('date', today.toISOString().split('T')[0]);
+    .lte('date', today.toISOString().split('T')[0])
+    .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
 
   if (error) {
     console.error('Failed to fetch expenses:', error);

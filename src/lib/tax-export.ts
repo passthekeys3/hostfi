@@ -287,7 +287,7 @@ export function generateScheduleECSV(summaries: PropertyTaxSummary[], taxYear: s
 
     // Notes (not amounts): de minimis election and improvements that are not deducted yet
     for (const lineItem of summary.lineItems) {
-      if (lineItem.line !== 19) continue;
+      if (lineItem.line !== 19 && lineItem.line !== 12) continue;
       for (const note of lineItem.notes ?? []) {
         rows.push(`"${summary.property.name}",${propType},note,"${note.replace(/"/g, '""')}",,${taxYear}`);
       }
