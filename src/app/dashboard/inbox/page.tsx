@@ -422,13 +422,14 @@ export default function InboxPage() {
   const [bulkConfirming, setBulkConfirming] = useState(false);
   const [pendingPage, setPendingPage] = useState(1);
   const [processedPage, setProcessedPage] = useState(1);
-  const fetchedRef = useRef(false);
+  // Re-run when the shared dashboard data refreshes with a new properties list
+  const fetchedForRef = useRef<typeof allProperties | null>(null);
   const ITEMS_PER_PAGE = 20;
 
-  // Fetch real parsed emails — only once when properties are loaded
+  // Fetch parsed emails once properties are loaded, and again if the properties list changes
   useEffect(() => {
-    if (dashLoading || fetchedRef.current) return;
-    fetchedRef.current = true;
+    if (dashLoading || fetchedForRef.current === allProperties) return;
+    fetchedForRef.current = allProperties;
 
     const fetchInbox = async () => {
       try {

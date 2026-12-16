@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { Property, Expense, RecurringExpense, RevenueEntry } from "@/lib/data/data-provider";
 import type { Alert } from "@/lib/alerts";
 import type { AnomalyResult } from "@/lib/anomaly-detection";
@@ -114,128 +115,164 @@ function generateAlertsFromExpenses(
   return alerts.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 }
 
-export function useDashboardData(): DashboardData {
-  const [refreshKey, setRefreshKey] = useState(0);
-  const [data, setData] = useState<DashboardData>({
-    properties: [],
-    expenses: [],
-    anomalies: [],
-    alerts: [],
-    revenue: [],
-    recurringExpenses: [],
-    loading: true,
+type DashboardRows = Omit<DashboardData, "loading" | "refresh">;
+
+/**
+ * Fetch and transform all dashboard data. Returns null when there is no
+ * client or no session (logged out).
+ */
+async function fetchDashboardData(): Promise<DashboardRows | null> {
+  const { createClient } = await import("@/lib/supabase/client");
+  const supabase = createClient();
+  if (!supabase) return null;
+
+  // getSession reads the local session (no network round trip). It only
+  // gates logged-out users; rows are protected by RLS and src/proxy.ts.
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+
+  const [propertiesRes, expensesRes, revenueRes, recurringRes, anomalyRes, parsedEmailsRes] = await Promise.all([
+    supabase.from("properties").select("*").order("created_at", { ascending: false }),
+    supabase.from("expenses").select("*").order("date", { ascending: false }),
+    supabase.from("revenue").select("*").order("date", { ascending: false }),
+    supabase.from("recurring_expenses").select("*").order("created_at", { ascending: false }),
+    supabase.from("anomaly_logs").select("*").order("created_at", { ascending: false }),
+    supabase.from("parsed_emails").select("*").eq("status", "ready").order("received_at", { ascending: false }).limit(10),
+  ]);
+
+  const properties = (propertiesRes.data as Property[]) || [];
+  const expenses = (expensesRes.data as Expense[]) || [];
+
+  // Transform anomaly_logs to AnomalyResult format
+  const anomalies: AnomalyResult[] = (anomalyRes.data || []).map((log: {
+    id: string;
+    expense_id: string | null;
+    property_id: string | null;
+    anomaly_type: string;
+    severity: string;
+    utility_type: string | null;
+    current_amount: number | null;
+    expected_amount: number | null;
+    deviation_percent: number | null;
+    message: string;
+    recommendation: string | null;
+    seasonal_context: string | null;
+    status: string;
+    created_at: string;
+  }) => {
+    // Find property name
+    const property = properties.find((p: Property) => p.id === log.property_id);
+    return {
+      id: log.id,
+      bill_id: log.expense_id || '',
+      property_name: property?.name || 'Unknown Property',
+      utility_type: log.utility_type || 'other',
+      anomaly_type: log.anomaly_type as AnomalyResult['anomaly_type'],
+      severity: log.severity as AnomalyResult['severity'],
+      current_amount: log.current_amount || 0,
+      expected_amount: log.expected_amount || 0,
+      deviation_percent: log.deviation_percent || 0,
+      message: log.message,
+      recommendation: log.recommendation || '',
+      seasonal_context: log.seasonal_context || undefined,
+      detected_at: log.created_at,
+      status: log.status as AnomalyResult['status'],
+    };
   });
 
-  const refresh = useCallback(() => setRefreshKey(k => k + 1), []);
+  const recurringExpenses = (recurringRes.data as RecurringExpense[]) || [];
+  
+  // Generate real-time alerts from expense due dates and recurring expenses
+  const alerts = generateAlertsFromExpenses(expenses, properties, recurringExpenses);
+  
+  // Generate new_parsed alerts from unprocessed parsed emails
+  const parsedEmails = parsedEmailsRes.data || [];
+  for (const parsed of parsedEmails) {
+    alerts.push({
+      id: `new_parsed-${parsed.id}`,
+      type: 'new_parsed',
+      title: `New bill from ${parsed.vendor_name || 'Unknown'}`,
+      description: `$${(parsed.amount || 0).toFixed(2)} parsed from email. Review and approve in your Inbox.`,
+      severity: 'info',
+      read: false,
+      created_at: parsed.received_at || parsed.created_at,
+    });
+  }
+
+  return {
+    properties,
+    expenses,
+    anomalies,
+    alerts,
+    revenue: (revenueRes.data as RevenueEntry[]) || [],
+    recurringExpenses,
+  };
+}
+
+const EMPTY_ROWS: DashboardRows = {
+  properties: [],
+  expenses: [],
+  anomalies: [],
+  alerts: [],
+  revenue: [],
+  recurringExpenses: [],
+};
+
+/**
+ * Stale-while-revalidate store. `loading` is true only until the first load
+ * completes. Later loads (trigger change or refresh) replace data in place.
+ */
+function useDashboardStore(trigger: string | null, enabled = true): DashboardData {
+  const [state, setState] = useState<{ rows: DashboardRows; loading: boolean }>({
+    rows: EMPTY_ROWS,
+    loading: true,
+  });
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  const refresh = useCallback(() => {
+    const seq = ++seqRef.current;
+    fetchDashboardData()
+      .then(rows => {
+        // Ignore unmounted or superseded (out-of-order) responses
+        if (!mountedRef.current || seq !== seqRef.current) return;
+        setState(() => ({ rows: rows ?? EMPTY_ROWS, loading: false }));
+      })
+      .catch(() => {
+        if (!mountedRef.current || seq !== seqRef.current) return;
+        setState(prev => ({ ...prev, loading: false }));
+      });
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
-    async function fetchData() {
-      try {
-        const { createClient } = await import("@/lib/supabase/client");
-        const supabase = createClient();
-        if (!supabase) {
-          if (!cancelled) setData(prev => ({ ...prev, loading: false, refresh }));
-          return;
-        }
+  // Runs on mount and whenever the trigger (pathname) changes
+  useEffect(() => {
+    if (enabled) refresh();
+  }, [trigger, refresh, enabled]);
 
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) {
-          if (!cancelled) setData(prev => ({ ...prev, loading: false, refresh }));
-          return;
-        }
+  return useMemo(
+    () => ({ ...state.rows, loading: state.loading, refresh }),
+    [state, refresh]
+  );
+}
 
-        const [propertiesRes, expensesRes, revenueRes, recurringRes, anomalyRes, parsedEmailsRes] = await Promise.all([
-          supabase.from("properties").select("*").order("created_at", { ascending: false }),
-          supabase.from("expenses").select("*").order("date", { ascending: false }),
-          supabase.from("revenue").select("*").order("date", { ascending: false }),
-          supabase.from("recurring_expenses").select("*").order("created_at", { ascending: false }),
-          supabase.from("anomaly_logs").select("*").order("created_at", { ascending: false }),
-          supabase.from("parsed_emails").select("*").eq("status", "ready").order("received_at", { ascending: false }).limit(10),
-        ]);
+const DashboardDataContext = createContext<DashboardData | null>(null);
 
-        const properties = (propertiesRes.data as Property[]) || [];
-        const expenses = (expensesRes.data as Expense[]) || [];
+/** Fetches dashboard data once and shares it with all useDashboardData() consumers. */
+export function DashboardDataProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const value = useDashboardStore(pathname ?? "");
+  return createElement(DashboardDataContext.Provider, { value }, children);
+}
 
-        // Transform anomaly_logs to AnomalyResult format
-        const anomalies: AnomalyResult[] = (anomalyRes.data || []).map((log: {
-          id: string;
-          expense_id: string | null;
-          property_id: string | null;
-          anomaly_type: string;
-          severity: string;
-          utility_type: string | null;
-          current_amount: number | null;
-          expected_amount: number | null;
-          deviation_percent: number | null;
-          message: string;
-          recommendation: string | null;
-          seasonal_context: string | null;
-          status: string;
-          created_at: string;
-        }) => {
-          // Find property name
-          const property = properties.find((p: Property) => p.id === log.property_id);
-          return {
-            id: log.id,
-            bill_id: log.expense_id || '',
-            property_name: property?.name || 'Unknown Property',
-            utility_type: log.utility_type || 'other',
-            anomaly_type: log.anomaly_type as AnomalyResult['anomaly_type'],
-            severity: log.severity as AnomalyResult['severity'],
-            current_amount: log.current_amount || 0,
-            expected_amount: log.expected_amount || 0,
-            deviation_percent: log.deviation_percent || 0,
-            message: log.message,
-            recommendation: log.recommendation || '',
-            seasonal_context: log.seasonal_context || undefined,
-            detected_at: log.created_at,
-            status: log.status as AnomalyResult['status'],
-          };
-        });
-
-        const recurringExpenses = (recurringRes.data as RecurringExpense[]) || [];
-        
-        // Generate real-time alerts from expense due dates and recurring expenses
-        const alerts = generateAlertsFromExpenses(expenses, properties, recurringExpenses);
-        
-        // Generate new_parsed alerts from unprocessed parsed emails
-        const parsedEmails = parsedEmailsRes.data || [];
-        for (const parsed of parsedEmails) {
-          alerts.push({
-            id: `new_parsed-${parsed.id}`,
-            type: 'new_parsed',
-            title: `New bill from ${parsed.vendor_name || 'Unknown'}`,
-            description: `$${(parsed.amount || 0).toFixed(2)} parsed from email. Review and approve in your Inbox.`,
-            severity: 'info',
-            read: false,
-            created_at: parsed.received_at || parsed.created_at,
-          });
-        }
-
-        if (!cancelled) {
-          setData({
-            properties,
-            expenses,
-            anomalies,
-            alerts,
-            revenue: (revenueRes.data as RevenueEntry[]) || [],
-            recurringExpenses,
-            loading: false,
-            refresh,
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setData(prev => ({ ...prev, loading: false, refresh }));
-        }
-      }
-    }
-
-    fetchData();
-    return () => { cancelled = true; };
-  }, [refreshKey, refresh]);
-
-  return data;
+export function useDashboardData(): DashboardData {
+  const ctx = useContext(DashboardDataContext);
+  // Outside a provider, fall back to standalone fetching (hooks must be unconditional;
+  // the store stays idle when a provider supplies the data)
+  const standalone = useDashboardStore(null, ctx === null);
+  return ctx ?? standalone;
 }
