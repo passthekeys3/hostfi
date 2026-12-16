@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { triggerAnomalyAlert } from '@/lib/alerts/trigger';
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
     const propertyName = property?.name || 'Unknown Property';
 
     // Fire webhook event for expense creation
-    fireWebhookEvent(targetUserId, 'expense.created', {
+    after(() => fireWebhookEvent(targetUserId, 'expense.created', {
       expense_id: expense.id,
       amount: expense.amount,
       category: expense.category,
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
       date: expense.date,
       property_id: expense.property_id,
       property_name: propertyName,
-    }).catch(err => console.error('[check-expense] Webhook error:', err));
+    }).catch(err => console.error('[check-expense] Webhook error:', err)));
 
     // Calculate average for this category (last 90 days, excluding this expense)
     const ninetyDaysAgo = new Date();
@@ -127,17 +127,17 @@ export async function POST(request: NextRequest) {
       }
 
       // Trigger the alert (email/Slack)
-      triggerAnomalyAlert(targetUserId, {
+      after(() => triggerAnomalyAlert(targetUserId, {
         amount: expenseAmount,
         vendor: expense.vendor || expense.description || 'Unknown',
         property: propertyName,
         category: expense.category || 'other',
         averageAmount: Math.round(average * 100) / 100,
         date: expense.date,
-      });
+      }));
 
       // Fire webhook event for anomaly detection
-      fireWebhookEvent(targetUserId, 'anomaly.detected', {
+      after(() => fireWebhookEvent(targetUserId, 'anomaly.detected', {
         expense_id: expense.id,
         amount: expenseAmount,
         expected_amount: Math.round(average * 100) / 100,
@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
         category: expense.category,
         property_id: expense.property_id,
         property_name: propertyName,
-      }).catch(err => console.error('[check-expense] Anomaly webhook error:', err));
+      }).catch(err => console.error('[check-expense] Anomaly webhook error:', err)));
 
       return NextResponse.json({
         anomaly: true,

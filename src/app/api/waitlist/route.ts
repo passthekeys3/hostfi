@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { sendEmail } from '@/lib/email';
+import { escapeHtml } from '@/lib/escape-html';
 
 const isRateLimited = createRateLimiter('waitlist', 5, 60_000);
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
       subject: "You're on the HostFi waitlist",
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 480px; margin: 0 auto; padding: 40px 20px;">
-          <h1 style="font-size: 24px; font-weight: 700; color: #111827; margin-bottom: 16px;">Hey ${name.trim().split(' ')[0]},</h1>
+          <h1 style="font-size: 24px; font-weight: 700; color: #111827; margin-bottom: 16px;">Hey ${escapeHtml(name.trim().split(' ')[0])},</h1>
           <p style="font-size: 15px; color: #6B7280; line-height: 1.6; margin-bottom: 24px;">
             Thanks for signing up for early access to HostFi. We're building AI-powered expense management for short-term rental operators, and you'll be one of the first to try it.
           </p>

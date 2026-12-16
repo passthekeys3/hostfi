@@ -1,16 +1,15 @@
 /**
  * Alert trigger helper
- * Call this from anywhere in the app to fire an alert (non-blocking)
+ * Call this from anywhere in the app to fire an alert
  */
 
 import { sendSlackAlert } from '@/lib/integrations/slack-alerts';
-
-type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'monthly_report';
+import { sendAlertEmail, type AlertType } from '@/lib/alerts/send';
 
 /**
- * Trigger an alert for a user. This calls the internal /api/alerts/send endpoint.
- * The call is fire-and-forget (non-blocking).
- * 
+ * Trigger an alert for a user (email in-process, plus Slack).
+ * Awaits delivery; from request handlers, wrap the call in `after()` so it runs after the response.
+ *
  * @param userId - The user ID to send the alert for
  * @param alertType - The type of alert to send
  * @param data - The data to include in the alert (varies by alert type)
@@ -20,43 +19,17 @@ export async function triggerAlert(
   alertType: AlertType,
   data: Record<string, unknown>
 ): Promise<void> {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  
-  if (!serviceKey) {
-    console.warn('[triggerAlert] No service key configured — skipping');
-    return;
-  }
-
-  // Determine base URL - no localhost fallback in production
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 
-                  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null);
-
-  if (!baseUrl) {
-    console.error('[triggerAlert] No base URL configured (NEXT_PUBLIC_APP_URL or VERCEL_URL required)');
-    return;
-  }
-
-  // Fire and forget - don't await
-  // 1. Send email alert via API
-  fetch(`${baseUrl}/api/alerts/send`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-HostFi-Internal': serviceKey,
-    },
-    body: JSON.stringify({
-      user_id: userId,
-      alert_type: alertType,
-      data,
+  // Await both so the work isn't dropped when a serverless function freezes
+  await Promise.allSettled([
+    // 1. Send email alert
+    sendAlertEmail(userId, alertType, data).catch(err => {
+      console.error('[triggerAlert] Failed to send email alert:', err);
     }),
-  }).catch(err => {
-    console.error('[triggerAlert] Failed to send email alert:', err);
-  });
-
-  // 2. Send Slack alert (fire and forget)
-  sendSlackAlert(userId, alertType, data).catch(err => {
-    console.error('[triggerAlert] Failed to send Slack alert:', err);
-  });
+    // 2. Send Slack alert
+    sendSlackAlert(userId, alertType, data).catch(err => {
+      console.error('[triggerAlert] Failed to send Slack alert:', err);
+    }),
+  ]);
 }
 
 /**
@@ -72,8 +45,8 @@ export function triggerAnomalyAlert(
     averageAmount: number;
     date: string;
   }
-): void {
-  triggerAlert(userId, 'anomaly', data);
+): Promise<void> {
+  return triggerAlert(userId, 'anomaly', data);
 }
 
 /**
@@ -88,8 +61,8 @@ export function triggerBillDueAlert(
     dueDate: string;
     daysUntilDue: number;
   }
-): void {
-  triggerAlert(userId, 'bill_due', data);
+): Promise<void> {
+  return triggerAlert(userId, 'bill_due', data);
 }
 
 /**
@@ -104,8 +77,8 @@ export function triggerBillOverdueAlert(
     dueDate: string;
     daysOverdue: number;
   }
-): void {
-  triggerAlert(userId, 'bill_overdue', data);
+): Promise<void> {
+  return triggerAlert(userId, 'bill_overdue', data);
 }
 
 /**
@@ -121,8 +94,8 @@ export function triggerWeeklyDigest(
     properties: { name: string; amount: number }[];
     topCategory: { name: string; amount: number } | null;
   }
-): void {
-  triggerAlert(userId, 'weekly_digest', data);
+): Promise<void> {
+  return triggerAlert(userId, 'weekly_digest', data);
 }
 
 /**
@@ -140,6 +113,6 @@ export function triggerMonthlyReport(
     categories: { name: string; amount: number; percent: number }[];
     momChange: number | null;
   }
-): void {
-  triggerAlert(userId, 'monthly_report', data);
+): Promise<void> {
+  return triggerAlert(userId, 'monthly_report', data);
 }

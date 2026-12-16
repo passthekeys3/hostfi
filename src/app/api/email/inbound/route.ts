@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { parseBillFromText, parseBillFromAttachment } from '@/lib/email-parser';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { fireWebhookEvent } from '@/lib/integrations/webhooks';
+import { verifyPostmarkRequest } from '@/lib/postmark-auth';
 
 const isRateLimited = createRateLimiter('email-inbound', 60, 60_000); // 60 emails per minute
 
@@ -86,27 +87,13 @@ async function saveToInbox(
   });
 }
 
-// Postmark's known inbound processing IPs
-// https://postmarkapp.com/support/article/800-ips-for-firewalls
-const POSTMARK_IPS = new Set([
-  '3.134.147.250', '50.31.156.6', '50.31.156.77', '18.217.206.57',
-]);
-
 function verifyPostmarkSource(req: NextRequest): boolean {
-  // In development, skip IP check
-  if (process.env.NODE_ENV !== 'production') return true;
-  
-  // Check for webhook secret if configured
-  const secret = process.env.POSTMARK_WEBHOOK_SECRET;
-  if (secret) {
-    const authHeader = req.headers.get('authorization');
-    if (authHeader === `Bearer ${secret}`) return true;
-  }
-  
-  // Check source IP against Postmark's known IPs
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
              req.headers.get('x-real-ip') ?? '';
-  return POSTMARK_IPS.has(ip);
+  return verifyPostmarkRequest(
+    { authorization: req.headers.get('authorization'), ip },
+    { secret: process.env.POSTMARK_WEBHOOK_SECRET, nodeEnv: process.env.NODE_ENV }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -184,7 +171,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Fire webhook event for receipt parsing
-    fireWebhookEvent(user.userId, 'receipt.parsed', {
+    after(() => fireWebhookEvent(user.userId, 'receipt.parsed', {
       vendor: parsed.vendor_name,
       amount: parsed.amount,
       due_date: parsed.due_date,
@@ -192,7 +179,7 @@ export async function POST(req: NextRequest) {
       confidence: parsed.confidence,
       source_from: payload.From,
       source_subject: payload.Subject,
-    }).catch(err => console.error('[email-inbound] Webhook error:', err));
+    }).catch(err => console.error('[email-inbound] Webhook error:', err)));
 
     return NextResponse.json({
       status: 'processed',

@@ -127,6 +127,21 @@ export default function BenchmarkingContent() {
     };
   }, [properties, expenses]);
 
+  const radarData = useMemo(() => {
+    // Must run before the early returns below (Rules of Hooks).
+    const utilities = heatmap?.utilities ?? [];
+    return utilities.map(ut => {
+      const label = UTILITY_LABELS[ut as UtilityType] || ut;
+      const row: Record<string, string | number> = { utility: label };
+      const maxVal = Math.max(...benchmarks.map(b => b.metrics.by_utility[ut]?.monthly_avg || 0));
+      for (const bm of benchmarks) {
+        const val = bm.metrics.by_utility[ut]?.monthly_avg || 0;
+        row[bm.property_name] = maxVal > 0 ? Math.round((1 - val / maxVal) * 100 + 20) : 50;
+      }
+      return row;
+    });
+  }, [benchmarks, heatmap?.utilities]);
+
   // Loading state
   if (loading) {
     return (
@@ -159,20 +174,6 @@ export default function BenchmarkingContent() {
       </div>
     );
   }
-
-  const radarData = useMemo(() => {
-    const utilities = heatmap.utilities;
-    return utilities.map(ut => {
-      const label = UTILITY_LABELS[ut as UtilityType] || ut;
-      const row: Record<string, string | number> = { utility: label };
-      const maxVal = Math.max(...benchmarks.map(b => b.metrics.by_utility[ut]?.monthly_avg || 0));
-      for (const bm of benchmarks) {
-        const val = bm.metrics.by_utility[ut]?.monthly_avg || 0;
-        row[bm.property_name] = maxVal > 0 ? Math.round((1 - val / maxVal) * 100 + 20) : 50;
-      }
-      return row;
-    });
-  }, [benchmarks, heatmap.utilities]);
 
   return (
     <div className="space-y-10">

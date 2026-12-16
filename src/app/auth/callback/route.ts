@@ -1,25 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-
-async function sendWelcomeEmail(userId: string) {
-  try {
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) return;
-
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://hostfi.ai';
-    await fetch(`${baseUrl}/api/email/onboarding`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({ type: 'welcome', userId }),
-    });
-  } catch (error) {
-    // Non-blocking — don't fail auth if email fails
-    console.error('Failed to send welcome email:', error);
-  }
-}
+import { sendOnboardingEmail } from '@/lib/onboarding-email';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -41,7 +22,16 @@ export async function GET(request: Request) {
           const isNewUser = data.user.created_at && 
             (Date.now() - new Date(data.user.created_at).getTime()) < 60_000; // Created within last 60s
           if (isNewUser) {
-            sendWelcomeEmail(data.user.id);
+            const userId = data.user.id;
+            after(async () => {
+              try {
+                const result = await sendOnboardingEmail('welcome', userId);
+                if (!result.ok) console.error('Failed to send welcome email:', result.error);
+              } catch (error) {
+                // Non-blocking — don't fail auth if email fails
+                console.error('Failed to send welcome email:', error);
+              }
+            });
           }
         }
         return NextResponse.redirect(`${origin}${next}`);

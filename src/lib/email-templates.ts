@@ -30,14 +30,14 @@ const HEADER = `
   </div>
 `;
 
-const FOOTER = `
+const footer = (unsubscribeUrl?: string) => `
   <div style="border-top:1px solid #f3f4f6;padding:24px 0 16px;margin-top:32px;">
     <p style="font-size:12px;color:#9ca3af;margin:0;">HostFi Inc. &middot; <a href="https://hostfi.ai" style="color:#14b8a6;text-decoration:none;">hostfi.ai</a></p>
     <p style="font-size:12px;color:#9ca3af;margin:4px 0 0;">
       <a href="https://hostfi.ai/privacy" style="color:#9ca3af;text-decoration:none;">Privacy</a> &middot;
       <a href="https://hostfi.ai/terms" style="color:#9ca3af;text-decoration:none;">Terms</a> &middot;
       <a href="https://hostfi.ai/dashboard/settings" style="color:#9ca3af;text-decoration:none;">Manage Preferences</a> &middot;
-      <a href="https://hostfi.ai/unsubscribe" style="color:#9ca3af;text-decoration:none;">Unsubscribe</a>
+      <a href="${unsubscribeUrl ?? 'https://hostfi.ai/unsubscribe'}" style="color:#9ca3af;text-decoration:none;">Unsubscribe</a>
     </p>
   </div>
 </div>
@@ -47,7 +47,7 @@ const BUTTON = (text: string, url: string) => `
 <a href="${url}" style="display:inline-block;padding:12px 28px;background:#111827;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;border-radius:10px;margin:8px 0;">${text}</a>
 `;
 
-export function welcomeEmail(name: string): EmailTemplate {
+export function welcomeEmail(name: string, opts?: { unsubscribeUrl?: string }): EmailTemplate {
   const firstName = name?.split(' ')[0] || 'there';
   return {
     subject: 'Welcome to HostFi',
@@ -71,7 +71,7 @@ export function welcomeEmail(name: string): EmailTemplate {
       <p style="font-size:13px;color:#6b7280;margin:8px 0 0;">
         Kevin, Founder of HostFi
       </p>
-    ${FOOTER}`,
+    ${footer(opts?.unsubscribeUrl)}`,
     textBody: `Welcome to HostFi, ${firstName}!
 
 You're all set. Here's how to get the most out of HostFi in the next 5 minutes:
@@ -90,7 +90,7 @@ Kevin, Founder of HostFi`,
   };
 }
 
-export function tipsEmail(name: string): EmailTemplate {
+export function tipsEmail(name: string, opts?: { unsubscribeUrl?: string }): EmailTemplate {
   const firstName = name?.split(' ')[0] || 'there';
   return {
     subject: '3 things most operators miss (expense tracking tips)',
@@ -126,7 +126,7 @@ export function tipsEmail(name: string): EmailTemplate {
       <p style="font-size:13px;color:#6b7280;margin:24px 0 0;">
         More tips in our <a href="https://hostfi.ai/blog/str-expense-tracking" style="color:#14b8a6;text-decoration:none;">expense tracking guide</a>.
       </p>
-    ${FOOTER}`,
+    ${footer(opts?.unsubscribeUrl)}`,
     textBody: `Hey ${firstName}, quick tips
 
 After talking to dozens of STR operators, these are the three expense tracking mistakes that cost people the most money:
@@ -146,7 +146,7 @@ More tips: https://hostfi.ai/blog/str-expense-tracking`,
   };
 }
 
-export function checkInEmail(name: string, propertyCount: number, expenseCount: number): EmailTemplate {
+export function checkInEmail(name: string, propertyCount: number, expenseCount: number, opts?: { unsubscribeUrl?: string }): EmailTemplate {
   const firstName = name?.split(' ')[0] || 'there';
   return {
     subject: 'How\'s it going with HostFi?',
@@ -191,7 +191,7 @@ export function checkInEmail(name: string, propertyCount: number, expenseCount: 
         Have feedback or running into issues? Reply to this email, I'll get back to you personally.
       </p>
       <p style="font-size:13px;color:#6b7280;margin:8px 0 0;">Kevin</p>
-    ${FOOTER}`,
+    ${footer(opts?.unsubscribeUrl)}`,
     textBody: `Hey ${firstName},
 
 You've been on HostFi for a few days. Quick snapshot:
@@ -219,7 +219,8 @@ export function weeklyDigestEmail(
     topCategory: string;
     topCategoryAmount: number;
     anomalies: string[];
-  }
+  },
+  opts?: { unsubscribeUrl?: string }
 ): EmailTemplate {
   const firstName = name?.split(' ')[0] || 'there';
   return {
@@ -255,7 +256,7 @@ export function weeklyDigestEmail(
       ` : ''}
       
       ${BUTTON('View Full Dashboard', 'https://hostfi.ai/dashboard')}
-    ${FOOTER}`,
+    ${footer(opts?.unsubscribeUrl)}`,
     textBody: `Weekly Summary for ${firstName}
 
 Total Spend: $${fmtUSD(data.totalSpend)}
@@ -281,7 +282,8 @@ export function monthlyReportEmail(
     momChange: number | null; // percentage change vs last month
     anomalies: string[];
     topExpense: { description: string; amount: number; property: string } | null;
-  }
+  },
+  opts?: { unsubscribeUrl?: string }
 ): EmailTemplate {
   const firstName = name?.split(' ')[0] || 'there';
   const momText = data.momChange !== null 
@@ -381,7 +383,7 @@ export function monthlyReportEmail(
 
       ${BUTTON('View Full Report', 'https://hostfi.ai/dashboard/reports')}
       ${BUTTON('Download Tax Summary', 'https://hostfi.ai/dashboard/tax')}
-    ${FOOTER}`,
+    ${footer(opts?.unsubscribeUrl)}`,
     textBody: `${data.month} Property Report
 
 Total Expenses: $${fmtUSD(data.totalSpend)}

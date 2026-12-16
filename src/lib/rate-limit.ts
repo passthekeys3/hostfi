@@ -1,6 +1,7 @@
 // Rate limiter utility
-// Uses Supabase for persistence in production (survives serverless cold starts).
-// Falls back to in-memory for development or when Supabase is unavailable.
+// createRateLimiter is synchronous and in-memory (per server instance).
+// createAsyncRateLimiter is Supabase-backed (survives serverless cold starts and
+// works across instances), falling back to in-memory when Supabase is unavailable.
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -21,46 +22,58 @@ function getServiceClient(): SupabaseClient | null {
 
 /**
  * Check and increment rate limit using Supabase.
- * Uses the rate_limits table: (key TEXT PRIMARY KEY, count INT, reset_at TIMESTAMPTZ)
- * Returns true if rate limited.
+ * Preferred path: the atomic public.rate_limit_hit() RPC.
+ * Fallback (RPC not deployed yet): select/upsert on the rate_limits table
+ * (key TEXT PRIMARY KEY, count INT, reset_at TIMESTAMPTZ).
+ * Returns true if rate limited, false if allowed, or null if Supabase failed
+ * (caller should fall back to in-memory).
  */
 async function checkSupabaseRateLimit(
   supabase: SupabaseClient,
   key: string,
   maxRequests: number,
   windowMs: number
-): Promise<boolean> {
-  const now = Date.now();
-
+): Promise<boolean | null> {
   try {
-    const { data: existing } = await supabase
+    const { data: hitCount, error: rpcError } = await supabase.rpc('rate_limit_hit', {
+      p_key: key,
+      p_window_ms: windowMs,
+    });
+    if (!rpcError && typeof hitCount === 'number') {
+      return hitCount > maxRequests;
+    }
+
+    const now = Date.now();
+    const { data: existing, error: selectError } = await supabase
       .from('rate_limits')
       .select('count, reset_at')
       .eq('key', key)
-      .single();
+      .maybeSingle();
+    if (selectError) return null;
 
     if (!existing || now > new Date(existing.reset_at).getTime()) {
       // Expired or new entry -- reset
-      await supabase
+      const { error: upsertError } = await supabase
         .from('rate_limits')
         .upsert({
           key,
           count: 1,
           reset_at: new Date(now + windowMs).toISOString(),
         }, { onConflict: 'key' });
-      return false;
+      return upsertError ? null : false;
     }
 
     const newCount = existing.count + 1;
-    await supabase
+    const { error: updateError } = await supabase
       .from('rate_limits')
       .update({ count: newCount })
       .eq('key', key);
+    if (updateError) return null;
 
     return newCount > maxRequests;
   } catch {
     // If Supabase fails, fall through to in-memory
-    return null as unknown as boolean;
+    return null;
   }
 }
 
@@ -71,20 +84,7 @@ export function createRateLimiter(name: string, maxRequests: number, windowMs: n
   const map = maps.get(name)!;
 
   return function isRateLimited(ip: string): boolean {
-    const compositeKey = `${name}:${ip}`;
-
-    // Try Supabase-backed rate limiting (fire-and-forget async with sync fallback)
-    const supabase = getServiceClient();
-    if (supabase) {
-      // We can't make this sync, so we use a dual approach:
-      // The in-memory check runs immediately for the current instance,
-      // and the Supabase check runs async to persist across instances.
-      // On the next request from a different instance, Supabase will have the count.
-      checkSupabaseRateLimit(supabase, compositeKey, maxRequests, windowMs)
-        .catch(() => { /* fallback to in-memory only */ });
-    }
-
-    // In-memory check (always runs for immediate response)
+    // In-memory check
     const now = Date.now();
     const entry = map.get(ip);
     if (!entry || now > entry.resetAt) {

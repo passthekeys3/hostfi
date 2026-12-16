@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { stripe } from '@/lib/stripe';
 import { isLiveSubscriptionStatus } from '@/lib/stripe-sync';
+import { removeItem } from '@/lib/integrations/plaid';
+import { decryptPlaidToken } from '@/lib/integrations/plaid-crypto';
 
 const isRateLimited = createRateLimiter('account-delete', 2, 60_000);
 
@@ -97,10 +99,32 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Delete in dependency order (children first)
+    // Revoke bank access at Plaid before deleting the tokens (best effort; never blocks deletion)
+    try {
+      const { data: plaidItems, error: plaidError } = await admin
+        .from('plaid_items')
+        .select('item_id, access_token')
+        .eq('user_id', userId);
+      if (plaidError) {
+        console.error('Failed to load Plaid items during account deletion:', plaidError.message);
+      }
+      for (const item of plaidItems ?? []) {
+        try {
+          const accessToken = item.access_token ? decryptPlaidToken(item.access_token) : null;
+          if (accessToken) {
+            await removeItem(accessToken);
+          }
+        } catch (err) {
+          console.warn(`Failed to remove Plaid item ${item.item_id} during account deletion:`, err);
+        }
+      }
+    } catch (err) {
+      console.error('Plaid revocation failed during account deletion:', err);
+    }
+
+    // Delete in dependency order (children first). expense_splits has no user_id; it cascades from expenses.
     // Include ALL user-data tables for GDPR compliance
     const tables = [
-      'expense_splits',
       'plaid_recurring_rules',
       'plaid_ignored_merchants',
       'plaid_account_mappings',
@@ -130,6 +154,10 @@ export async function POST(request: NextRequest) {
     const { error: authError } = await admin.auth.admin.deleteUser(userId);
     if (authError) {
       console.error('Failed to delete auth user:', authError.message);
+      return NextResponse.json(
+        { error: 'Your data was deleted but we could not remove your login. Please contact support@hostfi.ai.' },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ success: true });

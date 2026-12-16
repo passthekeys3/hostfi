@@ -71,6 +71,10 @@ Go to your Vercel project → **Settings → Environment Variables** and add:
 | `STRIPE_PRO_ANNUAL_PRICE_ID` | For billing | Stripe price ID |
 | `STRIPE_BUSINESS_MONTHLY_PRICE_ID` | For billing | Stripe price ID |
 | `STRIPE_BUSINESS_ANNUAL_PRICE_ID` | For billing | Stripe price ID |
+| `INTERNAL_API_SECRET` | For alerts and onboarding email | Random 32+ bytes. Auth for `/api/alerts/send` and service calls to `/api/email/onboarding` |
+| `CRON_SECRET` | For scheduled emails | Cron routes return 500 without it |
+| `POSTMARK_WEBHOOK_SECRET` | For inbound bill email | Set the Postmark inbound webhook URL to `https://postmark:<secret>@<your-domain>/api/email/inbound` |
+| `UNSUBSCRIBE_SECRET` | Optional | Signs unsubscribe links. Defaults to `CREDENTIALS_ENCRYPTION_KEY` |
 
 ### 6. Custom Domain (hostfi.ai)
 
