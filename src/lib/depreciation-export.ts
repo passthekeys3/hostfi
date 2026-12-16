@@ -62,6 +62,11 @@ export function csvCell(value: string | number | null): string {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
+/** Quote a number as text with 2 decimals. Not formula-guarded, so negative amounts stay numeric. */
+export function csvAmountCell(value: number | null): string {
+  return value == null ? '""' : `"${value.toFixed(2)}"`;
+}
+
 const money = (n: number) => n.toFixed(2);
 
 export function depreciationCsv(

@@ -10,6 +10,7 @@ export interface FeatureConfig {
 export const FEATURES: Record<string, FeatureConfig> = {
   'ask-ai':           { requiredPlan: 'pro', label: 'Ask AI' },
   'tax-prep':         { requiredPlan: 'pro', label: 'Tax prep' },
+  'cpa-package':      { requiredPlan: 'pro', label: 'CPA package' },
   'reports':          { requiredPlan: 'pro', label: 'Reports' },
   'receipt-scanning':  { requiredPlan: 'pro', label: 'Unlimited receipt scanning' },
   'integrations':     { requiredPlan: 'pro', label: 'Integrations' },

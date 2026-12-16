@@ -1,5 +1,6 @@
 import { type PropertyTaxSummary } from './tax-mapping';
 import type { RevenueEntry } from './types';
+import { escapeHtml } from './escape-html';
 
 // Simplified revenue type for exports (only needs payout_amount)
 type TaxRevenueEntry = Pick<RevenueEntry, 'payout_amount'> | { payout_amount: number };
@@ -193,9 +194,9 @@ export function generateScheduleEHTML(summaries: PropertyTaxSummary[], taxYear: 
                      summary.property.property_type === 'str' ? 'Short-term rental' :
                      summary.property.property_type === 'ltr' ? 'Long-term rental' : 'Primary residence';
 
-    html += `<h2>${summary.property.name}</h2>`;
+    html += `<h2>${escapeHtml(summary.property.name)}</h2>`;
     html += `<div class="property-info">
-      <div><span>Address:</span> <strong>${summary.property.address_line1}, ${summary.property.city}, ${summary.property.state} ${summary.property.zip}</strong></div>
+      <div><span>Address:</span> <strong>${escapeHtml(`${summary.property.address_line1}, ${summary.property.city}, ${summary.property.state} ${summary.property.zip}`)}</strong></div>
       <div><span>Type:</span> <strong>${propType}</strong></div>
     </div>`;
 
@@ -307,8 +308,9 @@ export function generateScheduleECSV(summaries: PropertyTaxSummary[], taxYear: s
 /**
  * Download helper
  */
-export function downloadFile(content: string, filename: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
+export function downloadFile(content: string | Uint8Array, filename: string, mimeType: string) {
+  // Bytes are passed through untouched so binary files (ZIP) are not re-encoded.
+  const blob = new Blob([content as BlobPart], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

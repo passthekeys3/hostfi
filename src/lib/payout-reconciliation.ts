@@ -4,6 +4,8 @@
  * until the user types them. Bank deposits are revenue rows imported from Plaid.
  */
 
+import { csvAmountCell as num, csvCell } from './depreciation-export';
+
 export interface ReconciliationBooking {
   platform: string;
   date: string;
@@ -141,4 +143,37 @@ function explainRow(row: {
     notes.push('The 1099-K gross does not match the gross on your bookings. The form is what the platform reported to the IRS, and it can include taxes and canceled stays your records do not.');
   }
   return notes;
+}
+
+export const PLATFORM_LABELS: Record<string, string> = {
+  airbnb: 'Airbnb',
+  vrbo: 'Vrbo',
+  booking_com: 'Booking.com',
+  booking: 'Booking.com',
+  direct: 'Direct',
+  other: 'Other',
+};
+
+export function platformLabel(platform: string): string {
+  return PLATFORM_LABELS[platform] || platform;
+}
+
+/** The 1099-K reconciliation as CSV, one row per platform. */
+export function reconciliationCsv(rows: PlatformReconciliation[]): string {
+  const header = ['Platform', 'Bookings', 'Gross bookings', 'Host fees', 'Occupancy tax entered', 'Adjustments entered', 'Expected payout', 'Bank deposits', 'Gap', '1099-K gross', '1099-K minus bookings'];
+  // Amounts bypass csvCell's formula guard, which would prefix negative numbers.
+  const body = rows.map(row => [
+    csvCell(platformLabel(row.platform)),
+    `"${row.bookingCount}"`,
+    num(row.grossBookings),
+    num(row.platformFees),
+    num(row.occupancyTax),
+    num(row.adjustments),
+    num(row.expectedPayout),
+    num(row.bankDeposits),
+    num(row.gap),
+    num(row.form1099kGross),
+    num(row.formVsBookings),
+  ].join(','));
+  return [header.map(h => csvCell(h)).join(','), ...body].join('\n');
 }

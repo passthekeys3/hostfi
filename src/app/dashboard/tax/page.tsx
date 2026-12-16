@@ -10,6 +10,7 @@ import {
   Download,
   FileText,
   Share2,
+  FolderArchive,
   Lightbulb,
   AlertTriangle,
   Building2,
@@ -18,11 +19,9 @@ import {
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useDepreciationAssets } from "@/hooks/useDepreciationAssets";
-import { depreciationForYear } from "@/lib/depreciation";
+import { buildScheduleESummaries } from "@/lib/schedule-e";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses } from "@/lib/expense-categories";
 import { 
-  generatePropertyTaxSummary, 
-  generateTaxInsights, 
   getPropertyTypeLabel,
   type PropertyTaxSummary,
   type TaxInsight,
@@ -288,58 +287,20 @@ export default function TaxPage() {
     );
   }
   
-  // Filter expenses by year
-  const yearExpenses = realExpenses.filter(exp => exp.date.startsWith(selectedYear));
-  
-  // Filter revenue by year and group by property (for tax exports)
-  const yearRevenue = realRevenue.filter(rev => {
-    const dateField = rev.check_in || rev.payout_date || rev.date;
-    return dateField && dateField.startsWith(selectedYear);
+  const {
+    propertySummaries,
+    emptyProperties,
+    revenueByProperty,
+    insights,
+    totalDeductions,
+    totalNeedsAsset,
+  } = buildScheduleESummaries({
+    properties: realProperties,
+    expenses: realExpenses,
+    revenue: realRevenue,
+    assets: depreciationAssets,
+    year: selectedYear,
   });
-  // Build revenue by property map with proper typing for exports
-  const revenueByProperty: Record<string, Array<{ payout_amount: number }>> = {};
-  for (const rev of yearRevenue) {
-    if (!revenueByProperty[rev.property_id]) {
-      revenueByProperty[rev.property_id] = [];
-    }
-    revenueByProperty[rev.property_id].push({ payout_amount: rev.payout_amount || rev.amount || 0 });
-  }
-  
-  // Line 18 is the year's depreciation from the schedules. Expenses linked to an asset are covered by it.
-  const depreciationYear = depreciationForYear(depreciationAssets, Number(selectedYear));
-  const linkedExpenseIds = new Set(
-    depreciationAssets.map(a => a.expense_id).filter((id): id is string => !!id)
-  );
-
-  // Generate summaries for each property (excluding primary residence)
-  const allProperties = realProperties;
-  const allPropertySummaries = allProperties
-    .filter(p => p.property_type !== 'primary')
-    .map(property => {
-      const summary = generatePropertyTaxSummary(property, yearExpenses, {
-        depreciation: depreciationYear.byProperty[property.id] ?? 0,
-        linkedExpenseIds,
-      });
-      // Inject revenue into Line 3 (Rents received)
-      const propRevenue = revenueByProperty[property.id] || [];
-      const totalRevenue = propRevenue.reduce((sum, r) => sum + r.payout_amount, 0);
-      summary.lineItems = summary.lineItems.map(li => 
-        li.line === 3 ? { ...li, amount: totalRevenue } : li
-      );
-      return summary;
-    });
-  const propertySummaries = allPropertySummaries
-    .filter(summary => summary.totalDeductions > 0 || summary.needsAssetExpenses.length > 0 || summary.mortgagePaymentTotal > 0 || summary.lineItems.some(l => l.expenses.length > 0));
-  // Properties with no expenses for the selected year
-  const emptyProperties = allPropertySummaries
-    .filter(summary => summary.totalDeductions === 0 && summary.needsAssetExpenses.length === 0 && summary.mortgagePaymentTotal === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
-  
-  // Generate insights
-  const insights = generateTaxInsights(propertySummaries, depreciationYear.warnings);
-  
-  // Calculate totals
-  const totalDeductions = propertySummaries.reduce((sum, s) => sum + s.totalDeductions, 0);
-  const totalNeedsAsset = propertySummaries.reduce((sum, s) => sum + s.needsAssetTotal, 0);
 
   const handleDownloadPDF = () => {
     const html = generateScheduleEHTML(propertySummaries, selectedYear, revenueByProperty);
@@ -447,6 +408,14 @@ export default function TaxPage() {
           <span className="text-blue-700 hidden sm:inline">Export for TurboTax</span>
           <span className="text-blue-700 sm:hidden">TurboTax</span>
         </button>
+        <Link
+          href="/dashboard/cpa-package"
+          className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 bg-white text-foreground font-medium rounded-xl text-xs sm:text-sm border border-gray-200 min-h-[44px] transition-all duration-200 hover:bg-gray-100 hover:border-gray-200/80"
+          style={{ boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)' }}
+        >
+          <FolderArchive className="w-4 h-4 shrink-0" />
+          <span>CPA package</span>
+        </Link>
         <button
           onClick={handleShareCPA}
           className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-xs sm:text-sm min-h-[44px] transition-colors hover:bg-gray-800"
