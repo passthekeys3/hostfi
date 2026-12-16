@@ -265,6 +265,27 @@ export interface TaxInsight {
   message: string;
 }
 
+/** Properties with mortgage payments entered but no mortgage interest. */
+export function summariesMissingMortgageInterest(summaries: PropertyTaxSummary[]): PropertyTaxSummary[] {
+  return summaries.filter(s => s.mortgagePaymentTotal > 0 && s.mortgageInterestTotal === 0);
+}
+
+export function missingMortgageInterestMessage(s: PropertyTaxSummary): string {
+  return `${s.property.name} has ${formatMoney(s.mortgagePaymentTotal)} in mortgage payments but no mortgage interest. Payments are not deducted. ${MORTGAGE_NOT_DEDUCTED_NOTE}`;
+}
+
+/** Improvements over the de minimis limit that are not linked to an asset, or null when there are none. */
+export function needsAssetSummary(summaries: PropertyTaxSummary[]): { count: number; total: number; message: string } | null {
+  const count = summaries.reduce((sum, s) => sum + s.needsAssetExpenses.length, 0);
+  const total = summaries.reduce((sum, s) => sum + s.needsAssetTotal, 0);
+  if (count === 0) return null;
+  return {
+    count,
+    total,
+    message: `${count} improvement expense${count === 1 ? '' : 's'} over $${DE_MINIMIS_LIMIT.toLocaleString()} (${formatMoney(total)}) ${count === 1 ? 'is' : 'are'} not deducted yet — add ${count === 1 ? 'it as an asset' : 'them as assets'} so the depreciation is deducted on line 18`,
+  };
+}
+
 export function generateTaxInsights(summaries: PropertyTaxSummary[], extraWarnings: string[] = []): TaxInsight[] {
   const insights: TaxInsight[] = [];
   
@@ -274,21 +295,13 @@ export function generateTaxInsights(summaries: PropertyTaxSummary[], extraWarnin
     message: `Your total deductible expenses: $${totalDeductions.toLocaleString()}`,
   });
 
-  const needsAssetCount = summaries.reduce((sum, s) => sum + s.needsAssetExpenses.length, 0);
-  const needsAssetTotal = summaries.reduce((sum, s) => sum + s.needsAssetTotal, 0);
-  if (needsAssetCount > 0) {
-    insights.push({
-      type: 'warning',
-      message: `${needsAssetCount} improvement expense${needsAssetCount === 1 ? '' : 's'} over $${DE_MINIMIS_LIMIT.toLocaleString()} (${formatMoney(needsAssetTotal)}) ${needsAssetCount === 1 ? 'is' : 'are'} not deducted yet — add ${needsAssetCount === 1 ? 'it as an asset' : 'them as assets'} so the depreciation is deducted on line 18`,
-    });
+  const needsAsset = needsAssetSummary(summaries);
+  if (needsAsset) {
+    insights.push({ type: 'warning', message: needsAsset.message });
   }
 
-  const missingInterest = summaries.filter(s => s.mortgagePaymentTotal > 0 && s.mortgageInterestTotal === 0);
-  for (const s of missingInterest) {
-    insights.push({
-      type: 'warning',
-      message: `${s.property.name} has ${formatMoney(s.mortgagePaymentTotal)} in mortgage payments but no mortgage interest. Payments are not deducted. ${MORTGAGE_NOT_DEDUCTED_NOTE}`,
-    });
+  for (const s of summariesMissingMortgageInterest(summaries)) {
+    insights.push({ type: 'warning', message: missingMortgageInterestMessage(s) });
   }
 
   const deMinimisTotal = summaries.reduce((sum, s) => sum + s.deMinimisImprovementTotal, 0);

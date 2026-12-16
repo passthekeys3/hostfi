@@ -8,23 +8,14 @@ import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
 import { PageHeader } from "@/components/page-header";
 import {
+  platformLabel,
   reconcilePlatforms,
+  reconciliationCsv,
   taxYearOf,
   type UserReconciliationInputs,
 } from "@/lib/payout-reconciliation";
 
-const PLATFORM_LABELS: Record<string, string> = {
-  airbnb: "Airbnb",
-  vrbo: "Vrbo",
-  booking_com: "Booking.com",
-  booking: "Booking.com",
-  direct: "Direct",
-  other: "Other",
-};
-
-function labelFor(platform: string): string {
-  return PLATFORM_LABELS[platform] || platform;
-}
+const labelFor = platformLabel;
 
 function moneyInput(value: number): string {
   return value ? String(value) : "";
@@ -128,21 +119,7 @@ export default function ReconciliationPage() {
   };
 
   const exportCsv = () => {
-    const header = ["Platform", "Bookings", "Gross bookings", "Host fees", "Occupancy tax entered", "Adjustments entered", "Expected payout", "Bank deposits", "Gap", "1099-K gross", "1099-K minus bookings"];
-    const body = rows.map(row => [
-      labelFor(row.platform),
-      row.bookingCount,
-      row.grossBookings.toFixed(2),
-      row.platformFees.toFixed(2),
-      row.occupancyTax.toFixed(2),
-      row.adjustments.toFixed(2),
-      row.expectedPayout.toFixed(2),
-      row.bankDeposits.toFixed(2),
-      row.gap.toFixed(2),
-      row.form1099kGross == null ? "" : row.form1099kGross.toFixed(2),
-      row.formVsBookings == null ? "" : row.formVsBookings.toFixed(2),
-    ]);
-    const csv = [header, ...body].map(line => line.map(cell => `"${cell}"`).join(",")).join("\n");
+    const csv = reconciliationCsv(rows);
     downloadFile(csv, `hostfi-1099k-${year}.csv`, "text/csv");
   };
 
