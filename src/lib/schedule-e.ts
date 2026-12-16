@@ -1,3 +1,4 @@
+import { isBankDeposit } from './payout-reconciliation';
 import { depreciationForYear, type DepreciationYearResult } from './depreciation';
 import {
   generatePropertyTaxSummary,
@@ -15,6 +16,7 @@ export interface ScheduleERevenueRow {
   check_in?: string | null;
   payout_date?: string | null;
   date?: string | null;
+  notes?: string | null;
 }
 
 /** The date a revenue row counts in for a tax year: check-in, else payout date, else booking date. */
@@ -27,12 +29,65 @@ export function isRevenueInYear(row: Pick<ScheduleERevenueRow, 'check_in' | 'pay
   return !!date && date.startsWith(String(year));
 }
 
+export interface ExcludedDeposits {
+  count: number;
+  total: number;
+}
+
+export interface LineThreeSelection<T extends ScheduleERevenueRow> {
+  /** Rows counted on line 3, by property. */
+  used: Record<string, T[]>;
+  /** Bank-deposit rows left out because the property has bookings that year, by property. */
+  excludedRows: Record<string, T[]>;
+  excluded: Record<string, ExcludedDeposits>;
+}
+
+const lineThreeAmount = (row: ScheduleERevenueRow) => row.payout_amount || row.amount || 0;
+
+/**
+ * Picks the revenue rows that make up line 3 for a tax year. Per property: when
+ * it has any booking (a row that is not a bank deposit) in the year, bank
+ * deposits are left out because they are the same income paid out. When it has
+ * no bookings, the bank deposits are counted.
+ */
+export function selectLineThreeRevenue<T extends ScheduleERevenueRow>(rows: T[], year: string | number): LineThreeSelection<T> {
+  const byProperty: Record<string, T[]> = {};
+  for (const row of rows) {
+    if (!isRevenueInYear(row, year)) continue;
+    (byProperty[row.property_id] ??= []).push(row);
+  }
+  const used: Record<string, T[]> = {};
+  const excludedRows: Record<string, T[]> = {};
+  const excluded: Record<string, ExcludedDeposits> = {};
+  for (const [propertyId, list] of Object.entries(byProperty)) {
+    const bookings = list.filter(r => !isBankDeposit(r));
+    if (bookings.length === 0) {
+      used[propertyId] = list;
+      continue;
+    }
+    used[propertyId] = bookings;
+    const deposits = list.filter(isBankDeposit);
+    if (deposits.length > 0) {
+      excludedRows[propertyId] = deposits;
+      excluded[propertyId] = { count: deposits.length, total: deposits.reduce((sum, r) => sum + lineThreeAmount(r), 0) };
+    }
+  }
+  return { used, excludedRows, excluded };
+}
+
+export function excludedDepositsMessage(propertyName: string, year: string | number, info: ExcludedDeposits): string {
+  const money = `$${info.total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `Left out ${info.count} bank deposit${info.count === 1 ? '' : 's'} (${money}) from rents for ${propertyName}: bookings for ${year} are already counted, so the deposits would count the same income twice.`;
+}
+
 export interface ScheduleEResult {
   /** Properties with activity for the year (shown on the tax page, exported). */
   propertySummaries: PropertyTaxSummary[];
   /** Non-primary properties with no expenses for the year. */
   emptyProperties: PropertyTaxSummary[];
   revenueByProperty: Record<string, Array<{ payout_amount: number }>>;
+  /** Bank deposits left out of line 3 because bookings already cover the property for the year. */
+  excludedDeposits: Record<string, ExcludedDeposits>;
   depreciationYear: DepreciationYearResult;
   insights: TaxInsight[];
   totalDeductions: number;
@@ -53,12 +108,10 @@ export function buildScheduleESummaries(input: {
 }): ScheduleEResult {
   const yearKey = String(input.year);
   const yearExpenses = input.expenses.filter(exp => exp.date.startsWith(yearKey));
-  const yearRevenue = input.revenue.filter(rev => isRevenueInYear(rev, yearKey));
-
+  const selection = selectLineThreeRevenue(input.revenue, yearKey);
   const revenueByProperty: Record<string, Array<{ payout_amount: number }>> = {};
-  for (const rev of yearRevenue) {
-    if (!revenueByProperty[rev.property_id]) revenueByProperty[rev.property_id] = [];
-    revenueByProperty[rev.property_id].push({ payout_amount: rev.payout_amount || rev.amount || 0 });
+  for (const [propertyId, rows] of Object.entries(selection.used)) {
+    revenueByProperty[propertyId] = rows.map(r => ({ payout_amount: lineThreeAmount(r) }));
   }
 
   // Line 18 is the year's depreciation from the schedules. Expenses linked to an asset are covered by it.
@@ -88,12 +141,20 @@ export function buildScheduleESummaries(input: {
   const propertySummaries = allPropertySummaries.filter(hasActivity);
   const emptyProperties = allPropertySummaries.filter(s => !hasActivity(s));
 
+  const insights = generateTaxInsights(propertySummaries, depreciationYear.warnings);
+  for (const property of input.properties) {
+    if (property.property_type === 'primary') continue;
+    const info = selection.excluded[property.id];
+    if (info) insights.push({ type: 'info', message: excludedDepositsMessage(property.name, yearKey, info) });
+  }
+
   return {
     propertySummaries,
     emptyProperties,
     revenueByProperty,
     depreciationYear,
-    insights: generateTaxInsights(propertySummaries, depreciationYear.warnings),
+    excludedDeposits: selection.excluded,
+    insights,
     totalDeductions: propertySummaries.reduce((sum, s) => sum + s.totalDeductions, 0),
     totalNeedsAsset: propertySummaries.reduce((sum, s) => sum + s.needsAssetTotal, 0),
   };

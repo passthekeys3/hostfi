@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildScheduleESummaries, isRevenueInYear } from '../schedule-e';
+import { buildScheduleESummaries, isRevenueInYear, selectLineThreeRevenue } from '../schedule-e';
 import type { DepreciationAsset, Expense, Property } from '../types';
 
 const prop = (id: string, type: Property['property_type'] = 'str'): Property => ({
@@ -78,5 +78,49 @@ describe('isRevenueInYear', () => {
   it('uses check-in first', () => {
     expect(isRevenueInYear({ check_in: '2025-01-01', date: '2024-01-01' }, 2025)).toBe(true);
     expect(isRevenueInYear({}, 2025)).toBe(false);
+  });
+});
+
+describe('line 3 with bank deposits', () => {
+  const booking = (over = {}) => ({ property_id: 'p1', amount: 1000, payout_amount: 900, check_in: '2025-05-01', ...over });
+  const deposit = (over = {}) => ({ property_id: 'p1', amount: 600, date: '2025-05-05', notes: 'Imported from Plaid: payout', ...over });
+  const run = (revenue: Array<Record<string, unknown>>, year = 2025) =>
+    buildScheduleESummaries({ ...base, year, revenue: revenue as never, expenses: [exp({ property_id: 'p1', date: `${year}-03-01` })] });
+  const rents = (r: ReturnType<typeof run>) => r.propertySummaries[0].lineItems.find(l => l.line === 3)?.amount;
+
+  it('leaves out deposits when the property has bookings that year', () => {
+    const r = run([booking(), deposit(), deposit({ amount: 600, date: '2025-06-05' })]);
+    expect(rents(r)).toBe(900);
+    expect(r.revenueByProperty.p1).toEqual([{ payout_amount: 900 }]);
+    expect(r.excludedDeposits.p1).toEqual({ count: 2, total: 1200 });
+  });
+
+  it('counts deposits when the property has no bookings', () => {
+    const r = run([deposit(), deposit({ amount: 400, date: '2025-06-05' })]);
+    expect(rents(r)).toBe(1000);
+    expect(r.excludedDeposits).toEqual({});
+  });
+
+  it('decides per year', () => {
+    const revenue = [booking(), deposit({ date: '2026-02-01', amount: 700 })];
+    expect(rents(run(revenue, 2025))).toBe(900);
+    expect(rents(run(revenue, 2026))).toBe(700);
+    expect(run(revenue, 2026).excludedDeposits).toEqual({});
+  });
+
+  it('decides per property', () => {
+    const sel = selectLineThreeRevenue([booking(), deposit(), deposit({ property_id: 'p2' })], 2025);
+    expect(sel.used.p1).toHaveLength(1);
+    expect(sel.used.p2).toHaveLength(1);
+    expect(Object.keys(sel.excluded)).toEqual(['p1']);
+  });
+
+  it('adds an insight explaining the exclusion', () => {
+    const r = run([booking(), deposit(), deposit({ date: '2025-06-05' })]);
+    expect(r.insights).toContainEqual({
+      type: 'info',
+      message: 'Left out 2 bank deposits ($1,200.00) from rents for Prop p1: bookings for 2025 are already counted, so the deposits would count the same income twice.',
+    });
+    expect(run([booking()]).insights.some(i => i.message.startsWith('Left out'))).toBe(false);
   });
 });
