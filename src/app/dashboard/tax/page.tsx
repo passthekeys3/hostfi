@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { 
   Calculator, 
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { useDepreciationAssets } from "@/hooks/useDepreciationAssets";
+import { depreciationForYear } from "@/lib/depreciation";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses } from "@/lib/expense-categories";
 import { 
   generatePropertyTaxSummary, 
@@ -105,6 +108,17 @@ function ScheduleELineRow({
         </td>
       </tr>
       
+      {lineItem.notes && lineItem.notes.length > 0 && (
+        <tr>
+          <td />
+          <td colSpan={2} className="px-5 pb-3 pt-0">
+            {lineItem.notes.map(note => (
+              <p key={note} className="text-xs text-gray-500 leading-relaxed">{note}</p>
+            ))}
+          </td>
+        </tr>
+      )}
+
       {/* Expanded expense details */}
       {isExpanded && hasExpenses && (
         <tr>
@@ -185,6 +199,30 @@ function PropertyTaxCard({ summary }: { summary: PropertyTaxSummary }) {
         </div>
       </div>
       
+      {summary.needsAssetExpenses.length > 0 && (
+        <div className="px-6 py-4 border-b border-gray-100 bg-amber-50/50 space-y-2">
+          <p className="text-sm font-medium text-amber-800 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Not deducted: improvements over $2,500 need to be added as assets
+          </p>
+          {summary.needsAssetExpenses.map(expense => (
+            <div key={expense.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-gray-700">
+                {expense.description || expense.vendor || 'Improvement'}
+                {expense.vendor && expense.description ? ` - ${expense.vendor}` : ''}
+                <span className="text-gray-500"> · {expense.date} · {formatCurrency(expense.amount)}</span>
+              </span>
+              <Link
+                href={`/dashboard/depreciation?fromExpense=${expense.id}`}
+                className="px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800"
+              >
+                Add as asset
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Schedule E Table */}
       <div className="overflow-x-auto">
         <table className="w-full">
@@ -228,7 +266,9 @@ function PropertyTaxCard({ summary }: { summary: PropertyTaxSummary }) {
 }
 
 export default function TaxPage() {
-  const { properties: realProperties, expenses: realExpenses, revenue: realRevenue, loading } = useDashboardData();
+  const { properties: realProperties, expenses: realExpenses, revenue: realRevenue, loading: dataLoading } = useDashboardData();
+  const { assets: depreciationAssets, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
+  const loading = dataLoading || assetsLoading;
   const [selectedYear, setSelectedYear] = useState(AVAILABLE_TAX_YEARS[0].key);
   const [showCPAModal, setShowCPAModal] = useState(false);
   const cpaModalRef = useFocusTrap(showCPAModal);
@@ -264,12 +304,21 @@ export default function TaxPage() {
     revenueByProperty[rev.property_id].push({ payout_amount: rev.payout_amount || rev.amount || 0 });
   }
   
+  // Line 18 is the year's depreciation from the schedules. Expenses linked to an asset are covered by it.
+  const depreciationYear = depreciationForYear(depreciationAssets, Number(selectedYear));
+  const linkedExpenseIds = new Set(
+    depreciationAssets.map(a => a.expense_id).filter((id): id is string => !!id)
+  );
+
   // Generate summaries for each property (excluding primary residence)
   const allProperties = realProperties;
   const allPropertySummaries = allProperties
     .filter(p => p.property_type !== 'primary')
     .map(property => {
-      const summary = generatePropertyTaxSummary(property, yearExpenses);
+      const summary = generatePropertyTaxSummary(property, yearExpenses, {
+        depreciation: depreciationYear.byProperty[property.id] ?? 0,
+        linkedExpenseIds,
+      });
       // Inject revenue into Line 3 (Rents received)
       const propRevenue = revenueByProperty[property.id] || [];
       const totalRevenue = propRevenue.reduce((sum, r) => sum + r.payout_amount, 0);
@@ -279,17 +328,17 @@ export default function TaxPage() {
       return summary;
     });
   const propertySummaries = allPropertySummaries
-    .filter(summary => summary.totalDeductions > 0 || summary.lineItems.some(l => l.expenses.length > 0));
+    .filter(summary => summary.totalDeductions > 0 || summary.needsAssetExpenses.length > 0 || summary.lineItems.some(l => l.expenses.length > 0));
   // Properties with no expenses for the selected year
   const emptyProperties = allPropertySummaries
-    .filter(summary => summary.totalDeductions === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
+    .filter(summary => summary.totalDeductions === 0 && summary.needsAssetExpenses.length === 0 && !summary.lineItems.some(l => l.expenses.length > 0));
   
   // Generate insights
-  const insights = generateTaxInsights(propertySummaries);
+  const insights = generateTaxInsights(propertySummaries, depreciationYear.warnings);
   
   // Calculate totals
   const totalDeductions = propertySummaries.reduce((sum, s) => sum + s.totalDeductions, 0);
-  const totalImprovements = propertySummaries.reduce((sum, s) => sum + s.improvementTotal, 0);
+  const totalNeedsAsset = propertySummaries.reduce((sum, s) => sum + s.needsAssetTotal, 0);
 
   const handleDownloadPDF = () => {
     const html = generateScheduleEHTML(propertySummaries, selectedYear, revenueByProperty);
@@ -365,6 +414,12 @@ export default function TaxPage() {
         </div>
       </div>
 
+      {assetsError && (
+        <div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
+          Your depreciation schedules could not be loaded, so line 18 and the treatment of improvements may be wrong. Reload the page before using these numbers or exports.
+        </div>
+      )}
+
       {/* Export Actions */}
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
         <button
@@ -439,9 +494,9 @@ export default function TaxPage() {
             <div className="w-8 sm:w-10 h-8 sm:h-10 rounded-lg sm:rounded-xl bg-amber-50 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-4 sm:w-5 h-4 sm:h-5 text-amber-600" />
             </div>
-            <span className="text-xs sm:text-sm text-muted-foreground">Improvements (Review)</span>
+            <span className="text-xs sm:text-sm text-muted-foreground">Improvements needing assets</span>
           </div>
-          <p className="text-xl sm:text-3xl font-bold tabular-nums">{formatCurrency(totalImprovements)}</p>
+          <p className="text-xl sm:text-3xl font-bold tabular-nums">{formatCurrency(totalNeedsAsset)}</p>
         </div>
       </div>
 
