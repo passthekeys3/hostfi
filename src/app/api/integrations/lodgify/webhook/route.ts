@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
 import {
   mapPropertyToHostFi,
   mapReservationToRevenue,
@@ -7,13 +7,6 @@ import {
   type LodgifyReservation,
 } from '@/lib/integrations/lodgify';
 import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 /**
  * Lodgify Webhook Handler

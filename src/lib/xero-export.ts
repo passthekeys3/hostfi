@@ -14,26 +14,6 @@
  * and format 1 (Bank Statement) as a simpler alternative.
  */
 
-// Schedule E line descriptions (matches tax-mapping.ts)
-const SCHEDULE_E_LINE_DESCRIPTIONS: Record<number, string> = {
-  3: 'Rents Received',
-  5: 'Advertising',
-  6: 'Auto & Travel',
-  7: 'Cleaning & Maintenance',
-  8: 'Commissions',
-  9: 'Insurance',
-  10: 'Legal & Professional Fees',
-  11: 'Management Fees',
-  12: 'Mortgage Interest',
-  13: 'Other Interest',
-  14: 'Repairs',
-  15: 'Supplies',
-  16: 'Taxes',
-  17: 'Utilities',
-  18: 'Depreciation',
-  19: 'Other Expenses',
-};
-
 // Xero standard account codes for rental properties
 // Users should customize these in Xero to match their chart of accounts
 const XERO_ACCOUNT_MAP: Record<string, { code: string; name: string }> = {
@@ -194,30 +174,6 @@ export function generateXeroJournalCSV(expenses: XeroExpense[]): string {
   return rows.join('\n');
 }
 
-/**
- * Generate a Schedule E summary in Xero-friendly format
- * Groups by property and Schedule E line for CPA use
- */
-export function generateXeroScheduleESummaryCSV(
-  summaries: { property_name: string; line: number; description: string; amount: number }[]
-): string {
-  const rows: string[] = [];
-  rows.push('Property,Schedule E Line,Description,Xero Account Code,Amount');
-
-  for (const item of summaries) {
-    const accountCode = SCHEDULE_E_TO_XERO[item.line] || '899';
-    rows.push([
-      escapeCSV(item.property_name),
-      item.line.toString(),
-      escapeCSV(item.description),
-      accountCode,
-      item.amount.toFixed(2),
-    ].join(','));
-  }
-
-  return rows.join('\n');
-}
-
 // --- Helpers ---
 
 function formatXeroDate(dateStr: string): string {
@@ -233,17 +189,4 @@ function escapeCSV(value: string): string {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
-}
-
-/**
- * Get the Xero account code mapping table
- * Useful for displaying to users so they can match their chart of accounts
- */
-export function getXeroAccountMapping(): { code: string; name: string; scheduleELine: number; scheduleEDesc: string }[] {
-  return Object.entries(SCHEDULE_E_TO_XERO).map(([line, code]) => ({
-    code,
-    name: Object.values(XERO_ACCOUNT_MAP).find(a => a.code === code)?.name || 'Unknown',
-    scheduleELine: parseInt(line),
-    scheduleEDesc: SCHEDULE_E_LINE_DESCRIPTIONS[parseInt(line)] || 'Unknown',
-  }));
 }

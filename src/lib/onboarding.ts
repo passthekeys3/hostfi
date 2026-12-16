@@ -53,18 +53,3 @@ export function completeOnboarding(): void {
 export function resetOnboarding(): void {
   setOnboardingState({ ...DEFAULT_STATE, completed: false, reopen: true });
 }
-
-export function updateStep(step: keyof OnboardingState["steps"], value: boolean): OnboardingState {
-  const state = getOnboardingState();
-  const updated = {
-    ...state,
-    steps: { ...state.steps, [step]: value },
-  };
-  setOnboardingState(updated);
-  return updated;
-}
-
-export function setCurrentStep(step: number): void {
-  const state = getOnboardingState();
-  setOnboardingState({ ...state, currentStep: step });
-}

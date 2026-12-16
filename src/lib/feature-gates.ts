@@ -1,7 +1,5 @@
 // Feature gating by plan tier
 
-import type { ExpenseCategory } from '@/lib/expense-categories';
-
 export type Plan = 'free' | 'pro' | 'business';
 
 export interface FeatureConfig {
@@ -21,7 +19,7 @@ export const FEATURES: Record<string, FeatureConfig> = {
   'slack':            { requiredPlan: 'business', label: 'Slack Two-Way Sync' },
 };
 
-export const PLAN_HIERARCHY: Record<Plan, number> = {
+const PLAN_HIERARCHY: Record<Plan, number> = {
   free: 0,
   pro: 1,
   business: 2,
@@ -45,18 +43,7 @@ export const RECEIPT_LIMITS: Record<Plan, number> = {
   business: Infinity,
 };
 
-// Categories that are typically recurring for STR operators
-export const RECURRING_CATEGORIES: ExpenseCategory[] = [
-  'rent',
-  'mortgage',
-  'insurance',
-  'utility',
-  'subscription',
-  'management',
-  'cleaning',
-];
-
-export function hasAccess(userPlan: Plan, requiredPlan: Plan): boolean {
+function hasAccess(userPlan: Plan, requiredPlan: Plan): boolean {
   return PLAN_HIERARCHY[userPlan] >= PLAN_HIERARCHY[requiredPlan];
 }
 
@@ -64,8 +51,4 @@ export function canAccessFeature(userPlan: Plan, featureKey: string): boolean {
   const feature = FEATURES[featureKey];
   if (!feature) return true; // unknown feature = allow
   return hasAccess(userPlan, feature.requiredPlan);
-}
-
-export function getUpgradePlan(featureKey: string): Plan {
-  return FEATURES[featureKey]?.requiredPlan || 'pro';
 }

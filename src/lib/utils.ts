@@ -1,6 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { type LucideIcon, Zap, Flame, Droplets, Wifi, Trash2, Home, Shield, ClipboardList } from "lucide-react";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -55,18 +54,5 @@ export function getPropertyTypeLabel(type: string): string {
     case 'primary': return 'Primary Residence';
     case 'arbitrage': return 'Rental Arbitrage';
     default: return type;
-  }
-}
-
-export function getUtilityIcon(type: string): LucideIcon {
-  switch (type) {
-    case 'electric': return Zap;
-    case 'gas': return Flame;
-    case 'water': return Droplets;
-    case 'internet': return Wifi;
-    case 'trash': return Trash2;
-    case 'rent': return Home;
-    case 'insurance': return Shield;
-    default: return ClipboardList;
   }
 }

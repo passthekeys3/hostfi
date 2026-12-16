@@ -67,7 +67,7 @@ const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-export function roundMoney(n: number): number {
+function roundMoney(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
@@ -111,7 +111,7 @@ export function periodStartFor(date: string, cadence: FilingCadence): string {
   return `${date.slice(0, 4)}-${String(startMonth).padStart(2, "0")}-01`;
 }
 
-export function periodLabel(periodStart: string, cadence: FilingCadence): string {
+function periodLabel(periodStart: string, cadence: FilingCadence): string {
   const year = periodStart.slice(0, 4);
   const month = Number(periodStart.slice(5, 7));
   if (cadence === "monthly") return `${MONTHS[month - 1]} ${year}`;

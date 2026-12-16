@@ -1,0 +1,158 @@
+/**
+ * Shared scaffolding for PMS integration API routes (hostaway, guesty, lodgify,
+ * ownerrez, hospitable, hospitable-connect).
+ *
+ * Only the pieces that were byte-for-byte equivalent across providers live here.
+ * Provider-specific logic (API calls, field mapping, webhook signature
+ * verification) intentionally stays in each route.
+ */
+import { NextResponse, type NextRequest } from 'next/server';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { authenticateRequest } from '@/lib/auth';
+import { canAccessFeature, PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
+import { encryptCredentials } from '@/lib/crypto';
+
+/** Service-role Supabase client (no extra auth options), or null when env is missing. */
+export function getServiceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key);
+}
+
+type ServiceClient = SupabaseClient;
+
+/**
+ * Server-side plan check: Integrations require a Pro plan.
+ * Returns a 403 response when the user's plan does not allow integrations, else null.
+ */
+export async function requireIntegrationsPlan(supabase: ServiceClient, userId: string): Promise<NextResponse | null> {
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('plan')
+    .eq('id', userId)
+    .single();
+  const userPlan = (profile?.plan || 'free') as Plan;
+  if (!canAccessFeature(userPlan, 'integrations')) {
+    return NextResponse.json({ error: 'Integrations require a Pro plan.' }, { status: 403 });
+  }
+  return null;
+}
+
+/** Upsert an integration_connections row for a PMS that stores (optionally encrypted) credentials. */
+export async function upsertPmsConnection(
+  supabase: ServiceClient,
+  userId: string,
+  provider: string,
+  accessToken: string,
+  credentials: Record<string, unknown>,
+) {
+  const { error } = await supabase.from('integration_connections').upsert({
+    user_id: userId,
+    provider,
+    status: 'connected',
+    credentials: process.env.CREDENTIALS_ENCRYPTION_KEY ? encryptCredentials(credentials) : credentials,
+    connected_at: new Date().toISOString(),
+    access_token: accessToken,
+    metadata: {},
+    active: true,
+  }, { onConflict: 'user_id,provider' });
+  return error;
+}
+
+/** Clears credentials and marks the user's connection for `provider` as disconnected. */
+export async function disconnectPmsConnection(supabase: ServiceClient, userId: string, provider: string) {
+  await supabase.from('integration_connections').update({ status: 'disconnected', credentials: null, active: false })
+    .eq('user_id', userId).eq('provider', provider);
+}
+
+/**
+ * Connection status + count of synced properties (GET handlers).
+ * `requireCredentials` selects the credentials column and requires it to be present.
+ */
+export async function getPmsConnectionStatus(
+  supabase: ServiceClient,
+  userId: string,
+  provider: string,
+  propertyIdColumn: string,
+  requireCredentials: boolean,
+) {
+  const { data } = await supabase.from('integration_connections')
+    .select(requireCredentials ? 'status, connected_at, active, credentials' : 'status, connected_at, active')
+    .eq('user_id', userId).eq('provider', provider).single();
+
+  const row = data as { status?: string; connected_at?: string; active?: boolean; credentials?: unknown } | null;
+  const isConnected = requireCredentials
+    ? !!row && (row.status === 'connected' || row.active === true) && !!row.credentials
+    : (row?.status === 'connected' || row?.active === true) && !!row;
+
+  let syncedCount = 0;
+  if (isConnected) {
+    const { count } = await supabase.from('properties')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .not(propertyIdColumn, 'is', null);
+    syncedCount = count || 0;
+  }
+
+  return { connected: isConnected, connectedAt: row?.connected_at || null, syncedCount };
+}
+
+/**
+ * Sync auth: cron call (CRON_SECRET bearer + x-cron-user-id header) or an authenticated user.
+ * Returns `{ userId }` or `{ response }` (401) to return directly.
+ */
+export async function resolveSyncUserId(request: NextRequest): Promise<{ userId: string } | { response: NextResponse }> {
+  const cronSecret = process.env.CRON_SECRET;
+  const authHeader = request.headers.get('authorization');
+  const cronUserId = request.headers.get('x-cron-user-id');
+  const isCronCall = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}` && cronUserId);
+
+  if (isCronCall) {
+    return { userId: cronUserId! };
+  }
+  const auth = await authenticateRequest();
+  if (!auth.authenticated) return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  return { userId: auth.userId };
+}
+
+/**
+ * Load the user's active connection for `provider` and decrypt its credentials.
+ * Returns `{ rawCreds }` or `{ response }` (400 not connected / 500 unreadable).
+ */
+export async function loadPmsCredentials(
+  supabase: ServiceClient,
+  userId: string,
+  provider: string,
+  label: string,
+): Promise<{ rawCreds: Record<string, string> } | { response: NextResponse }> {
+  const { data: connection } = await supabase.from('integration_connections')
+    .select('credentials, active, status')
+    .eq('user_id', userId)
+    .eq('provider', provider)
+    .single();
+
+  if (!connection?.credentials || (connection.status !== 'connected' && connection.active !== true)) {
+    return { response: NextResponse.json({ error: `${label} not connected` }, { status: 400 }) };
+  }
+
+  const { readCredentials } = await import('@/lib/crypto');
+  const rawCreds = readCredentials(connection.credentials);
+  if (!rawCreds) {
+    return { response: NextResponse.json({ error: `Failed to read ${label} credentials` }, { status: 500 }) };
+  }
+  return { rawCreds };
+}
+
+/** Max properties allowed for the user's plan. */
+export async function getUserPropertyLimit(supabase: ServiceClient, userId: string) {
+  const { data: profile } = await supabase.from('profiles').select('plan').eq('id', userId).single();
+  const userPlan = (profile?.plan || 'free') as Plan;
+  return PROPERTY_LIMITS[userPlan];
+}
+
+/** Stamp last_synced_at on the user's connection for `provider`. */
+export async function markPmsSynced(supabase: ServiceClient, userId: string, provider: string) {
+  await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() })
+    .eq('user_id', userId).eq('provider', provider);
+}

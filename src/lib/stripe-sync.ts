@@ -17,13 +17,6 @@ const STATUS_PRIORITY: Partial<Record<Stripe.Subscription.Status, number>> = {
   past_due: 1,
 };
 
-export function parsePlanId(value: string | null | undefined): PlanId | null {
-  if (value === 'free' || value === 'pro' || value === 'business') {
-    return value;
-  }
-  return null;
-}
-
 export function parsePaidPlanId(value: string | null | undefined): PaidPlanId | null {
   if (value === 'pro' || value === 'business') {
     return value;

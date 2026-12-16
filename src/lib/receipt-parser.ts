@@ -1,5 +1,5 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { anthropicText, HAIKU_MODEL, replyControls } from "@/lib/ai-models";
+import { callClaudeForJson } from "@/lib/claude-json";
 
 export interface ParsedReceipt {
   vendor_name: string;
@@ -63,54 +63,25 @@ export async function parseReceipt(
     throw new Error('AI not configured: ANTHROPIC_API_KEY is required for receipt parsing');
   }
 
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: HAIKU_MODEL,
-      max_tokens: 2048,
-      ...replyControls(HAIKU_MODEL),
-      system: RECEIPT_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: mimeType,
-                data: imageBase64,
-              },
-            },
-            {
-              type: "text",
-              text: "Parse this receipt and extract all data. Return only JSON.",
-            },
-          ],
+  const parsed = await callClaudeForJson({
+    apiKey,
+    system: RECEIPT_SYSTEM_PROMPT,
+    maxTokens: 2048,
+    content: [
+      {
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: mimeType,
+          data: imageBase64,
         },
-      ],
-    }),
+      },
+      {
+        type: "text",
+        text: "Parse this receipt and extract all data. Return only JSON.",
+      },
+    ],
   });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`Anthropic API error: ${response.status} - ${err}`);
-  }
-
-  const data = await response.json();
-  const text = anthropicText(data);
-
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
-    throw new Error("Failed to extract JSON from AI response");
-  }
-
-  const parsed = JSON.parse(jsonMatch[0]);
 
   return {
     vendor_name: parsed.vendor_name ?? "Unknown",

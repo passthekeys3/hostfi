@@ -1,5 +1,5 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { anthropicText, HAIKU_MODEL, replyControls } from "@/lib/ai-models";
+import { callClaudeForJson } from "@/lib/claude-json";
 
 export interface ParsedBill {
   vendor_name: string;
@@ -45,48 +45,7 @@ Rules:
 - Set confidence based on how clearly you can read the data
 - If a field is unreadable, use null`;
 
-export async function parseBillFromText(emailBody: string): Promise<ParsedBill> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    throw new Error('AI not configured: ANTHROPIC_API_KEY is required for bill parsing');
-  }
-
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: HAIKU_MODEL,
-      max_tokens: 1024,
-      ...replyControls(HAIKU_MODEL),
-      system: BILL_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: `Parse this forwarded bill/invoice email and extract the billing data. Return only JSON.\n\n---\n${emailBody.slice(0, 8000)}`,
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`Anthropic API error: ${response.status} - ${err}`);
-  }
-
-  const data = await response.json();
-  const text = anthropicText(data);
-
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
-    throw new Error("Failed to extract JSON from AI response");
-  }
-
-  const parsed = JSON.parse(jsonMatch[0]);
-
+function toParsedBill(parsed: any): ParsedBill {
   return {
     vendor_name: parsed.vendor_name ?? "Unknown",
     amount: typeof parsed.amount === "number" ? parsed.amount : 0,
@@ -97,6 +56,22 @@ export async function parseBillFromText(emailBody: string): Promise<ParsedBill> 
     confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
     raw_text: parsed.raw_text ?? undefined,
   };
+}
+
+export async function parseBillFromText(emailBody: string): Promise<ParsedBill> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new Error('AI not configured: ANTHROPIC_API_KEY is required for bill parsing');
+  }
+
+  const parsed = await callClaudeForJson({
+    apiKey,
+    system: BILL_SYSTEM_PROMPT,
+    maxTokens: 1024,
+    content: `Parse this forwarded bill/invoice email and extract the billing data. Return only JSON.\n\n---\n${emailBody.slice(0, 8000)}`,
+  });
+
+  return toParsedBill(parsed);
 }
 
 export async function parseBillFromAttachment(
@@ -111,117 +86,47 @@ export async function parseBillFromAttachment(
   // For PDFs, we extract text and parse. For images, use vision.
   if (contentType === "application/pdf") {
     // Claude can handle PDFs via document type
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: HAIKU_MODEL,
-        max_tokens: 1024,
-        ...replyControls(HAIKU_MODEL),
-        system: BILL_SYSTEM_PROMPT,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "document",
-                source: {
-                  type: "base64",
-                  media_type: "application/pdf",
-                  data: base64Content,
-                },
-              },
-              {
-                type: "text",
-                text: "Parse this bill/invoice document and extract the billing data. Return only JSON.",
-              },
-            ],
+    const parsed = await callClaudeForJson({
+      apiKey,
+      system: BILL_SYSTEM_PROMPT,
+      maxTokens: 1024,
+      content: [
+        {
+          type: "document",
+          source: {
+            type: "base64",
+            media_type: "application/pdf",
+            data: base64Content,
           },
-        ],
-      }),
+        },
+        {
+          type: "text",
+          text: "Parse this bill/invoice document and extract the billing data. Return only JSON.",
+        },
+      ],
     });
-
-    if (!response.ok) {
-      const err = await response.text();
-      throw new Error(`Anthropic API error: ${response.status} - ${err}`);
-    }
-
-    const data = await response.json();
-    const text = anthropicText(data);
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("Failed to extract JSON from AI response");
-    const parsed = JSON.parse(jsonMatch[0]);
-
-    return {
-      vendor_name: parsed.vendor_name ?? "Unknown",
-      amount: typeof parsed.amount === "number" ? parsed.amount : 0,
-      due_date: parsed.due_date ?? null,
-      billing_period: parsed.billing_period ?? null,
-      category_suggestion: parsed.category_suggestion ?? "other",
-      account_number: parsed.account_number ?? null,
-      confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
-      raw_text: parsed.raw_text ?? undefined,
-    };
+    return toParsedBill(parsed);
   }
 
   // Image attachments (PNG, JPEG)
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: HAIKU_MODEL,
-      max_tokens: 1024,
-      ...replyControls(HAIKU_MODEL),
-      system: BILL_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: contentType,
-                data: base64Content,
-              },
-            },
-            {
-              type: "text",
-              text: "Parse this bill/invoice and extract the billing data. Return only JSON.",
-            },
-          ],
+  const parsed = await callClaudeForJson({
+    apiKey,
+    system: BILL_SYSTEM_PROMPT,
+    maxTokens: 1024,
+    content: [
+      {
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: contentType,
+          data: base64Content,
         },
-      ],
-    }),
+      },
+      {
+        type: "text",
+        text: "Parse this bill/invoice and extract the billing data. Return only JSON.",
+      },
+    ],
   });
-
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`Anthropic API error: ${response.status} - ${err}`);
-  }
-
-  const data = await response.json();
-  const text = anthropicText(data);
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("Failed to extract JSON from AI response");
-  const parsed = JSON.parse(jsonMatch[0]);
-
-  return {
-    vendor_name: parsed.vendor_name ?? "Unknown",
-    amount: typeof parsed.amount === "number" ? parsed.amount : 0,
-    due_date: parsed.due_date ?? null,
-    billing_period: parsed.billing_period ?? null,
-    category_suggestion: parsed.category_suggestion ?? "other",
-    account_number: parsed.account_number ?? null,
-    confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
-    raw_text: parsed.raw_text ?? undefined,
-  };
+  return toParsedBill(parsed);
 }

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateRequest } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
-import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
+import {
+  getServiceClient,
+  resolveSyncUserId,
+  loadPmsCredentials,
+  getUserPropertyLimit,
+  markPmsSynced,
+} from '@/lib/integrations/pms-route-helpers';
 import {
   getGuestyToken,
   getListings,
@@ -12,49 +16,19 @@ import {
   type GuestyReservation,
 } from '@/lib/integrations/guesty';
 
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
-
 export async function POST(request: NextRequest) {
   try {
     // Support cron-triggered sync (X-Cron-User-Id header)
-    const cronSecret = process.env.CRON_SECRET;
-    const authHeader = request.headers.get('authorization');
-    const cronUserId = request.headers.get('x-cron-user-id');
-    const isCronCall = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}` && cronUserId);
-
-    let userId: string;
-    if (isCronCall) {
-      userId = cronUserId!;
-    } else {
-      const auth = await authenticateRequest();
-      if (!auth.authenticated) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      userId = auth.userId;
-    }
+    const resolved = await resolveSyncUserId(request);
+    if ('response' in resolved) return resolved.response;
+    const userId = resolved.userId;
 
     const supabase = getServiceClient();
     if (!supabase) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
 
-    const { data: connection } = await supabase
-      .from('integration_connections')
-      .select('credentials, active, status')
-      .eq('user_id', userId)
-      .eq('provider', 'guesty')
-      .single();
-
-    if (!connection?.credentials || (connection.status !== 'connected' && connection.active !== true)) {
-      return NextResponse.json({ error: 'Guesty not connected' }, { status: 400 });
-    }
-
-    const { readCredentials } = await import('@/lib/crypto');
-    const rawCreds = readCredentials(connection.credentials);
-    if (!rawCreds) {
-      return NextResponse.json({ error: 'Failed to read Guesty credentials' }, { status: 500 });
-    }
+    const loaded = await loadPmsCredentials(supabase, userId, 'guesty', 'Guesty');
+    if ('response' in loaded) return loaded.response;
+    const rawCreds = loaded.rawCreds;
     const { client_id, client_secret } = rawCreds as { client_id: string; client_secret: string };
 
     let guestyToken: string;
@@ -65,9 +39,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Guesty authentication failed. Please reconnect.' }, { status: 401 });
     }
 
-    const { data: profile } = await supabase.from('profiles').select('plan').eq('id', userId).single();
-    const userPlan = (profile?.plan || 'free') as Plan;
-    const propertyLimit = PROPERTY_LIMITS[userPlan];
+    const propertyLimit = await getUserPropertyLimit(supabase, userId);
 
     const body = await request.json().catch(() => ({ type: 'all' }));
     const syncType = body.type || 'all';
@@ -186,8 +158,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() })
-      .eq('user_id', userId).eq('provider', 'guesty');
+    await markPmsSynced(supabase, userId, 'guesty');
 
     return NextResponse.json({ success: true, results });
   } catch (error) {

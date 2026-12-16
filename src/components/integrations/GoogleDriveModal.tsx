@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useId, useEffect, useCallback } from "react";
-import Image from "next/image";
-import { Check, X, ExternalLink, Shield, Unlink, FolderOpen } from "lucide-react";
-import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { useState, useEffect, useCallback } from "react";
+import { Check, ExternalLink, Shield, Unlink, FolderOpen } from "lucide-react";
+import { GoogleModalShell, useGooglePickerAccessToken, deactivateGoogleConnection, formatRelativeTime } from "./GoogleModalShell";
 import type { GoogleDriveModalProps } from "./types";
 import { GooglePicker, type GooglePickerFile } from "@/components/google-picker";
 
@@ -14,11 +13,8 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
     folderName: string | null;
     lastBackup: string | null;
   } | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [loadingToken, setLoadingToken] = useState(false);
   const [changingFolder, setChangingFolder] = useState(false);
-  const titleId = useId();
-  const modalRef = useFocusTrap<HTMLDivElement>(true, { onEscape: onClose });
+  const accessToken = useGooglePickerAccessToken(initialConnected);
 
   // Load connection info and access token if connected
   useEffect(() => {
@@ -35,34 +31,8 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
           }
         })
         .catch(() => {});
-      // Pre-load access token so Picker opens in one click
-      fetch("/api/integrations/google/access-token")
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.access_token) setAccessToken(data.access_token);
-        })
-        .catch(() => {});
     }
   }, [initialConnected]);
-
-  // Fetch access token when needed for picker
-  const fetchAccessToken = useCallback(async () => {
-    if (accessToken) return accessToken;
-    setLoadingToken(true);
-    try {
-      const res = await fetch("/api/integrations/google/access-token");
-      const data = await res.json();
-      if (data.access_token) {
-        setAccessToken(data.access_token);
-        setLoadingToken(false);
-        return data.access_token;
-      }
-    } catch (err) {
-      console.error("Failed to fetch access token:", err);
-    }
-    setLoadingToken(false);
-    return null;
-  }, [accessToken]);
 
   const handleFolderSelect = useCallback(async (file: GooglePickerFile) => {
     setChangingFolder(true);
@@ -94,55 +64,21 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
     setChangingFolder(false);
   }, []);
 
-  const handleDisconnect = async () => {
-    try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) return;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      await supabase
-        .from("integration_connections")
-        .update({ active: false })
-        .eq("user_id", user.id)
-        .eq("provider", "google_drive");
-
+  const handleDisconnect = () =>
+    deactivateGoogleConnection("google_drive", "Google Drive", () => {
       onDisconnect?.();
       onClose();
-    } catch (error) {
-      console.error("Failed to disconnect Google Drive:", error);
-    }
-  };
-
-  const formatLastBackup = (iso: string | null) => {
-    if (!iso) return "Never";
-    const date = new Date(iso);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    if (diffMins < 1) return "Just now";
-    if (diffMins < 60) return `${diffMins} minute${diffMins === 1 ? "" : "s"} ago`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
-    return date.toLocaleDateString();
-  };
+    });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-lg max-h-[90vh] safe-area-bottom overflow-y-auto" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <div className="flex items-center gap-3">
-            <Image src="/logos/googledrive.svg" alt="Google Drive" width={40} height={40} className="rounded-xl object-contain" />
-            <div>
-              <h2 id={titleId} className="text-base font-semibold text-gray-900">Connect Google Drive</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Auto-backup receipts & reports</p>
-            </div>
-          </div>
-          <button onClick={onClose} aria-label="Close modal" className="p-2 hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500/40"><X className="w-4 h-4 text-gray-400" aria-hidden="true" /></button>
-        </div>
-
-        <div className="px-6 py-5">
+    <GoogleModalShell
+      onClose={onClose}
+      logoSrc="/logos/googledrive.svg"
+      logoAlt="Google Drive"
+      title="Connect Google Drive"
+      subtitle="Auto-backup receipts & reports"
+      subtitleClassName="text-xs text-gray-500 mt-0.5"
+    >
           {step === "connect" && (
             <div className="space-y-6">
               <div className="space-y-3">
@@ -233,7 +169,7 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
               <div className="bg-gray-50 rounded-xl p-4 space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="text-gray-500">Last backup</span>
-                  <span className="font-medium text-gray-700">{formatLastBackup(connectionInfo?.lastBackup || null)}</span>
+                  <span className="font-medium text-gray-700">{formatRelativeTime(connectionInfo?.lastBackup || null)}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-gray-500">Organization</span>
@@ -256,8 +192,6 @@ export function GoogleDriveModal({ onClose, isConnected: initialConnected, onDis
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </GoogleModalShell>
   );
 }

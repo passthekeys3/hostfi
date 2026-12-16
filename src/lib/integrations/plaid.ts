@@ -55,7 +55,7 @@ async function plaidRequest(endpoint: string, body: Record<string, unknown>) {
   return res.json();
 }
 
-export class PlaidError extends Error {
+class PlaidError extends Error {
   constructor(
     public code: string,
     message: string,
@@ -157,7 +157,7 @@ export interface TransactionsSyncResult {
   }>;
 }
 
-export async function syncTransactions(
+async function syncTransactions(
   accessToken: string,
   cursor?: string
 ): Promise<TransactionsSyncResult> {

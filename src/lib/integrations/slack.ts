@@ -94,7 +94,7 @@ export async function sendSlackMessage(
 /**
  * Download a file from Slack (for receipt parsing)
  */
-export async function downloadSlackFile(
+async function downloadSlackFile(
   botToken: string,
   fileUrl: string
 ): Promise<{ buffer: Buffer; mimeType: string }> {

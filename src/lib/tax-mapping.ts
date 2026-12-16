@@ -37,9 +37,6 @@ export const SCHEDULE_E_LINES: ScheduleELine[] = [
   { line: 19, description: 'Other', categories: ['rent', 'subscription', 'other'] },
 ];
 
-/** @deprecated Use SCHEDULE_E_LINES. Kept so older imports still resolve. */
-export const OWNER_SCHEDULE_E_LINES = SCHEDULE_E_LINES;
-
 export function getScheduleELinesForPropertyType(propertyType: PropertyType): ScheduleELine[] {
   return SCHEDULE_E_LINES.flatMap(line => {
     if (propertyType !== 'arbitrage') return [line];
