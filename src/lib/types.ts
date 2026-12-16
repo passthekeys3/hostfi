@@ -35,6 +35,28 @@ export interface Property {
   updated_at: string;
 }
 
+export type DepreciationAssetClass = 'building' | 'improvement' | 'furniture_appliances' | 'land_improvement';
+
+export interface DepreciationAsset {
+  id: string;
+  user_id: string;
+  property_id: string;
+  expense_id: string | null;
+  name: string;
+  asset_class: DepreciationAssetClass;
+  cost_basis: number;
+  /** Buildings only. Depreciable basis = cost_basis - land_value. */
+  land_value: number;
+  /** YYYY-MM-DD */
+  placed_in_service: string;
+  recovery_years: number;
+  bonus: boolean;
+  disposed_on: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface UtilityAccount {
   id: string;
   property_id: string;

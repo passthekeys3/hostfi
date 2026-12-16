@@ -239,7 +239,16 @@ export function generateScheduleEHTML(summaries: PropertyTaxSummary[], taxYear: 
     html += `</tbody></table>`;
 
     if (summary.lineItems.some(l => l.consultCPA)) {
-      html += `<div class="cpa-note">* Items marked with an asterisk may require CPA consultation for proper treatment (e.g., depreciation schedules, improvement capitalization).</div>`;
+      html += `<div class="cpa-note">* Line 18 comes from your HostFi depreciation schedules. Confirm recovery periods, conventions and bonus depreciation with your CPA.</div>`;
+    }
+    for (const lineItem of summary.lineItems) {
+      for (const note of lineItem.notes ?? []) {
+        if (lineItem.line === 18) continue;
+        html += `<div class="cpa-note">Line ${lineItem.line}: ${note}</div>`;
+      }
+    }
+    if (summary.needsAssetExpenses.length > 0) {
+      html += `<div class="cpa-note"><strong>Not deducted:</strong> ${summary.needsAssetExpenses.length} improvement expense${summary.needsAssetExpenses.length === 1 ? '' : 's'} over $2,500 ($${fmt(summary.needsAssetTotal)}) ${summary.needsAssetExpenses.length === 1 ? 'needs' : 'need'} to be added as ${summary.needsAssetExpenses.length === 1 ? 'an asset' : 'assets'} so the depreciation can be deducted on line 18.</div>`;
     }
   }
 
@@ -274,6 +283,17 @@ export function generateScheduleECSV(summaries: PropertyTaxSummary[], taxYear: s
     for (const lineItem of summary.lineItems) {
       if (lineItem.income || lineItem.line === 3 || lineItem.amount === 0) continue;
       rows.push(`"${summary.property.name}",${propType},${lineItem.line},"${lineItem.description}",${lineItem.amount.toFixed(2)},${taxYear}`);
+    }
+
+    // Notes (not amounts): de minimis election and improvements that are not deducted yet
+    for (const lineItem of summary.lineItems) {
+      if (lineItem.line !== 19) continue;
+      for (const note of lineItem.notes ?? []) {
+        rows.push(`"${summary.property.name}",${propType},note,"${note.replace(/"/g, '""')}",,${taxYear}`);
+      }
+    }
+    if (summary.needsAssetExpenses.length > 0) {
+      rows.push(`"${summary.property.name}",${propType},note,"Not deducted: ${summary.needsAssetExpenses.length} improvement expense(s) over $2,500 (${summary.needsAssetTotal.toFixed(2)}) must be added as assets",,${taxYear}`);
     }
 
     // Total

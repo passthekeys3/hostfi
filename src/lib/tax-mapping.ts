@@ -1,5 +1,12 @@
 import { type Expense, type Property } from './types';
 import { type ExpenseCategory } from './expense-categories';
+import { DE_MINIMIS_LIMIT } from './depreciation';
+
+export { DE_MINIMIS_LIMIT };
+
+export const DE_MINIMIS_LABEL = 'De minimis safe-harbor improvements';
+export const DE_MINIMIS_NOTE =
+  'Improvements of $2,500 or less are deducted under the de minimis safe harbor. The election statement must be attached to the return.';
 
 export type PropertyType = Property['property_type'];
 
@@ -33,7 +40,8 @@ export const SCHEDULE_E_LINES: ScheduleELine[] = [
   { line: 15, description: 'Supplies', categories: ['supplies'] },
   { line: 16, description: 'Taxes', categories: ['taxes'] },
   { line: 17, description: 'Utilities', categories: ['utility'] },
-  { line: 18, description: 'Depreciation expense or depletion', categories: ['improvement'], consultCPA: true },
+  // Line 18 is the year's depreciation from the asset schedules, not expenses.
+  { line: 18, description: 'Depreciation expense or depletion', categories: [], consultCPA: true },
   { line: 19, description: 'Other', categories: ['rent', 'subscription', 'other'] },
 ];
 
@@ -59,6 +67,45 @@ export function categoryScheduleELine(category: string, propertyType: PropertyTy
   return match?.line ?? 19;
 }
 
+export type ImprovementTreatment = 'linked' | 'de_minimis' | 'needs_asset';
+
+/**
+ * How an improvement expense is treated:
+ * - linked to a depreciation asset: excluded (the asset's depreciation covers it)
+ * - $2,500 or less, not linked: de minimis safe harbor, Schedule E line 19
+ * - over $2,500, not linked: not deducted anywhere until it is added as an asset
+ */
+export function improvementTreatment(
+  expense: Pick<Expense, 'id' | 'amount'>,
+  linkedExpenseIds: ReadonlySet<string> = new Set()
+): ImprovementTreatment {
+  if (linkedExpenseIds.has(expense.id)) return 'linked';
+  return expense.amount <= DE_MINIMIS_LIMIT ? 'de_minimis' : 'needs_asset';
+}
+
+/** Schedule E line an expense is deducted on, or null when it is not deducted (linked or needs an asset). */
+export function expenseScheduleELine(
+  expense: Pick<Expense, 'id' | 'amount' | 'category'>,
+  propertyType: PropertyType = 'str',
+  linkedExpenseIds: ReadonlySet<string> = new Set()
+): number | null {
+  if (expense.category === 'improvement') {
+    return improvementTreatment(expense, linkedExpenseIds) === 'de_minimis' ? 19 : null;
+  }
+  return categoryScheduleELine(expense.category, propertyType);
+}
+
+export interface DepreciationTaxContext {
+  /** This property's depreciation for the selected year (dollars), from the schedules. */
+  depreciation?: number;
+  /** Ids of expenses linked to a depreciation asset. */
+  linkedExpenseIds?: ReadonlySet<string>;
+}
+
+function formatMoney(n: number): string {
+  return `$${n.toLocaleString()}`;
+}
+
 export interface MappedExpense {
   expense: Expense;
   line: number;
@@ -72,21 +119,43 @@ export interface ScheduleELineTotal {
   expenses: Expense[];
   income?: boolean;
   consultCPA?: boolean;
+  /** Short explanations shown under the line (and in exports). */
+  notes?: string[];
 }
 
 export function mapExpensesToScheduleE(
   expenses: Expense[],
-  propertyType: PropertyType
+  propertyType: PropertyType,
+  context: DepreciationTaxContext = {}
 ): ScheduleELineTotal[] {
   const lines = getScheduleELinesForPropertyType(propertyType);
+  const linked = context.linkedExpenseIds ?? new Set<string>();
   const result: ScheduleELineTotal[] = [];
 
   for (const lineDef of lines) {
-    const matchingExpenses = expenses.filter(exp => 
+    let matchingExpenses = expenses.filter(exp =>
       lineDef.categories.includes(exp.category)
     );
-    const total = matchingExpenses.reduce((sum, exp) => sum + exp.amount, 0);
-    
+    const notes: string[] = [];
+    let total = 0;
+
+    if (lineDef.line === 18) {
+      total = context.depreciation ?? 0;
+      notes.push('Depreciation from your HostFi depreciation schedules. Confirm lives, conventions and bonus with your CPA.');
+    } else {
+      if (lineDef.line === 19) {
+        const deMinimis = expenses.filter(
+          exp => exp.category === 'improvement' && improvementTreatment(exp, linked) === 'de_minimis'
+        );
+        if (deMinimis.length > 0) {
+          matchingExpenses = [...matchingExpenses, ...deMinimis];
+          const deMinimisTotal = deMinimis.reduce((sum, exp) => sum + exp.amount, 0);
+          notes.push(`Includes ${formatMoney(deMinimisTotal)} of ${DE_MINIMIS_LABEL.toLowerCase()}. ${DE_MINIMIS_NOTE}`);
+        }
+      }
+      total = matchingExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+    }
+
     result.push({
       line: lineDef.line,
       description: lineDef.description,
@@ -94,6 +163,7 @@ export function mapExpensesToScheduleE(
       expenses: matchingExpenses,
       income: lineDef.income,
       consultCPA: lineDef.consultCPA,
+      notes: notes.length > 0 ? notes : undefined,
     });
   }
 
@@ -106,25 +176,37 @@ export interface PropertyTaxSummary {
   property: Property;
   lineItems: ScheduleELineTotal[];
   totalDeductions: number;
+  /** All improvement expenses for the year, however they are treated. */
   improvementTotal: number;
+  /** Improvements of $2,500 or less deducted on line 19 (de minimis safe harbor). */
+  deMinimisImprovementTotal: number;
+  /** Improvements over $2,500 not linked to an asset. Not deducted until added as assets. */
+  needsAssetExpenses: Expense[];
+  needsAssetTotal: number;
   missingCategories: string[];
 }
 
 export function generatePropertyTaxSummary(
   property: Property,
-  expenses: Expense[]
+  expenses: Expense[],
+  context: DepreciationTaxContext = {}
 ): PropertyTaxSummary {
   const propertyExpenses = expenses.filter(exp => exp.property_id === property.id);
-  const lineItems = mapExpensesToScheduleE(propertyExpenses, property.property_type);
+  const lineItems = mapExpensesToScheduleE(propertyExpenses, property.property_type, context);
   
   const totalDeductions = lineItems.reduce((sum, line) => {
     if (line.income || line.line === SCHEDULE_E_INCOME_LINE) return sum;
     return sum + line.amount;
   }, 0);
 
-  const improvementTotal = propertyExpenses
-    .filter(exp => exp.category === 'improvement')
+  const linked = context.linkedExpenseIds ?? new Set<string>();
+  const improvements = propertyExpenses.filter(exp => exp.category === 'improvement');
+  const improvementTotal = improvements.reduce((sum, exp) => sum + exp.amount, 0);
+  const deMinimisImprovementTotal = improvements
+    .filter(exp => improvementTreatment(exp, linked) === 'de_minimis')
     .reduce((sum, exp) => sum + exp.amount, 0);
+  const needsAssetExpenses = improvements.filter(exp => improvementTreatment(exp, linked) === 'needs_asset');
+  const needsAssetTotal = needsAssetExpenses.reduce((sum, exp) => sum + exp.amount, 0);
 
   // Check for common missing deductions
   const missingCategories: string[] = [];
@@ -139,6 +221,9 @@ export function generatePropertyTaxSummary(
     lineItems,
     totalDeductions,
     improvementTotal,
+    deMinimisImprovementTotal,
+    needsAssetExpenses,
+    needsAssetTotal,
     missingCategories,
   };
 }
@@ -148,7 +233,7 @@ export interface TaxInsight {
   message: string;
 }
 
-export function generateTaxInsights(summaries: PropertyTaxSummary[]): TaxInsight[] {
+export function generateTaxInsights(summaries: PropertyTaxSummary[], extraWarnings: string[] = []): TaxInsight[] {
   const insights: TaxInsight[] = [];
   
   const totalDeductions = summaries.reduce((sum, s) => sum + s.totalDeductions, 0);
@@ -157,12 +242,25 @@ export function generateTaxInsights(summaries: PropertyTaxSummary[]): TaxInsight
     message: `Your total deductible expenses: $${totalDeductions.toLocaleString()}`,
   });
 
-  const totalImprovements = summaries.reduce((sum, s) => sum + s.improvementTotal, 0);
-  if (totalImprovements > 0) {
+  const needsAssetCount = summaries.reduce((sum, s) => sum + s.needsAssetExpenses.length, 0);
+  const needsAssetTotal = summaries.reduce((sum, s) => sum + s.needsAssetTotal, 0);
+  if (needsAssetCount > 0) {
     insights.push({
       type: 'warning',
-      message: `Improvement expenses ($${totalImprovements.toLocaleString()}) may need to be depreciated rather than deducted — flag for CPA`,
+      message: `${needsAssetCount} improvement expense${needsAssetCount === 1 ? '' : 's'} over $${DE_MINIMIS_LIMIT.toLocaleString()} (${formatMoney(needsAssetTotal)}) ${needsAssetCount === 1 ? 'is' : 'are'} not deducted yet — add ${needsAssetCount === 1 ? 'it as an asset' : 'them as assets'} so the depreciation is deducted on line 18`,
     });
+  }
+
+  const deMinimisTotal = summaries.reduce((sum, s) => sum + s.deMinimisImprovementTotal, 0);
+  if (deMinimisTotal > 0) {
+    insights.push({
+      type: 'info',
+      message: `${formatMoney(deMinimisTotal)} of improvements ($${DE_MINIMIS_LIMIT.toLocaleString()} or less each) are deducted on line 19 under the de minimis safe harbor. ${DE_MINIMIS_NOTE}`,
+    });
+  }
+
+  for (const message of extraWarnings) {
+    insights.push({ type: 'warning', message });
   }
 
   const cleaningTotal = summaries.reduce((sum, s) => {

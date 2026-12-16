@@ -4,8 +4,11 @@ import {
   SCHEDULE_E_INCOME_LINE,
   SCHEDULE_E_LINES,
   categoryScheduleELine,
+  expenseScheduleELine,
   generatePropertyTaxSummary,
+  generateTaxInsights,
   getScheduleELinesForPropertyType,
+  improvementTreatment,
   mapExpensesToScheduleE,
 } from '../tax-mapping';
 import { generateScheduleECSV } from '../tax-export';
@@ -98,7 +101,8 @@ describe('Schedule E line map', () => {
       supplies: 15,
       taxes: 16,
       utility: 17,
-      improvement: 18,
+      // Improvements are not mapped by category: see the improvement tests below.
+      improvement: 19,
       rent: 19,
       subscription: 19,
       other: 19,
@@ -138,5 +142,72 @@ describe('Schedule E line map', () => {
     expect(csv).toContain(',3,Rents received,500.00,2026');
     expect(csv).not.toContain(',5,Rents received');
     expect(csv).toContain(',7,"Cleaning and maintenance",40.00,2026');
+  });
+});
+
+describe('depreciation and improvements on Schedule E', () => {
+  const improvement = (id: string, amount: number) => ({ ...expense('improvement', amount), id });
+
+  it('line 18 is the depreciation from the schedules, not improvement expenses', () => {
+    const summary = generatePropertyTaxSummary(property, [improvement('i1', 4000)], { depreciation: 1234.5 });
+    const line18 = summary.lineItems.find(l => l.line === 18);
+    expect(line18?.amount).toBe(1234.5);
+    expect(line18?.expenses).toEqual([]);
+    expect(summary.totalDeductions).toBe(1234.5);
+  });
+
+  it('treats improvements of $2,500 or less as de minimis on line 19', () => {
+    const summary = generatePropertyTaxSummary(property, [improvement('i1', 2500), expense('other', 40)]);
+    const line19 = summary.lineItems.find(l => l.line === 19);
+    expect(line19?.amount).toBe(2540);
+    expect(line19?.notes?.join(' ')).toContain('de minimis safe-harbor improvements');
+    expect(line19?.notes?.join(' ')).toContain('election statement must be attached');
+    expect(summary.lineItems.find(l => l.line === 18)).toBeUndefined();
+    expect(summary.deMinimisImprovementTotal).toBe(2500);
+    expect(summary.needsAssetExpenses).toEqual([]);
+  });
+
+  it('does not deduct unlinked improvements over $2,500 anywhere and flags them', () => {
+    const summary = generatePropertyTaxSummary(property, [improvement('i1', 2500.01)]);
+    expect(summary.totalDeductions).toBe(0);
+    expect(summary.lineItems.some(l => l.line === 18 || l.line === 19)).toBe(false);
+    expect(summary.needsAssetExpenses.map(e => e.id)).toEqual(['i1']);
+    expect(summary.needsAssetTotal).toBe(2500.01);
+    const insights = generateTaxInsights([summary]);
+    expect(insights.some(i => i.type === 'warning' && i.message.includes('add it as an asset'))).toBe(true);
+  });
+
+  it('excludes improvements linked to an asset from every line, whatever the amount', () => {
+    const linked = new Set(['small', 'big']);
+    const summary = generatePropertyTaxSummary(
+      property,
+      [improvement('small', 300), improvement('big', 9000)],
+      { depreciation: 500, linkedExpenseIds: linked }
+    );
+    expect(summary.totalDeductions).toBe(500);
+    expect(summary.lineItems.find(l => l.line === 19)).toBeUndefined();
+    expect(summary.needsAssetExpenses).toEqual([]);
+    expect(improvementTreatment(improvement('big', 9000), linked)).toBe('linked');
+  });
+
+  it('no longer says improvements may need to be depreciated', () => {
+    const summary = generatePropertyTaxSummary(property, [improvement('i1', 400)]);
+    const insights = generateTaxInsights([summary]);
+    expect(insights.some(i => i.message.includes('may need to be depreciated'))).toBe(false);
+  });
+
+  it('exports line 18 from depreciation and notes the de minimis election', () => {
+    const summary = generatePropertyTaxSummary(property, [improvement('i1', 400)], { depreciation: 800 });
+    const csv = generateScheduleECSV([summary], '2026', {});
+    expect(csv).toContain(',18,"Depreciation expense or depletion",800.00,2026');
+    expect(csv).toContain(',19,"Other",400.00,2026');
+    expect(csv).toContain('election statement must be attached');
+  });
+
+  it('maps single expenses to a line or to none', () => {
+    expect(expenseScheduleELine(improvement('a', 100))).toBe(19);
+    expect(expenseScheduleELine(improvement('a', 3000))).toBeNull();
+    expect(expenseScheduleELine(improvement('a', 100), 'str', new Set(['a']))).toBeNull();
+    expect(expenseScheduleELine(expense('cleaning'))).toBe(7);
   });
 });

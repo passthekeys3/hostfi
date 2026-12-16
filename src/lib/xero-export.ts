@@ -59,6 +59,12 @@ const SCHEDULE_E_TO_XERO: Record<number, string> = {
   19: '899',  // Other, including rent paid
 };
 
+// Capitalized improvements (linked to a depreciation asset, or over the $2,500
+// de minimis limit) are not Schedule E expenses. They go to a fixed asset account
+// and their depreciation is exported as journal entries. Customize in Xero.
+const CAPITALIZED_ACCOUNT_CODE = '710';
+const ACCUMULATED_DEPRECIATION_CODE = '711';
+
 export interface XeroExpense {
   date: string;          // YYYY-MM-DD
   amount: number;
@@ -67,7 +73,24 @@ export interface XeroExpense {
   category: string;
   property_name: string;
   schedule_e_line?: number;
+  /** Improvement that is depreciated instead of deducted: exported to a fixed asset account. */
+  capitalized?: boolean;
   reference?: string;
+}
+
+/** One year of depreciation for one property, exported as a journal (debit 890, credit accumulated depreciation). */
+export interface XeroDepreciationEntry {
+  date: string;          // YYYY-MM-DD (December 31 of the year)
+  amount: number;
+  property_name: string;
+  description: string;
+}
+
+function accountCodeFor(expense: XeroExpense): string {
+  if (expense.capitalized) return CAPITALIZED_ACCOUNT_CODE;
+  return expense.schedule_e_line
+    ? SCHEDULE_E_TO_XERO[expense.schedule_e_line] || '899'
+    : XERO_ACCOUNT_MAP[expense.category]?.code || '899';
 }
 
 /**
@@ -79,10 +102,8 @@ export function generateXeroBillsCSV(expenses: XeroExpense[]): string {
   rows.push('*ContactName,*InvoiceNumber,*InvoiceDate,*DueDate,Description,Quantity,*UnitAmount,AccountCode,*TaxType');
 
   for (const expense of expenses) {
-    const accountCode = expense.schedule_e_line 
-      ? SCHEDULE_E_TO_XERO[expense.schedule_e_line] || '899'
-      : XERO_ACCOUNT_MAP[expense.category]?.code || '899';
-    
+    const accountCode = accountCodeFor(expense);
+
     const invoiceDate = formatXeroDate(expense.date);
     const dueDate = invoiceDate; // Same as invoice date for past expenses
     const invoiceNum = expense.reference || `HF-${expense.date.replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6)}`;
@@ -135,14 +156,12 @@ export function generateXeroBankStatementCSV(expenses: XeroExpense[]): string {
  * Generate Xero Manual Journal CSV
  * For bulk expense import as journal entries
  */
-export function generateXeroJournalCSV(expenses: XeroExpense[]): string {
+export function generateXeroJournalCSV(expenses: XeroExpense[], depreciation: XeroDepreciationEntry[] = []): string {
   const rows: string[] = [];
   rows.push('*Narration,*Date,*AccountCode,*Debit,Credit,Description,TaxType');
 
   for (const expense of expenses) {
-    const accountCode = expense.schedule_e_line
-      ? SCHEDULE_E_TO_XERO[expense.schedule_e_line] || '899'
-      : XERO_ACCOUNT_MAP[expense.category]?.code || '899';
+    const accountCode = accountCodeFor(expense);
 
     const date = formatXeroDate(expense.date);
     const narration = escapeCSV(`${expense.property_name} - ${expense.vendor || expense.category}`);
@@ -169,6 +188,15 @@ export function generateXeroJournalCSV(expenses: XeroExpense[]): string {
       description,
       'Tax Exempt (0%)',
     ].join(','));
+  }
+
+  for (const entry of depreciation) {
+    if (entry.amount <= 0) continue;
+    const date = formatXeroDate(entry.date);
+    const narration = escapeCSV(`${entry.property_name} - Depreciation`);
+    const description = escapeCSV(entry.description.slice(0, 500));
+    rows.push([narration, date, SCHEDULE_E_TO_XERO[18], entry.amount.toFixed(2), '', description, 'Tax Exempt (0%)'].join(','));
+    rows.push([narration, date, ACCUMULATED_DEPRECIATION_CODE, '', entry.amount.toFixed(2), description, 'Tax Exempt (0%)'].join(','));
   }
 
   return rows.join('\n');

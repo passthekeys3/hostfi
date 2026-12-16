@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
+import type { Expense } from '@/lib/types';
+
+type XeroExpenseCategory = Expense['category'];
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import {
   generateXeroBillsCSV,
   generateXeroBankStatementCSV,
   generateXeroJournalCSV,
+  type XeroDepreciationEntry,
   type XeroExpense,
 } from '@/lib/xero-export';
-import { categoryScheduleELine, type PropertyType } from '@/lib/tax-mapping';
+import { expenseScheduleELine, improvementTreatment, DE_MINIMIS_LABEL, type PropertyType } from '@/lib/tax-mapping';
+import { scheduleForAsset, type ScheduleAsset } from '@/lib/depreciation';
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -88,24 +93,71 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch expenses' }, { status: 500 });
     }
 
-    if (!expenses || expenses.length === 0) {
+    // Depreciation assets: which expenses are covered by an asset, and each year's depreciation.
+    // Not date-filtered: a link counts whichever year the asset was placed in service.
+    const { data: assetRows, error: assetError } = await supabase
+      .from('depreciation_assets')
+      .select('id, property_id, expense_id, name, asset_class, cost_basis, land_value, placed_in_service, recovery_years, bonus, disposed_on')
+      .eq('user_id', auth.userId);
+    if (assetError) {
+      console.error('Xero export depreciation query error:', assetError);
+      return NextResponse.json({ error: 'Failed to fetch depreciation schedules' }, { status: 500 });
+    }
+    const assets = (assetRows || []).map(a => ({
+      ...a,
+      cost_basis: Number(a.cost_basis),
+      land_value: Number(a.land_value),
+      recovery_years: Number(a.recovery_years),
+    })) as (ScheduleAsset & { expense_id: string | null; name: string })[];
+    const linkedExpenseIds = new Set(assets.map(a => a.expense_id).filter((id): id is string => !!id));
+
+    const depreciationEntries: XeroDepreciationEntry[] = [];
+    for (const asset of assets) {
+      if (propertyId && asset.property_id !== propertyId) continue;
+      for (const row of scheduleForAsset(asset)) {
+        const date = `${row.year}-12-31`;
+        if ((from && date < from) || (to && date > to) || row.total <= 0) continue;
+        depreciationEntries.push({
+          date,
+          amount: row.total,
+          property_name: propertyMap.get(asset.property_id) || 'Unknown Property',
+          description: `${asset.name} - ${row.year} depreciation`,
+        });
+      }
+    }
+
+    if ((!expenses || expenses.length === 0) && !(format === 'journal' && depreciationEntries.length > 0)) {
       return NextResponse.json({ error: 'No expenses found for the selected criteria' }, { status: 404 });
     }
 
-    // Map to Xero format
-    const xeroExpenses: XeroExpense[] = expenses.map(e => ({
-      date: e.date || '',
-      amount: e.amount || 0,
-      vendor: e.vendor || '',
-      description: e.description || e.category || '',
-      category: e.category || 'other',
-      property_name: propertyMap.get(e.property_id) || 'Unknown Property',
-      schedule_e_line: categoryScheduleELine(
-        e.category || 'other',
-        (propertyTypeMap.get(e.property_id) as PropertyType | undefined) || 'str'
-      ),
-      reference: `HF-${e.id?.slice(0, 8) || ''}`,
-    }));
+    // Map to Xero format. Improvements follow the Schedule E rules: de minimis (line 19),
+    // or capitalized (linked to an asset, or over $2,500) and exported to a fixed asset account.
+    const xeroExpenses: XeroExpense[] = (expenses || []).map(e => {
+      const category = e.category || 'other';
+      const amount = e.amount || 0;
+      const scheduleELine = expenseScheduleELine(
+        { id: e.id, amount, category: category as XeroExpenseCategory },
+        (propertyTypeMap.get(e.property_id) as PropertyType | undefined) || 'str',
+        linkedExpenseIds
+      );
+      const baseDescription = e.description || e.category || '';
+      const treatment = category === 'improvement' ? improvementTreatment({ id: e.id, amount }, linkedExpenseIds) : null;
+      return {
+        date: e.date || '',
+        amount,
+        vendor: e.vendor || '',
+        description: treatment === 'de_minimis'
+          ? `${baseDescription} (${DE_MINIMIS_LABEL.toLowerCase()})`
+          : treatment
+            ? `${baseDescription} (capital improvement: depreciated, not expensed)`
+            : baseDescription,
+        category,
+        property_name: propertyMap.get(e.property_id) || 'Unknown Property',
+        schedule_e_line: scheduleELine ?? undefined,
+        capitalized: scheduleELine === null,
+        reference: `HF-${e.id?.slice(0, 8) || ''}`,
+      };
+    });
 
     // Generate CSV based on format
     let csv: string;
@@ -118,7 +170,7 @@ export async function GET(request: NextRequest) {
         filename = `hostfi_xero_bank_statement${dateRange}.csv`;
         break;
       case 'journal':
-        csv = generateXeroJournalCSV(xeroExpenses);
+        csv = generateXeroJournalCSV(xeroExpenses, depreciationEntries);
         filename = `hostfi_xero_journal${dateRange}.csv`;
         break;
       case 'bills':
