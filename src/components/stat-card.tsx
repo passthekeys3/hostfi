@@ -41,7 +41,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, accent = "
   
   const content = (
     <div className={cn(
-      "bg-white rounded-xl border border-gray-200/60 border-t-2 p-5 sm:p-6",
+      "bg-white rounded-xl border border-gray-200/60 border-t-2 p-4 sm:p-6 min-w-0",
       "shadow-sm hover:shadow-md",
       "transition-all duration-200 hover:-translate-y-0.5",
       "h-full",
@@ -56,7 +56,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, accent = "
         </div>
       </div>
       
-      <p className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 truncate" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <p className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-gray-900 whitespace-nowrap min-w-0" style={{ fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </p>
       
