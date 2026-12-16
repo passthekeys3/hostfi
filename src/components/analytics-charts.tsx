@@ -35,17 +35,84 @@ function fmt(n: number) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 }
 
+const cardStyle = { boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)' };
+
+function ChartCard({ title, titleClassName = "mb-6", children }: { title: string; titleClassName?: string; children: React.ReactNode }) {
+  return (
+    <div
+      className="bg-white rounded-2xl p-6 border border-gray-200"
+      style={cardStyle}
+    >
+      <h3 className={`text-sm font-semibold uppercase tracking-wider text-muted-foreground ${titleClassName}`}>{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function DonutBreakdown({ chartData, total, gradientPrefix, itemKey }: {
+  chartData: { name: string; value: number; color: string }[];
+  total: number;
+  gradientPrefix: string;
+  itemKey: (item: any) => string;
+}) {
+  return (
+    <>
+      <div className="h-[220px]">
+        <ResponsiveContainer width="100%" height="100%" minHeight={180}>
+          <PieChart>
+            <defs>
+              {chartData.map((entry, i) => (
+                <linearGradient key={`${gradientPrefix}-${i}`} id={`${gradientPrefix}-${i}`} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor={entry.color} stopOpacity={1} />
+                  <stop offset="100%" stopColor={entry.color} stopOpacity={0.8} />
+                </linearGradient>
+              ))}
+            </defs>
+            <Pie
+              data={chartData}
+              cx="50%"
+              cy="50%"
+              innerRadius={55}
+              outerRadius={85}
+              paddingAngle={chartData.length > 1 ? 3 : 0}
+              dataKey="value"
+              cornerRadius={4}
+              animationDuration={1000}
+              animationEasing="ease-out"
+            >
+              {chartData.map((entry, i) => (
+                <Cell key={i} fill={`url(#${gradientPrefix}-${i})`} stroke="none" />
+              ))}
+            </Pie>
+            <Tooltip
+              {...tooltipStyle}
+              formatter={(v: TooltipValue, name: TooltipName) => { const n = Number(v); return [fmt(n) + ` (${((n / total) * 100).toFixed(1)}%)`, String(name)]; }}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="space-y-2.5 mt-4 pt-4 border-t border-gray-100">
+        {chartData.map((item) => {
+          const pct = ((item.value / total) * 100).toFixed(1);
+          return (
+            <div key={itemKey(item)} className="flex items-center gap-3 text-sm">
+              <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
+              <span className="text-gray-700 font-medium">{item.name}</span>
+              <span className="text-gray-400 text-xs">{pct}%</span>
+              <span className="text-gray-900 font-semibold ml-auto tabular-nums">{fmt(item.value)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 export function MonthlySpendChart({ data }: { data: MonthlyBill[] }) {
   const chartData = useMemo(() => getMonthlyTotals(data), [data]);
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Monthly Spend Trend</h3>
+    <ChartCard title="Monthly Spend Trend">
       <div className="h-[280px]" style={{ minHeight: 200 }}>
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
           <AreaChart data={chartData}>
@@ -72,7 +139,7 @@ export function MonthlySpendChart({ data }: { data: MonthlyBill[] }) {
           </AreaChart>
         </ResponsiveContainer>
       </div>
-    </div>
+    </ChartCard>
   );
 }
 
@@ -94,13 +161,7 @@ export function SpendByPropertyChart({ data }: { data: MonthlyBill[] }) {
   const propNames = [...new Set(data.map(b => b.property_name))];
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Spend by Property</h3>
+    <ChartCard title="Spend by Property">
       <div className="h-[280px]">
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
           <BarChart data={chartData} layout="horizontal">
@@ -126,7 +187,7 @@ export function SpendByPropertyChart({ data }: { data: MonthlyBill[] }) {
           </BarChart>
         </ResponsiveContainer>
       </div>
-    </div>
+    </ChartCard>
   );
 }
 
@@ -135,62 +196,9 @@ export function UtilityBreakdownChart({ data }: { data: MonthlyBill[] }) {
   const total = chartData.reduce((s, d) => s + d.value, 0);
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Expense Breakdown</h3>
-      <div className="h-[220px]">
-        <ResponsiveContainer width="100%" height="100%" minHeight={180}>
-          <PieChart>
-            <defs>
-              {chartData.map((entry, i) => (
-                <linearGradient key={`gradient-${i}`} id={`pieGrad-${i}`} x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor={entry.color} stopOpacity={1} />
-                  <stop offset="100%" stopColor={entry.color} stopOpacity={0.8} />
-                </linearGradient>
-              ))}
-            </defs>
-            <Pie
-              data={chartData}
-              cx="50%"
-              cy="50%"
-              innerRadius={55}
-              outerRadius={85}
-              paddingAngle={chartData.length > 1 ? 3 : 0}
-              dataKey="value"
-              cornerRadius={4}
-              animationDuration={1000}
-              animationEasing="ease-out"
-            >
-              {chartData.map((entry, i) => (
-                <Cell key={i} fill={`url(#pieGrad-${i})`} stroke="none" />
-              ))}
-            </Pie>
-            <Tooltip
-              {...tooltipStyle}
-              formatter={(v: TooltipValue, name: TooltipName) => { const n = Number(v); return [fmt(n) + ` (${((n / total) * 100).toFixed(1)}%)`, String(name)]; }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-      {/* Category list below chart */}
-      <div className="space-y-2.5 mt-4 pt-4 border-t border-gray-100">
-        {chartData.map((item) => {
-          const pct = ((item.value / total) * 100).toFixed(1);
-          return (
-            <div key={item.type} className="flex items-center gap-3 text-sm">
-              <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="text-gray-700 font-medium">{item.name}</span>
-              <span className="text-gray-400 text-xs">{pct}%</span>
-              <span className="text-gray-900 font-semibold ml-auto tabular-nums">{fmt(item.value)}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <ChartCard title="Expense Breakdown">
+      <DonutBreakdown chartData={chartData} total={total} gradientPrefix="pieGrad" itemKey={item => item.type} />
+    </ChartCard>
   );
 }
 
@@ -205,13 +213,7 @@ export function MoMComparisonChart({ data }: { data: MonthlyBill[] }) {
   const previousLabel = months.previous ? formatMonthLabel(months.previous) : 'Last Month';
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Month-over-Month Comparison</h3>
+    <ChartCard title="Month-over-Month Comparison">
       {chartData.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <p className="text-gray-400 text-sm">Need at least 2 months of data</p>
@@ -258,7 +260,7 @@ export function MoMComparisonChart({ data }: { data: MonthlyBill[] }) {
         <div className="flex items-center gap-1.5 text-[11px] text-gray-400"><span className="w-3 h-2 rounded-full bg-gray-200" />{previousLabel}</div>
         <div className="flex items-center gap-1.5 text-[11px] text-gray-600"><span className="w-3 h-2 rounded-full bg-gray-900" />{currentLabel}</div>
       </div>
-    </div>
+    </ChartCard>
   );
 }
 
@@ -297,13 +299,7 @@ export function PropertyCostTable({ data }: { data: MonthlyBill[] }) {
   );
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-4 sm:mb-6">Cost Per Property</h3>
+    <ChartCard title="Cost Per Property" titleClassName="mb-4 sm:mb-6">
       <div className="overflow-x-auto -mx-6 sm:-mx-0 scrollbar-hide">
         <table className="w-full text-sm min-w-[500px]">
           <thead>
@@ -345,7 +341,7 @@ export function PropertyCostTable({ data }: { data: MonthlyBill[] }) {
           </tbody>
         </table>
       </div>
-    </div>
+    </ChartCard>
   );
 }
 
@@ -353,13 +349,7 @@ export function RevenueVsExpensesChart({ expenses, revenue }: { expenses: Monthl
   const chartData = useMemo(() => getRevenueVsExpenses(expenses, revenue), [expenses, revenue]);
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Revenue vs Expenses</h3>
+    <ChartCard title="Revenue vs Expenses">
       {chartData.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <p className="text-gray-400 text-sm">No revenue or expense data yet</p>
@@ -413,7 +403,7 @@ export function RevenueVsExpensesChart({ expenses, revenue }: { expenses: Monthl
           </ResponsiveContainer>
         </div>
       )}
-    </div>
+    </ChartCard>
   );
 }
 
@@ -423,78 +413,19 @@ export function RevenueByPlatformChart({ data }: { data: MonthlyRevenue[] }) {
 
   if (chartData.length === 0) {
     return (
-      <div 
-        className="bg-white rounded-2xl p-6 border border-gray-200"
-        style={{
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-        }}
-      >
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Revenue by Platform</h3>
+      <ChartCard title="Revenue by Platform">
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <p className="text-gray-400 text-sm">No revenue data yet</p>
           <p className="text-gray-300 text-xs mt-1">Add revenue entries to see platform breakdown.</p>
         </div>
-      </div>
+      </ChartCard>
     );
   }
 
   return (
-    <div 
-      className="bg-white rounded-2xl p-6 border border-gray-200"
-      style={{
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-      }}
-    >
-      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-6">Revenue by Platform</h3>
-      <div className="h-[220px]">
-        <ResponsiveContainer width="100%" height="100%" minHeight={180}>
-          <PieChart>
-            <defs>
-              {chartData.map((entry, i) => (
-                <linearGradient key={`platform-gradient-${i}`} id={`platformGrad-${i}`} x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor={entry.color} stopOpacity={1} />
-                  <stop offset="100%" stopColor={entry.color} stopOpacity={0.8} />
-                </linearGradient>
-              ))}
-            </defs>
-            <Pie
-              data={chartData}
-              cx="50%"
-              cy="50%"
-              innerRadius={55}
-              outerRadius={85}
-              paddingAngle={chartData.length > 1 ? 3 : 0}
-              dataKey="value"
-              cornerRadius={4}
-              animationDuration={1000}
-              animationEasing="ease-out"
-            >
-              {chartData.map((entry, i) => (
-                <Cell key={i} fill={`url(#platformGrad-${i})`} stroke="none" />
-              ))}
-            </Pie>
-            <Tooltip
-              {...tooltipStyle}
-              formatter={(v: TooltipValue, name: TooltipName) => { const n = Number(v); return [fmt(n) + ` (${((n / total) * 100).toFixed(1)}%)`, String(name)]; }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-      {/* Platform list below chart */}
-      <div className="space-y-2.5 mt-4 pt-4 border-t border-gray-100">
-        {chartData.map((item) => {
-          const pct = ((item.value / total) * 100).toFixed(1);
-          return (
-            <div key={item.platform} className="flex items-center gap-3 text-sm">
-              <span className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-              <span className="text-gray-700 font-medium">{item.name}</span>
-              <span className="text-gray-400 text-xs">{pct}%</span>
-              <span className="text-gray-900 font-semibold ml-auto tabular-nums">{fmt(item.value)}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <ChartCard title="Revenue by Platform">
+      <DonutBreakdown chartData={chartData} total={total} gradientPrefix="platformGrad" itemKey={item => item.platform} />
+    </ChartCard>
   );
 }
 

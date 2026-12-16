@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
 import { createHmac } from 'crypto';
 import {
   mapPropertyToHostFi,
@@ -14,13 +14,6 @@ import {
 } from '@/lib/integrations/hospitable';
 import { readCredentials } from '@/lib/crypto';
 import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 /**
  * Verify Hospitable webhook signature (HMAC SHA256)

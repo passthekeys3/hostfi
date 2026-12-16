@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
-import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
+import {
+  getServiceClient,
+  loadPmsCredentials,
+  getUserPropertyLimit,
+  markPmsSynced,
+} from '@/lib/integrations/pms-route-helpers';
 import {
   getProperties,
   getBookings,
@@ -12,13 +16,6 @@ import {
   type OwnerRezBooking,
 } from '@/lib/integrations/ownerrez';
 
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
-
 export async function POST(request: NextRequest) {
   try {
     const session = await authenticateRequest();
@@ -27,32 +24,13 @@ export async function POST(request: NextRequest) {
     if (!supabase) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
 
     // Try both status='connected' and active=true for backwards compatibility
-    const { data: connection } = await supabase.from('integration_connections')
-      .select('credentials, active, status')
-      .eq('user_id', session.userId)
-      .eq('provider', 'ownerrez')
-      .single();
-
-    if (!connection?.credentials || (connection.status !== 'connected' && connection.active !== true)) {
-      return NextResponse.json({ error: 'OwnerRez not connected' }, { status: 400 });
-    }
-
-    const { readCredentials } = await import('@/lib/crypto');
-    const rawCreds = readCredentials(connection.credentials);
-    if (!rawCreds) {
-      return NextResponse.json({ error: 'Failed to read OwnerRez credentials' }, { status: 500 });
-    }
+    const loaded = await loadPmsCredentials(supabase, session.userId, 'ownerrez', 'OwnerRez');
+    if ('response' in loaded) return loaded.response;
+    const rawCreds = loaded.rawCreds;
     const auth = authFromCredentials(rawCreds);
 
     // Get user's plan for property limits
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('plan')
-      .eq('id', session.userId)
-      .single();
-    
-    const userPlan = (profile?.plan || 'free') as Plan;
-    const propertyLimit = PROPERTY_LIMITS[userPlan];
+    const propertyLimit = await getUserPropertyLimit(supabase, session.userId);
 
     const body = await request.json().catch(() => ({ type: 'all' }));
     const syncType = body.type || 'all';
@@ -196,7 +174,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() }).eq('user_id', session.userId).eq('provider', 'ownerrez');
+    await markPmsSynced(supabase, session.userId, 'ownerrez');
     return NextResponse.json({ success: true, results });
   } catch (error) {
     if (error instanceof NextResponse) return error;

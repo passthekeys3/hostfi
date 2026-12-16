@@ -190,7 +190,7 @@ function calculateAmountScore(txnAmount: number, expenseAmount: number): number 
  * Match a Plaid transaction to existing expenses
  * Returns the best match or null if no good match found
  */
-export function matchTransactionToExpense(
+function matchTransactionToExpense(
   transaction: PlaidTransaction,
   existingExpenses: Expense[]
 ): MatchResult {
@@ -259,7 +259,7 @@ export function matchTransactionToExpense(
 /**
  * Check if a merchant should be ignored (personal expense)
  */
-export function isIgnoredMerchant(
+function isIgnoredMerchant(
   merchantName: string | null | undefined,
   userIgnoredList: string[] = []
 ): boolean {
@@ -306,7 +306,7 @@ export function detectRevenue(transaction: PlaidTransaction): RevenueResult {
 /**
  * Apply recurring rules to categorize a transaction
  */
-export function applyRecurringRule(
+function applyRecurringRule(
   transaction: PlaidTransaction,
   rules: RecurringRule[]
 ): RuleResult | null {
@@ -329,7 +329,7 @@ export function applyRecurringRule(
  * Handle pending transactions
  * Finds existing expenses that match a pending transaction's settled version
  */
-export function findPendingMatch(
+function findPendingMatch(
   settledTransaction: PlaidTransaction,
   existingExpenses: Expense[]
 ): Expense | null {

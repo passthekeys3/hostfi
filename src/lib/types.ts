@@ -375,7 +375,7 @@ export const PLATFORM_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
-export const PLATFORM_COLORS: Record<string, string> = {
+const PLATFORM_COLORS: Record<string, string> = {
   airbnb: '#FF5A5F',
   vrbo: '#3B5998',
   booking_com: '#003580',

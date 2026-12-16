@@ -101,7 +101,7 @@ interface PaginatedResponse<T> {
 /**
  * Check if credentials need refresh (token expires within 5 minutes)
  */
-export function needsRefresh(credentials: HospitableCredentials): boolean {
+function needsRefresh(credentials: HospitableCredentials): boolean {
   const bufferMs = 5 * 60 * 1000; // 5 minutes
   return Date.now() + bufferMs >= credentials.token_expires_at;
 }
@@ -109,7 +109,7 @@ export function needsRefresh(credentials: HospitableCredentials): boolean {
 /**
  * Refresh the access token using the refresh token
  */
-export async function refreshAccessToken(
+async function refreshAccessToken(
   credentials: HospitableCredentials
 ): Promise<HospitableCredentials> {
   const clientId = process.env.HOSPITABLE_CLIENT_ID;
@@ -199,7 +199,7 @@ export function authFromCredentials(creds: Record<string, string | number>): Hos
  * The real guard is that refreshAccessToken() will fail with a clear error
  * if the refresh token is actually expired, which we handle in the sync route.
  */
-export function refreshTokenExpiringSoon(credentials: HospitableCredentials): boolean {
+function refreshTokenExpiringSoon(credentials: HospitableCredentials): boolean {
   if (!credentials.connected_at) return false;
   const age = Date.now() - credentials.connected_at;
   const warningThreshold = 80 * 24 * 60 * 60 * 1000; // 80 days
@@ -209,7 +209,7 @@ export function refreshTokenExpiringSoon(credentials: HospitableCredentials): bo
 /**
  * Check if refresh token is definitely expired (>90 days).
  */
-export function refreshTokenExpired(credentials: HospitableCredentials): boolean {
+function refreshTokenExpired(credentials: HospitableCredentials): boolean {
   if (!credentials.connected_at) return false;
   const maxAge = 90 * 24 * 60 * 60 * 1000;
   return (Date.now() - credentials.connected_at) > maxAge;
@@ -376,23 +376,6 @@ export async function fetchReservation(
     { include: 'financials,properties' }
   );
   return res.data;
-}
-
-/**
- * Verify credentials by attempting to fetch properties
- */
-export async function verifyCredentials(auth: HospitableAuth): Promise<boolean> {
-  try {
-    await hospitableFetch<PaginatedResponse<HospitableProperty>>(
-      '/v2/properties',
-      auth,
-      { per_page: '1' }
-    );
-    return true;
-  } catch (error) {
-    console.error('Hospitable credentials verification failed:', error);
-    return false;
-  }
 }
 
 /**

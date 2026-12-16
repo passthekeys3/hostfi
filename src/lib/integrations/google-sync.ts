@@ -24,15 +24,6 @@ interface ExpenseData {
   notes?: string;
 }
 
-interface RevenueData {
-  date: string;
-  property_name: string;
-  source: string;
-  amount: number;
-  booking_id?: string;
-  notes?: string;
-}
-
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -43,7 +34,7 @@ function getSupabase() {
 /**
  * Get a user's Google connection, refreshing token if needed
  */
-export async function getGoogleConnection(
+async function getGoogleConnection(
   userId: string,
   provider: GoogleProvider
 ): Promise<GoogleConnection | null> {
@@ -144,46 +135,6 @@ export async function syncExpenseToSheets(
   } catch (err) {
     // Fail silently - sync is optional
     console.error('syncExpenseToSheets error:', err);
-  }
-}
-
-/**
- * Sync a single revenue entry to Google Sheets
- * Fails silently if not connected
- */
-export async function syncRevenueToSheets(
-  userId: string,
-  revenue: RevenueData
-): Promise<void> {
-  try {
-    const connection = await getGoogleConnection(userId, 'google_sheets');
-    if (!connection) return;
-
-    const spreadsheetId = connection.metadata.spreadsheet_id as string | undefined;
-    if (!spreadsheetId) return;
-
-    const row = [
-      revenue.date,
-      revenue.property_name,
-      revenue.source,
-      `$${revenue.amount.toFixed(2)}`,
-      revenue.booking_id || '',
-      revenue.notes || '',
-    ];
-
-    await appendRows(connection.accessToken, spreadsheetId, 'Revenue', [row]);
-
-    // Update last_synced timestamp
-    const supabase = getSupabase();
-    if (supabase) {
-      await supabase
-        .from('integration_connections')
-        .update({ metadata: { ...connection.metadata, last_synced: new Date().toISOString() } })
-        .eq('user_id', userId)
-        .eq('provider', 'google_sheets');
-    }
-  } catch (err) {
-    console.error('syncRevenueToSheets error:', err);
   }
 }
 

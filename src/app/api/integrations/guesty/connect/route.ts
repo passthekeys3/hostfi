@@ -1,15 +1,12 @@
 import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
-import { encryptCredentials } from '@/lib/crypto';
-import { canAccessFeature, type Plan } from '@/lib/feature-gates';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
+import {
+  getServiceClient,
+  requireIntegrationsPlan,
+  upsertPmsConnection,
+  disconnectPmsConnection,
+  getPmsConnectionStatus,
+} from '@/lib/integrations/pms-route-helpers';
 
 /**
  * POST /api/integrations/guesty/connect
@@ -30,16 +27,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Not configured' }, { status: 500 });
     }
 
-    // Server-side plan check: Integrations require Pro plan
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('plan')
-      .eq('id', auth.userId)
-      .single();
-    const userPlan = (profile?.plan || 'free') as Plan;
-    if (!canAccessFeature(userPlan, 'integrations')) {
-      return NextResponse.json({ error: 'Integrations require a Pro plan.' }, { status: 403 });
-    }
+    const planError = await requireIntegrationsPlan(supabase, auth.userId);
+    if (planError) return planError;
 
     const { client_id, client_secret } = await request.json();
 
@@ -68,20 +57,7 @@ export async function POST(request: Request) {
     }
 
     // Store the connection
-    const { error } = await supabase
-      .from('integration_connections')
-      .upsert({
-        user_id: auth.userId,
-        provider: 'guesty',
-        status: 'connected',
-        credentials: process.env.CREDENTIALS_ENCRYPTION_KEY ? encryptCredentials({ client_id, client_secret }) : { client_id, client_secret },
-        connected_at: new Date().toISOString(),
-        access_token: 'guesty_client_credentials',
-        metadata: {},
-        active: true,
-      }, {
-        onConflict: 'user_id,provider',
-      });
+    const error = await upsertPmsConnection(supabase, auth.userId, 'guesty', 'guesty_client_credentials', { client_id, client_secret });
 
     if (error) {
       console.error('Failed to store Guesty connection:', error);
@@ -112,29 +88,7 @@ export async function GET() {
       return NextResponse.json({ connected: false });
     }
 
-    const { data } = await supabase
-      .from('integration_connections')
-      .select('status, connected_at, active')
-      .eq('user_id', auth.userId)
-      .eq('provider', 'guesty')
-      .single();
-
-    const isConnected = (data?.status === 'connected' || data?.active === true) && !!data;
-    
-    let syncedCount = 0;
-    if (isConnected) {
-      const { count } = await supabase.from('properties')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', auth.userId)
-        .not('guesty_listing_id', 'is', null);
-      syncedCount = count || 0;
-    }
-    
-    return NextResponse.json({
-      connected: isConnected,
-      connectedAt: data?.connected_at || null,
-      syncedCount,
-    });
+    return NextResponse.json(await getPmsConnectionStatus(supabase, auth.userId, 'guesty', 'guesty_listing_id', false));
   } catch (error) {
     if (error instanceof NextResponse) return error;
     return NextResponse.json({ connected: false });
@@ -157,11 +111,7 @@ export async function DELETE() {
       return NextResponse.json({ error: 'Not configured' }, { status: 500 });
     }
 
-    await supabase
-      .from('integration_connections')
-      .update({ status: 'disconnected', credentials: null, active: false })
-      .eq('user_id', auth.userId)
-      .eq('provider', 'guesty');
+    await disconnectPmsConnection(supabase, auth.userId, 'guesty');
 
     return NextResponse.json({ success: true });
   } catch (error) {

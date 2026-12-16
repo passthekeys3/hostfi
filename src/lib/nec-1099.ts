@@ -60,7 +60,7 @@ export interface VendorRollup {
   unassignedCount: number;
 }
 
-export function vendorKey(name: string): string {
+function vendorKey(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 

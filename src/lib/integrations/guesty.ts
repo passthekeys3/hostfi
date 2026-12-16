@@ -131,10 +131,6 @@ export async function getListings(
   });
 }
 
-export async function getListing(id: string, token?: string): Promise<GuestyListing> {
-  return guestyFetch(`/listings/${id}`, { token });
-}
-
 // ============================================================================
 // Reservations
 // ============================================================================
