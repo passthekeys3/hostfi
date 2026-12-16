@@ -85,3 +85,65 @@ describe('createRateLimiter', () => {
     expect(limiterB(ip)).toBe(true);
   });
 });
+
+describe('createAsyncRateLimiter (Supabase-backed)', () => {
+  const saved = {
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  };
+  const client = {
+    rpc: vi.fn(),
+    from: vi.fn(),
+  };
+
+  beforeEach(async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
+    client.rpc.mockReset();
+    client.from.mockReset();
+    vi.resetModules();
+    vi.doMock('@supabase/supabase-js', () => ({ createClient: () => client }));
+  });
+
+  afterEach(() => {
+    vi.doUnmock('@supabase/supabase-js');
+    if (saved.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = saved.url;
+    if (saved.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = saved.key;
+  });
+
+  it('uses the rpc count: allowed at or under the limit', async () => {
+    client.rpc.mockResolvedValue({ data: 3, error: null });
+    const { createAsyncRateLimiter } = await import('../rate-limit');
+    const limited = createAsyncRateLimiter('async-under', 3, 60_000);
+    expect(await limited('1.1.1.1')).toBe(false);
+    expect(client.rpc).toHaveBeenCalledWith('rate_limit_hit', {
+      p_key: 'async-under:1.1.1.1',
+      p_window_ms: 60_000,
+    });
+  });
+
+  it('uses the rpc count: limited over the limit', async () => {
+    client.rpc.mockResolvedValue({ data: 4, error: null });
+    const { createAsyncRateLimiter } = await import('../rate-limit');
+    const limited = createAsyncRateLimiter('async-over', 3, 60_000);
+    expect(await limited('1.1.1.2')).toBe(true);
+  });
+
+  it('falls back to in-memory when rpc and select both error', async () => {
+    client.rpc.mockResolvedValue({ data: null, error: { message: 'no function' } });
+    client.from.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () => Promise.resolve({ data: null, error: { message: 'db down' } }),
+        }),
+      }),
+    });
+    const { createAsyncRateLimiter } = await import('../rate-limit');
+    const limited = createAsyncRateLimiter('async-fallback', 2, 60_000);
+    expect(await limited('1.1.1.3')).toBe(false);
+    expect(await limited('1.1.1.3')).toBe(false);
+    expect(await limited('1.1.1.3')).toBe(true);
+  });
+});

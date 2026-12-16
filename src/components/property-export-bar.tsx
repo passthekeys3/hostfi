@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, FileText, Share2, X, Check, Mail } from "lucide-react";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
 import type { ExpenseCategory } from "@/lib/expense-categories";
 import { EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
 
@@ -78,7 +78,7 @@ export function PropertyExportBar({ property, expenses, expensesByCategory, tota
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${property.name.replace(/\s+/g, "-").toLowerCase()}-expenses-${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `${property.name.replace(/\s+/g, "-").toLowerCase()}-expenses-${todayDateInput()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }

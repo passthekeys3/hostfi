@@ -84,7 +84,7 @@ describe("onboarding email authorization", () => {
     }).ok).toBe(false);
   });
 
-  it("allows the service role to send any type", () => {
+  it("allows an internal service call to send any type", () => {
     expect(onboardingAuthDecision({
       isProduction: true,
       isService: true,

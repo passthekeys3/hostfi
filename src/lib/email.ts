@@ -7,6 +7,7 @@ interface EmailOptions {
   html: string;
   from?: string;
   tag?: string;
+  headers?: { Name: string; Value: string }[];
 }
 
 export async function sendEmail(options: EmailOptions): Promise<boolean> {
@@ -32,6 +33,7 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
         HtmlBody: options.html,
         Tag: options.tag,
         MessageStream: 'outbound',
+        ...(options.headers?.length ? { Headers: options.headers } : {}),
       }),
     });
 

@@ -1,10 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Building2, CheckCircle2 } from "lucide-react";
 
-export default function UnsubscribePage() {
+function UnsubscribeContent() {
+  const searchParams = useSearchParams();
+  const linkUserId = searchParams.get("u");
+  const linkToken = searchParams.get("t");
+  const hasLink = Boolean(linkUserId && linkToken);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [email, setEmail] = useState("");
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -28,6 +35,31 @@ export default function UnsubscribePage() {
     }
   };
 
+  const handleConfirm = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/email/unsubscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: linkUserId, token: linkToken }),
+      });
+      if (res.ok) {
+        setConfirmed(true);
+        setDone(true);
+      } else if (res.status === 400) {
+        setError('This unsubscribe link is invalid or has expired. Request a new one below.');
+      } else {
+        setError('Something went wrong. Please try again.');
+      }
+    } catch (err) {
+      console.error('Unsubscribe request failed:', err);
+      setError('Something went wrong. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-white">
       <div className="w-full max-w-sm text-center">
@@ -41,13 +73,30 @@ export default function UnsubscribePage() {
         {done ? (
           <div>
             <CheckCircle2 className="w-12 h-12 text-teal-500 mx-auto mb-4" />
-            <h1 className="text-xl font-bold text-gray-900 mb-2">Unsubscribed</h1>
+            <h1 className="text-xl font-bold text-gray-900 mb-2">{confirmed ? "Unsubscribed" : "Check your email"}</h1>
             <p className="text-sm text-gray-500 mb-6">
-              You won't receive marketing emails from HostFi. You'll still get essential account emails (password resets, security alerts).
+              {confirmed
+                ? "You won't receive marketing emails from HostFi. You'll still get essential account emails (password resets, security alerts)."
+                : "If that address has a HostFi account, we've sent a link to confirm."}
             </p>
             <Link href="/" className="text-sm text-teal-600 hover:text-teal-700 font-medium">
               Back to HostFi
             </Link>
+          </div>
+        ) : hasLink && !error ? (
+          <div>
+            <h1 className="text-xl font-bold text-gray-900 mb-2">Unsubscribe from HostFi marketing emails?</h1>
+            <p className="text-sm text-gray-500 mb-6">
+              You'll still get essential account emails (password resets, security alerts).
+            </p>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={loading}
+              className="w-full py-3 bg-gray-900 text-white font-medium rounded-xl text-sm hover:bg-gray-800 transition-colors disabled:opacity-50"
+            >
+              {loading ? "Processing..." : "Unsubscribe"}
+            </button>
           </div>
         ) : (
           <div>
@@ -55,6 +104,7 @@ export default function UnsubscribePage() {
             <p className="text-sm text-gray-500 mb-6">
               Enter your email to unsubscribe from HostFi marketing emails.
             </p>
+            {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
             <form onSubmit={handleUnsubscribe} className="space-y-4">
               <input
                 type="email"
@@ -76,5 +126,13 @@ export default function UnsubscribePage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function UnsubscribePage() {
+  return (
+    <Suspense fallback={null}>
+      <UnsubscribeContent />
+    </Suspense>
   );
 }

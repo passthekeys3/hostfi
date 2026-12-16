@@ -22,46 +22,58 @@ function getServiceClient(): SupabaseClient | null {
 
 /**
  * Check and increment rate limit using Supabase.
- * Uses the rate_limits table: (key TEXT PRIMARY KEY, count INT, reset_at TIMESTAMPTZ)
- * Returns true if rate limited.
+ * Preferred path: the atomic public.rate_limit_hit() RPC.
+ * Fallback (RPC not deployed yet): select/upsert on the rate_limits table
+ * (key TEXT PRIMARY KEY, count INT, reset_at TIMESTAMPTZ).
+ * Returns true if rate limited, false if allowed, or null if Supabase failed
+ * (caller should fall back to in-memory).
  */
 async function checkSupabaseRateLimit(
   supabase: SupabaseClient,
   key: string,
   maxRequests: number,
   windowMs: number
-): Promise<boolean> {
-  const now = Date.now();
-
+): Promise<boolean | null> {
   try {
-    const { data: existing } = await supabase
+    const { data: hitCount, error: rpcError } = await supabase.rpc('rate_limit_hit', {
+      p_key: key,
+      p_window_ms: windowMs,
+    });
+    if (!rpcError && typeof hitCount === 'number') {
+      return hitCount > maxRequests;
+    }
+
+    const now = Date.now();
+    const { data: existing, error: selectError } = await supabase
       .from('rate_limits')
       .select('count, reset_at')
       .eq('key', key)
-      .single();
+      .maybeSingle();
+    if (selectError) return null;
 
     if (!existing || now > new Date(existing.reset_at).getTime()) {
       // Expired or new entry -- reset
-      await supabase
+      const { error: upsertError } = await supabase
         .from('rate_limits')
         .upsert({
           key,
           count: 1,
           reset_at: new Date(now + windowMs).toISOString(),
         }, { onConflict: 'key' });
-      return false;
+      return upsertError ? null : false;
     }
 
     const newCount = existing.count + 1;
-    await supabase
+    const { error: updateError } = await supabase
       .from('rate_limits')
       .update({ count: newCount })
       .eq('key', key);
+    if (updateError) return null;
 
     return newCount > maxRequests;
   } catch {
     // If Supabase fails, fall through to in-memory
-    return null as unknown as boolean;
+    return null;
   }
 }
 

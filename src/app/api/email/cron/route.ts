@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendEmail } from '@/lib/email';
+import { unsubscribeLinks } from '@/lib/unsubscribe-token';
 import { tipsEmail, checkInEmail, weeklyDigestEmail, monthlyReportEmail } from '@/lib/email-templates';
 
 /**
@@ -100,12 +101,14 @@ async function handleCron(type: string) {
 
           if (!profile?.email || !isEmailEnabled(profile.email_preferences as EmailPrefs, "email_tips")) { skipped++; continue; }
 
-          const template = tipsEmail(profile.full_name || '');
+          const unsub = unsubscribeLinks(user.id);
+          const template = tipsEmail(profile.full_name || '', { unsubscribeUrl: unsub.unsubscribeUrl });
           await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'onboarding-tips',
+            headers: unsub.headers,
           });
           sent++;
         }
@@ -143,16 +146,19 @@ async function handleCron(type: string) {
             .select('*', { count: 'exact', head: true })
             .eq('user_id', user.id);
 
+          const unsub = unsubscribeLinks(user.id);
           const template = checkInEmail(
             profile.full_name || '',
             propertyCount || 0,
             expenseCount || 0,
+            { unsubscribeUrl: unsub.unsubscribeUrl },
           );
           await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'onboarding-checkin',
+            headers: unsub.headers,
           });
           sent++;
         }
@@ -198,6 +204,7 @@ async function handleCron(type: string) {
           }
           const topCategory = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1])[0];
 
+          const unsub = unsubscribeLinks(profile.id);
           const template = weeklyDigestEmail(profile.full_name || '', {
             totalSpend,
             expenseCount: weekExpenses.length,
@@ -213,13 +220,14 @@ async function handleCron(type: string) {
                 .limit(5);
               return (anomalyRows || []).map(r => r.message as string).filter(Boolean);
             })()
-          });
+          }, { unsubscribeUrl: unsub.unsubscribeUrl });
 
           await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'weekly-digest',
+            headers: unsub.headers,
           });
           sent++;
         }
@@ -321,6 +329,7 @@ async function handleCron(type: string) {
           // MoM change
           const momChange = prevTotalSpend > 0 ? ((totalSpend - prevTotalSpend) / prevTotalSpend) * 100 : null;
 
+          const unsub = unsubscribeLinks(profile.id);
           const template = monthlyReportEmail(profile.full_name || '', {
             month: monthName,
             totalSpend,
@@ -333,13 +342,14 @@ async function handleCron(type: string) {
             momChange,
             anomalies: [],
             topExpense,
-          });
+          }, { unsubscribeUrl: unsub.unsubscribeUrl });
 
           await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'monthly-report',
+            headers: unsub.headers,
           });
           sent++;
         }

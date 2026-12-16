@@ -5,7 +5,7 @@ import type { InboxItem } from "@/lib/types";
 import type { Property } from "@/lib/data/data-provider";
 import { ALL_EXPENSE_CATEGORIES, EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
 import {
   Flame, Droplets, Zap, Wifi, Trash2, Home, Shield, HelpCircle,
   Check, X, Pencil, ChevronDown, ChevronUp, Mail, Clock, MapPin,
@@ -574,7 +574,7 @@ export default function InboxPage() {
             vendor: vendorName,
             amount: item.parsed.amount,
             category: categoryMap[item.parsed.utility_type] || "utility",
-            date: item.parsed.due_date || new Date().toISOString().split("T")[0],
+            date: item.parsed.due_date || todayDateInput(),
             source: "email_parse",
             status: "paid",
             description: vendorName,
@@ -589,7 +589,7 @@ export default function InboxPage() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 expense: {
-                  date: item.parsed.due_date || new Date().toISOString().split("T")[0],
+                  date: item.parsed.due_date || todayDateInput(),
                   property_name: prop?.name || "Unknown",
                   category: categoryMap[item.parsed.utility_type] || "utility",
                   amount: item.parsed.amount,
