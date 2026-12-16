@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown } from "lucide-react";
+import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { SHOW_PARTNERS } from "@/lib/feature-flags";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -41,6 +41,7 @@ function useNavItems() {
       { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3, badge: 0 },
       { href: "/dashboard/tax", label: "Tax Prep", icon: Calculator, badge: 0, feature: 'tax-prep' },
       { href: "/dashboard/depreciation", label: "Depreciation", icon: TrendingDown, badge: 0, feature: 'tax-prep' },
+      { href: "/dashboard/str-tracker", label: "STR tax tracker", icon: Timer, badge: 0, feature: 'tax-prep' },
       { href: "/dashboard/reconciliation", label: "1099-K", icon: Scale, badge: 0 },
       { href: "/dashboard/occupancy-tax", label: "Occupancy tax", icon: Landmark, badge: 0 },
       { href: "/dashboard/nec", label: "1099-NEC", icon: Users, badge: 0 },
