@@ -13,17 +13,18 @@ import { importJWK, jwtVerify } from 'jose';
 export async function POST(request: NextRequest) {
   try {
     const bodyText = await request.text();
-    const body = JSON.parse(bodyText);
-    const { webhook_type, webhook_code, item_id, error: plaidError } = body;
 
-    // Verify webhook signature in production
-    if (process.env.PLAID_ENV === 'production') {
+    // Verify webhook signature everywhere except local development
+    if (process.env.NODE_ENV === 'production') {
       const isValid = await verifyWebhook(request, bodyText);
       if (!isValid) {
         console.error('Plaid webhook: Invalid signature');
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
     }
+
+    const body = JSON.parse(bodyText);
+    const { webhook_type, webhook_code, item_id, error: plaidError } = body;
 
     console.info(`Plaid webhook: ${webhook_type}/${webhook_code} for item ${item_id}`);
 

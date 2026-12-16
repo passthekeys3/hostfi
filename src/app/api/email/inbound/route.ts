@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { parseBillFromText, parseBillFromAttachment } from '@/lib/email-parser';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { fireWebhookEvent } from '@/lib/integrations/webhooks';
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Fire webhook event for receipt parsing
-    fireWebhookEvent(user.userId, 'receipt.parsed', {
+    after(() => fireWebhookEvent(user.userId, 'receipt.parsed', {
       vendor: parsed.vendor_name,
       amount: parsed.amount,
       due_date: parsed.due_date,
@@ -192,7 +192,7 @@ export async function POST(req: NextRequest) {
       confidence: parsed.confidence,
       source_from: payload.From,
       source_subject: payload.Subject,
-    }).catch(err => console.error('[email-inbound] Webhook error:', err));
+    }).catch(err => console.error('[email-inbound] Webhook error:', err)));
 
     return NextResponse.json({
       status: 'processed',

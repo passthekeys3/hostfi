@@ -1,6 +1,7 @@
 // Rate limiter utility
-// Uses Supabase for persistence in production (survives serverless cold starts).
-// Falls back to in-memory for development or when Supabase is unavailable.
+// createRateLimiter is synchronous and in-memory (per server instance).
+// createAsyncRateLimiter is Supabase-backed (survives serverless cold starts and
+// works across instances), falling back to in-memory when Supabase is unavailable.
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -71,20 +72,7 @@ export function createRateLimiter(name: string, maxRequests: number, windowMs: n
   const map = maps.get(name)!;
 
   return function isRateLimited(ip: string): boolean {
-    const compositeKey = `${name}:${ip}`;
-
-    // Try Supabase-backed rate limiting (fire-and-forget async with sync fallback)
-    const supabase = getServiceClient();
-    if (supabase) {
-      // We can't make this sync, so we use a dual approach:
-      // The in-memory check runs immediately for the current instance,
-      // and the Supabase check runs async to persist across instances.
-      // On the next request from a different instance, Supabase will have the count.
-      checkSupabaseRateLimit(supabase, compositeKey, maxRequests, windowMs)
-        .catch(() => { /* fallback to in-memory only */ });
-    }
-
-    // In-memory check (always runs for immediate response)
+    // In-memory check
     const now = Date.now();
     const entry = map.get(ip);
     if (!entry || now > entry.resetAt) {

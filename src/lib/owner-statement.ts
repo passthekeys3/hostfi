@@ -7,6 +7,7 @@
 import { categoryScheduleELine } from "./tax-mapping";
 import { inPnLPeriod, pnlPeriodLabel } from "./property-pnl";
 import { isBankDeposit } from "./payout-reconciliation";
+import { escapeHtml } from "@/lib/escape-html";
 
 export type FeeBasis = "gross" | "after_platform_fees";
 export type FlatCadence = "period" | "booking";
@@ -207,14 +208,6 @@ export function ownerStatementCsv(rows: OwnerStatement[]): string {
   ].map(csvCell).join(","));
   const disclaimer = csvCell("Statement from HostFi records. Not a tax filing and not a payment. Co-host fees are the percent and flat amount saved for the property.");
   return [disclaimer, header.map(csvCell).join(","), ...body].join("\n");
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 export function ownerStatementHtml(rows: OwnerStatement[]): string {

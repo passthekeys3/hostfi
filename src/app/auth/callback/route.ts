@@ -1,13 +1,12 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 
-async function sendWelcomeEmail(userId: string) {
+async function sendWelcomeEmail(userId: string, origin: string) {
   try {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceKey) return;
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://hostfi.ai';
-    await fetch(`${baseUrl}/api/email/onboarding`, {
+    await fetch(`${origin}/api/email/onboarding`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -41,7 +40,7 @@ export async function GET(request: Request) {
           const isNewUser = data.user.created_at && 
             (Date.now() - new Date(data.user.created_at).getTime()) < 60_000; // Created within last 60s
           if (isNewUser) {
-            sendWelcomeEmail(data.user.id);
+            after(() => sendWelcomeEmail(data.user.id, origin));
           }
         }
         return NextResponse.redirect(`${origin}${next}`);

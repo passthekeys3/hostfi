@@ -10,8 +10,8 @@ import { replyControls, SONNET_MODEL } from '@/lib/ai-models';
 const client = new Anthropic();
 
 // Guardrails: rate limits
-const perMinuteLimit = createRateLimiter('ask-ai-minute', 10, 60_000);                  // 10 req/min per IP
-const perDayLimit = createAsyncRateLimiter('ask-ai-daily', 50, 24 * 60 * 60_000);       // 50 req/day per IP (Supabase-backed)
+const perMinuteLimit = createRateLimiter('ask-ai-minute', 10, 60_000);                  // 10 req/min per user
+const perDayLimit = createAsyncRateLimiter('ask-ai-daily', 50, 24 * 60 * 60_000);       // 50 req/day per user (Supabase-backed)
 
 // Guardrails: input constraints
 const MAX_QUESTION_LENGTH = 500;
@@ -44,20 +44,18 @@ function isOffTopic(question: string): boolean {
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    
-    // Rate limiting
-    if (perMinuteLimit(ip)) {
-      return NextResponse.json({ error: 'Too many requests. Please wait a moment.' }, { status: 429 });
-    }
-    if (await perDayLimit(ip)) {
-      return NextResponse.json({ 
-        error: 'You\'ve reached the daily limit of 50 questions. Resets at midnight.',
-      }, { status: 429 });
-    }
-
     // Authentication
     const auth = await authenticateRequest();
+
+    // Rate limiting (per user, after auth)
+    if (perMinuteLimit(auth.userId)) {
+      return NextResponse.json({ error: 'Too many requests. Please wait a moment.' }, { status: 429 });
+    }
+    if (await perDayLimit(auth.userId)) {
+      return NextResponse.json({ 
+        error: 'You\'ve reached the daily limit of 50 questions. Try again in 24 hours.',
+      }, { status: 429 });
+    }
 
     // Plan check: Ask AI requires Pro plan
     const supabase = await createClient();
