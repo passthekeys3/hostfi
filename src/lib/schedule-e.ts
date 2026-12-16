@@ -143,6 +143,7 @@ export function buildScheduleESummaries(input: {
 
   const insights = generateTaxInsights(propertySummaries, depreciationYear.warnings);
   for (const property of input.properties) {
+    if (property.property_type === 'primary') continue;
     const info = selection.excluded[property.id];
     if (info) insights.push({ type: 'info', message: excludedDepositsMessage(property.name, yearKey, info) });
   }
