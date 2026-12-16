@@ -62,6 +62,8 @@ export interface OccupancyLedgerRow {
   notes: string[];
 }
 
+export const NO_RATE_NOTE = "No rate entered. HostFi does not supply a jurisdiction rate.";
+
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -111,7 +113,7 @@ export function periodStartFor(date: string, cadence: FilingCadence): string {
   return `${date.slice(0, 4)}-${String(startMonth).padStart(2, "0")}-01`;
 }
 
-function periodLabel(periodStart: string, cadence: FilingCadence): string {
+export function periodLabel(periodStart: string, cadence: FilingCadence): string {
   const year = periodStart.slice(0, 4);
   const month = Number(periodStart.slice(5, 7));
   if (cadence === "monthly") return `${MONTHS[month - 1]} ${year}`;
@@ -195,7 +197,7 @@ export function buildOccupancyLedger(
       if (hostBalance != null) running = roundMoney(running + hostBalance);
       const notes: string[] = [];
       if (ratePercent == null) {
-        notes.push("No rate entered. HostFi does not supply a jurisdiction rate.");
+        notes.push(NO_RATE_NOTE);
       }
       if (!nightsComplete) {
         notes.push("At least one stay is missing check-in and check-out, so nights are not totaled.");
@@ -273,4 +275,59 @@ export function occupancyLedgerCsv(rows: OccupancyLedgerRow[]): string {
   ].map(csvCell).join(","));
   const disclaimer = csvCell("HostFi is not a tax advisor. Rates and remittance amounts in this file were entered by the account holder. HostFi does not look up jurisdiction rates.");
   return [disclaimer, header.map(csvCell).join(","), ...body].join("\n");
+}
+
+
+export interface OccupancyPeriodGroup {
+  periodStart: string;
+  periodLabel: string;
+  rows: OccupancyLedgerRow[];
+  /** At least one property in the period has no rate entered. */
+  missingRate: boolean;
+}
+
+export interface GroupedOccupancyLedger {
+  /** Periods with bookings or saved amounts, oldest first. */
+  periods: OccupancyPeriodGroup[];
+  /** Labels of periods in the year with no bookings and no saved amounts. */
+  emptyPeriodLabels: string[];
+}
+
+function hasActivity(row: OccupancyLedgerRow): boolean {
+  return row.bookingCount > 0
+    || row.collectedByPlatform !== 0
+    || row.remittedByPlatform !== 0
+    || row.remittedByHost !== 0;
+}
+
+/** Groups ledger rows into one section per filing period of the year. */
+export function groupLedgerByPeriod(
+  rows: OccupancyLedgerRow[],
+  year: number,
+  cadence: FilingCadence
+): GroupedOccupancyLedger {
+  const byPeriod = new Map<string, OccupancyLedgerRow[]>();
+  for (const row of rows) {
+    const list = byPeriod.get(row.periodStart) || [];
+    list.push(row);
+    byPeriod.set(row.periodStart, list);
+  }
+  const periods: OccupancyPeriodGroup[] = [];
+  const emptyPeriodLabels: string[] = [];
+  const step = cadence === "monthly" ? 1 : 3;
+  for (let month = 1; month <= 12; month += step) {
+    const periodStart = `${year}-${String(month).padStart(2, "0")}-01`;
+    const list = byPeriod.get(periodStart) || [];
+    if (list.some(hasActivity)) {
+      periods.push({
+        periodStart,
+        periodLabel: periodLabel(periodStart, cadence),
+        rows: list,
+        missingRate: list.some(row => row.ratePercent == null),
+      });
+    } else {
+      emptyPeriodLabels.push(periodLabel(periodStart, cadence));
+    }
+  }
+  return { periods, emptyPeriodLabels };
 }

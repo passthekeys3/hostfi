@@ -586,12 +586,12 @@ export default function RevenuePage() {
 
       {/* Property P&L */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-[0_2px_8px_rgba(0,0,0,0.04)] overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-gray-400" /> Profit & Loss by Property
+        <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-sm font-semibold text-gray-900 flex items-center flex-wrap gap-x-2 gap-y-0.5">
+            <span className="flex items-center gap-2"><Building2 className="w-4 h-4 text-gray-400" /> Profit & Loss by Property</span>
             <span className="font-normal text-gray-500">· {pnlLabel}</span>
           </h2>
-          <div className="flex items-center gap-2 flex-wrap justify-end">
+          <div className="flex items-center gap-2 sm:justify-end">
             <label className="sr-only" htmlFor="pnl-year">P&L year</label>
             <select
               id="pnl-year"
@@ -601,7 +601,7 @@ export default function RevenuePage() {
                 setPnlYear(next);
                 if (next === "all") setPnlMonthChoice("all");
               }}
-              className="px-2 py-1.5 text-xs border border-gray-200 rounded-lg bg-white"
+              className="flex-1 min-w-0 sm:flex-none px-2 py-2 sm:py-1.5 text-xs border border-gray-200 rounded-lg bg-white"
             >
               <option value="all">All years</option>
               {pnlYears.map(year => <option key={year} value={year}>{year}</option>)}
@@ -612,22 +612,22 @@ export default function RevenuePage() {
               value={pnlMonthChoice}
               disabled={pnlYear === "all"}
               onChange={e => setPnlMonthChoice(e.target.value === "all" ? "all" : Number(e.target.value))}
-              className="px-2 py-1.5 text-xs border border-gray-200 rounded-lg bg-white disabled:opacity-40"
+              className="flex-1 min-w-0 sm:flex-none px-2 py-2 sm:py-1.5 text-xs border border-gray-200 rounded-lg bg-white disabled:opacity-40"
             >
               <option value="all">All months</option>
               {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map((name, index) => (
                 <option key={name} value={index + 1}>{name}</option>
               ))}
             </select>
-            <button onClick={handlePnLCSV} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200">
+            <button onClick={handlePnLCSV} className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200">
               <Download className="w-3.5 h-3.5" /> CSV
             </button>
             {canExportPDF ? (
-              <button onClick={handlePnLPDF} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200">
+              <button onClick={handlePnLPDF} className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200">
                 <Download className="w-3.5 h-3.5" /> PDF
               </button>
             ) : (
-              <Link href="/dashboard/billing" className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-400 bg-gray-50 rounded-lg border border-gray-200 hover:text-gray-600 transition-colors" title="Upgrade to Pro for PDF export">
+              <Link href="/dashboard/billing" className="flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-gray-400 bg-gray-50 rounded-lg border border-gray-200 hover:text-gray-600 transition-colors" title="Upgrade to Pro for PDF export">
                 <Lock className="w-3.5 h-3.5" /> PDF
               </Link>
             )}

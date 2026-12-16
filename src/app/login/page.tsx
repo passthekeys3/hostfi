@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,6 +19,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
   const [resetting, setResetting] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [rememberMe, setRememberMe] = useState(true);
+  const emailRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
 
@@ -135,6 +136,16 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
     router.push("/dashboard");
   };
 
+  const handleForgotPassword = () => {
+    if (!email.trim()) {
+      setNotice(null);
+      setError("Enter your email, then choose Forgot password? again.");
+      emailRef.current?.focus();
+      return;
+    }
+    void sendReset();
+  };
+
   const sendReset = async () => {
     if (!supabase) return;
     if (!email) {
@@ -203,6 +214,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
               <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-2">Email</label>
               <input
                 id="login-email"
+                ref={emailRef}
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -212,7 +224,19 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
               />
             </div>
             <div>
-              <label htmlFor="login-password" className="block text-sm font-medium text-gray-700 mb-2">Password</label>
+              <div className="flex items-center justify-between mb-2">
+                <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">Password</label>
+                {mode === "login" && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={loading || resetting}
+                    className="text-sm font-medium text-teal-700 hover:text-teal-800 disabled:opacity-50"
+                  >
+                    {resetting ? "Sending..." : "Forgot password?"}
+                  </button>
+                )}
+              </div>
               <input
                 id="login-password"
                 type="password"
