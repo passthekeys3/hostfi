@@ -310,10 +310,10 @@ describe('POST /api/w9/[token]', () => {
     expect(tables.vendor_w9_requests[0].status).toBe('requested');
   });
 
-  it('rejects files over 10 MB', async () => {
+  it('rejects files over 4 MB', async () => {
     tables.vendor_w9_requests = [openRequest()];
     const { POST } = await import('../w9/[token]/route');
-    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
     big.set(PDF);
     const res = await POST(upload(big), tokenParams());
     expect(res.status).toBe(413);

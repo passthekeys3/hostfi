@@ -21,6 +21,10 @@ export function askLimitMessage(plan: Plan, limit: number): string {
   return `You've reached this month's limit of ${limit} Ask AI questions. Upgrade your plan for more, or try again next month.`;
 }
 
+/** When the monthly allowance can't be checked (a database error), the call is not made. */
+export const AI_LIMIT_UNAVAILABLE_MESSAGE =
+  "We couldn't check your monthly AI allowance just now. Please try again in a minute.";
+
 export function emailParseLimitMessage(limit: number): string {
   return `Free plan allows ${limit} email bill parses per month. Upgrade to Pro for unlimited parsing, or try again next month.`;
 }

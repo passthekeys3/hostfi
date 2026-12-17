@@ -5,6 +5,7 @@ import {
   loadPmsCredentials,
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
+  isPropertyLimitError,
   markPmsSynced,
   isCredentialRejection,
   markPmsNeedsReconnect,
@@ -115,11 +116,12 @@ export async function POST(request: NextRequest) {
           if (currentCount >= propertyLimit) { skippedDueToLimit++; continue; }
           const { error: insertError } = await supabase.from('properties').insert({ user_id: userId, ...mapped });
           if (!insertError) { imported++; currentCount++; }
+          else if (isPropertyLimitError(insertError)) skippedDueToLimit++;
           else console.error('Failed to import listing:', listing._id, insertError.message);
         }
       }
 
-      await reconcileBillingAfterPmsImport(supabase, userId, allowance, imported);
+      await reconcileBillingAfterPmsImport(supabase, userId, allowance);
       results.listings = { imported, updated, total: listingsToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) results.limitReached = true;
     }

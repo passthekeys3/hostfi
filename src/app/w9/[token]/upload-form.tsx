@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-
-const MAX_BYTES = 10 * 1024 * 1024;
+import { W9_MAX_BYTES, W9_TOO_LARGE_MESSAGE } from "@/lib/w9-limits";
 
 export function W9UploadForm({ token }: { token: string }) {
   const [file, setFile] = useState<File | null>(null);
@@ -17,8 +16,8 @@ export function W9UploadForm({ token }: { token: string }) {
       setError("Choose a file to upload.");
       return;
     }
-    if (file.size > MAX_BYTES) {
-      setError("The file is larger than 10 MB.");
+    if (file.size > W9_MAX_BYTES) {
+      setError(W9_TOO_LARGE_MESSAGE);
       return;
     }
     setBusy(true);
@@ -31,7 +30,10 @@ export function W9UploadForm({ token }: { token: string }) {
         setDone(true);
       } else {
         const data = await res.json().catch(() => ({}));
-        setError(typeof data.error === "string" ? data.error : "The upload failed. Please try again.");
+        if (typeof data.error === "string") setError(data.error);
+        // The hosting platform answers 413 with a non-JSON page when a body is too large.
+        else if (res.status === 413) setError(W9_TOO_LARGE_MESSAGE);
+        else setError("The upload failed. Please try again.");
       }
     } catch {
       setError("The upload failed. Check your connection and try again.");

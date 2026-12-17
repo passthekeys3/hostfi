@@ -53,6 +53,11 @@ export interface AiUsageContext {
   /** Who the call was for. null when the caller has no user (it is still logged). */
   userId: string | null;
   feature: AiFeature;
+  /**
+   * Usage row reserved for this call by claimMonthlyUse (ai-limits.ts). The first
+   * call recorded with it fills that row in; any later call inserts its own row.
+   */
+  claimId?: number | null;
 }
 
 /**
@@ -68,14 +73,27 @@ export async function recordAiUsage(
   try {
     const db = getServiceClient();
     if (!db) return;
-    const { error } = await db.from("ai_usage_events").insert({
-      user_id: ctx.userId,
+    const details = {
       feature: ctx.feature,
       model,
       input_tokens: Math.max(0, usage?.input_tokens ?? 0),
       output_tokens: Math.max(0, usage?.output_tokens ?? 0),
       cost_usd: calculateCostUsd(model, usage ?? {}),
-    });
+    };
+
+    if (ctx.claimId !== null && ctx.claimId !== undefined) {
+      // Fill in the reserved row, if it is still unfilled.
+      const { data: filled, error: fillError } = await db
+        .from("ai_usage_events")
+        .update(details)
+        .eq("id", ctx.claimId)
+        .eq("model", "pending")
+        .select("id");
+      if (!fillError && Array.isArray(filled) && filled.length > 0) return;
+      if (fillError) console.error("[ai-usage] Failed to fill reserved usage row:", fillError.message);
+    }
+
+    const { error } = await db.from("ai_usage_events").insert({ user_id: ctx.userId, ...details });
     if (error) {
       console.error("[ai-usage] Failed to record usage:", error.message);
     }

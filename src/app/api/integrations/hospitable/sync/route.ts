@@ -5,6 +5,7 @@ import {
   loadPmsCredentials,
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
+  isPropertyLimitError,
   markPmsSynced,
   isCredentialRejection,
   markPmsNeedsReconnect,
@@ -172,13 +173,15 @@ export async function POST(request: NextRequest) {
           if (!error) {
             imported++;
             currentCount++;
+          } else if (isPropertyLimitError(error)) {
+            skippedDueToLimit++;
           } else {
             console.error('Hospitable import error:', error.message);
           }
         }
       }
 
-      await reconcileBillingAfterPmsImport(supabase, userId, allowance, imported);
+      await reconcileBillingAfterPmsImport(supabase, userId, allowance);
       results.listings = { imported, updated, total: propertiesToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) {
         results.limitReached = true;

@@ -3,7 +3,7 @@ import { parseBillFromText, parseBillFromAttachment } from '@/lib/email-parser';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { fireWebhookEvent } from '@/lib/integrations/webhooks';
 import { verifyPostmarkRequest } from '@/lib/postmark-auth';
-import { checkMonthlyLimit } from '@/lib/ai-limits';
+import { checkMonthlyLimit, claimMonthlyUse, releaseAiClaim } from '@/lib/ai-limits';
 import { getServiceClient } from '@/lib/supabase/service';
 import type { Plan } from '@/lib/feature-gates';
 
@@ -141,11 +141,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: 'no_user_found' }, { status: 200 });
     }
 
-    // Free plan: monthly email parse limit. Over it, the email is still stored in
-    // the inbox but not sent to AI; the user can parse it later from the inbox.
+    // AI categorization limit: past it the bill is still parsed, but the category is left as "other".
+    // Checked before the parse is reserved, because the reservation itself counts as a categorization.
     const usageDb = getServiceClient();
-    const parseLimit = await checkMonthlyLimit(usageDb, user.userId, user.plan, 'email_parse');
-    if (parseLimit.limited) {
+    const categorizations = await checkMonthlyLimit(usageDb, user.userId, user.plan, 'categorize');
+
+    // Free plan: monthly email parse limit, reserved before parsing so simultaneous emails can't
+    // all slip under it. Over it, or if the allowance can't be checked, the email is still stored
+    // in the inbox but not sent to AI; the user can parse it later from the inbox.
+    const claim = await claimMonthlyUse(usageDb, user.userId, user.plan, 'email_parse');
+    if (!claim.ok) {
       const body = payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '';
       await saveToInbox(
         user.userId,
@@ -163,41 +168,46 @@ export async function POST(req: NextRequest) {
         },
         { status: 'unparsed', rawText: body.trim().slice(0, MAX_STORED_BODY_CHARS) }
       );
-      return NextResponse.json({ status: 'stored_unparsed', reason: 'monthly_limit_reached' });
+      return NextResponse.json({
+        status: 'stored_unparsed',
+        reason: claim.reason === 'limit' ? 'monthly_limit_reached' : 'limit_check_unavailable',
+      });
     }
 
-    // AI categorization limit: past it the bill is still parsed, but the category is left as "other"
-    const categorizations = await checkMonthlyLimit(usageDb, user.userId, user.plan, 'categorize');
-    const parseOptions = { userId: user.userId, categorize: !categorizations.limited };
+    const parseOptions = { userId: user.userId, categorize: !categorizations.limited, claimId: claim.claimId };
 
     // Parse the bill - try attachments first (PDFs/images are more reliable)
     let parsed = null;
+    try {
+      const MAX_ATTACHMENT_SIZE = 10_000_000; // 10MB
+      const supportedAttachments = payload.Attachments?.filter(a =>
+        (a.ContentType === 'application/pdf' || a.ContentType.startsWith('image/')) &&
+        a.ContentLength <= MAX_ATTACHMENT_SIZE
+      ) ?? [];
 
-    const MAX_ATTACHMENT_SIZE = 10_000_000; // 10MB
-    const supportedAttachments = payload.Attachments?.filter(a =>
-      (a.ContentType === 'application/pdf' || a.ContentType.startsWith('image/')) &&
-      a.ContentLength <= MAX_ATTACHMENT_SIZE
-    ) ?? [];
-
-    if (supportedAttachments.length > 0) {
-      // Use the first supported attachment
-      const attachment = supportedAttachments[0];
-      try {
-        parsed = await parseBillFromAttachment(attachment.Content, attachment.ContentType, parseOptions);
-      } catch (err) {
-        console.error('Attachment parsing failed, falling back to text:', err);
-      }
-    }
-
-    // Fall back to email body text
-    if (!parsed) {
-      const bodyText = payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '';
-      if (bodyText.trim().length < 20) {
-        return NextResponse.json({ status: 'no_content' }, { status: 200 });
+      if (supportedAttachments.length > 0) {
+        // Use the first supported attachment
+        const attachment = supportedAttachments[0];
+        try {
+          parsed = await parseBillFromAttachment(attachment.Content, attachment.ContentType, parseOptions);
+        } catch (err) {
+          console.error('Attachment parsing failed, falling back to text:', err);
+        }
       }
 
-      const fullText = `From: ${payload.From}\nSubject: ${payload.Subject}\n\n${bodyText}`;
-      parsed = await parseBillFromText(fullText, parseOptions);
+      // Fall back to email body text
+      if (!parsed) {
+        const bodyText = payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '';
+        if (bodyText.trim().length < 20) {
+          return NextResponse.json({ status: 'no_content' }, { status: 200 });
+        }
+
+        const fullText = `From: ${payload.From}\nSubject: ${payload.Subject}\n\n${bodyText}`;
+        parsed = await parseBillFromText(fullText, parseOptions);
+      }
+    } finally {
+      // Gives back the reserved parse only if no AI call recorded its usage.
+      await releaseAiClaim(usageDb, claim.claimId);
     }
 
     // Save to inbox for user review

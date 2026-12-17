@@ -28,19 +28,14 @@ describe('getUserPropertyAllowance', () => {
 });
 
 describe('reconcileBillingAfterPmsImport', () => {
-  it('reconciles once when properties were imported and the account is billable', async () => {
-    await reconcileBillingAfterPmsImport(supabase, 'u1', { billable: true }, 4);
+  it('reconciles once when the account is billable, even if nothing was imported (statuses may have changed)', async () => {
+    await reconcileBillingAfterPmsImport(supabase, 'u1', { billable: true });
     expect(h.reconcile).toHaveBeenCalledTimes(1);
     expect(h.reconcile).toHaveBeenCalledWith(supabase, 'u1');
   });
 
-  it('does nothing when nothing was imported', async () => {
-    await reconcileBillingAfterPmsImport(supabase, 'u1', { billable: true }, 0);
-    expect(h.reconcile).not.toHaveBeenCalled();
-  });
-
   it('does nothing for accounts that cannot be billed (free or comped)', async () => {
-    await reconcileBillingAfterPmsImport(supabase, 'u1', { billable: false }, 3);
+    await reconcileBillingAfterPmsImport(supabase, 'u1', { billable: false });
     expect(h.reconcile).not.toHaveBeenCalled();
   });
 });

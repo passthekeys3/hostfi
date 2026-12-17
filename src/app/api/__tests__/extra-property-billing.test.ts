@@ -43,7 +43,13 @@ vi.mock('@/lib/supabase/service', () => ({ getServiceClient: () => h.db }));
 
 interface DbState {
   profile: Record<string, unknown>;
+  /** Every property the user has, active or not. */
   properties: number;
+  /** How many of them are inactive (not billed). */
+  inactive: number;
+  /** Status of the property 'p1' used by the PATCH tests. */
+  p1Status: 'active' | 'inactive';
+  statusUpdates: string[];
   inserted: Record<string, unknown>[];
   deleted: number;
 }
@@ -51,7 +57,11 @@ interface DbState {
 function makeDb(state: DbState) {
   return {
     from(table: string) {
-      const ctx: { op: string; head: boolean; row?: Record<string, unknown> } = { op: 'select', head: false };
+      const ctx: { op: string; head: boolean; billedOnly: boolean; row?: Record<string, unknown> } = {
+        op: 'select',
+        head: false,
+        billedOnly: false,
+      };
       const resolve = () => {
         if (table === 'profiles') {
           if (ctx.op === 'update') return { data: [{ id: 'u1' }], error: null };
@@ -59,6 +69,7 @@ function makeDb(state: DbState) {
         }
         if (ctx.op === 'insert') {
           state.properties++;
+          if (ctx.row?.status === 'inactive') state.inactive++;
           state.inserted.push(ctx.row!);
           return { data: { id: 'p_new', ...ctx.row }, error: null };
         }
@@ -67,8 +78,17 @@ function makeDb(state: DbState) {
           state.properties--;
           return { error: null };
         }
-        if (ctx.head) return { count: state.properties, error: null };
-        return { data: { id: 'p1' }, error: null };
+        if (ctx.op === 'update') {
+          const next = ctx.row?.status;
+          if (next === 'active' || next === 'inactive') {
+            if (next !== state.p1Status) state.inactive += next === 'inactive' ? 1 : -1;
+            state.p1Status = next;
+            state.statusUpdates.push(next);
+          }
+          return { data: { id: 'p1' }, error: null };
+        }
+        if (ctx.head) return { count: ctx.billedOnly ? state.properties - state.inactive : state.properties, error: null };
+        return { data: { id: 'p1', status: state.p1Status }, error: null };
       };
       const chain: Record<string, unknown> = {
         select: (_cols?: string, opts?: { head?: boolean }) => {
@@ -76,10 +96,15 @@ function makeDb(state: DbState) {
           return chain;
         },
         insert: (row: Record<string, unknown>) => { ctx.op = 'insert'; ctx.row = row; return chain; },
-        update: () => { ctx.op = 'update'; return chain; },
+        update: (row: Record<string, unknown>) => { ctx.op = 'update'; ctx.row = row; return chain; },
         delete: () => { ctx.op = 'delete'; return chain; },
         eq: () => chain,
+        or: (filter: string) => {
+          if (filter === 'status.is.null,status.neq.inactive') ctx.billedOnly = true;
+          return chain;
+        },
         single: () => Promise.resolve(resolve()),
+        maybeSingle: () => Promise.resolve(resolve()),
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(resolve()).then(res, rej),
       };
       return chain;
@@ -91,6 +116,9 @@ function freshState(over: Partial<DbState> = {}): DbState {
   return {
     profile: { plan: 'free', stripe_customer_id: 'cus_1', stripe_subscription_id: null, subscription_status: 'active' },
     properties: 0,
+    inactive: 0,
+    p1Status: 'active',
+    statusUpdates: [],
     inserted: [],
     deleted: 0,
     ...over,
@@ -240,8 +268,25 @@ describe('POST /api/properties (extra properties)', () => {
     expect(state.properties).toBe(10);
   });
 
+  it('does not bill when inactive properties keep the active count within the included ones', async () => {
+    const state = freshState({ profile: paid(), properties: 12, inactive: 3 });
+    h.db = makeDb(state);
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(state.inserted).toHaveLength(1);
+    expect(h.reconcile).not.toHaveBeenCalled();
+  });
+
   it('rejects free accounts over 3', async () => {
     const state = freshState({ properties: 3 });
+    h.db = makeDb(state);
+    const res = await post();
+    expect(res.status).toBe(403);
+    expect(state.inserted).toHaveLength(0);
+  });
+
+  it('counts inactive properties toward the free limit', async () => {
+    const state = freshState({ properties: 3, inactive: 2 });
     h.db = makeDb(state);
     const res = await post();
     expect(res.status).toBe(403);
@@ -261,7 +306,96 @@ describe('POST /api/properties (extra properties)', () => {
   });
 });
 
+describe('PATCH /api/properties (status and billing)', () => {
+  async function patch(body: Record<string, unknown>) {
+    const { PATCH } = await import('../properties/route');
+    return PATCH(new NextRequest('https://hostfi.ai/api/properties', { method: 'PATCH', body: JSON.stringify(body) }));
+  }
+  const paid = () => ({
+    plan: 'pro', stripe_customer_id: 'cus_1', stripe_subscription_id: 'sub_1', subscription_status: 'active',
+  });
+
+  it('deactivating drops the property from the extra-property quantity', async () => {
+    const state = freshState({ profile: paid(), properties: 12 });
+    h.db = makeDb(state);
+    h.stripe.subscriptions.retrieve.mockResolvedValue(sub());
+    const res = await patch({ id: 'p1', status: 'inactive' });
+    expect(res.status).toBe(200);
+    expect(state.statusUpdates).toEqual(['inactive']);
+    expect(h.reconcile).toHaveBeenCalledTimes(1);
+    expect(h.reconcile.mock.calls[0][3]).toBe(11);
+  });
+
+  it('reactivating bills the property again', async () => {
+    const state = freshState({ profile: paid(), properties: 12, inactive: 1, p1Status: 'inactive' });
+    h.db = makeDb(state);
+    h.stripe.subscriptions.retrieve.mockResolvedValue(sub());
+    const res = await patch({ id: 'p1', status: 'active' });
+    expect(res.status).toBe(200);
+    expect(state.statusUpdates).toEqual(['active']);
+    expect(h.reconcile.mock.calls[0][3]).toBe(12);
+  });
+
+  it('puts the property back to inactive when Stripe fails on reactivation', async () => {
+    const state = freshState({ profile: paid(), properties: 12, inactive: 1, p1Status: 'inactive' });
+    h.db = makeDb(state);
+    h.stripe.subscriptions.retrieve.mockResolvedValue(sub());
+    h.reconcile.mockRejectedValue(new Error('stripe down'));
+    const res = await patch({ id: 'p1', status: 'active' });
+    expect(res.status).toBe(502);
+    expect(state.statusUpdates).toEqual(['active', 'inactive']);
+    expect(state.p1Status).toBe('inactive');
+  });
+
+  it('does not touch billing when the status is unchanged or only other fields change', async () => {
+    const state = freshState({ profile: paid(), properties: 12 });
+    h.db = makeDb(state);
+    const res = await patch({ id: 'p1', name: 'Renamed', status: 'active' });
+    expect(res.status).toBe(200);
+    expect(state.statusUpdates).toEqual([]);
+    expect(h.reconcile).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown status', async () => {
+    h.db = makeDb(freshState({ profile: paid(), properties: 12 }));
+    const res = await patch({ id: 'p1', status: 'archived' });
+    expect(res.status).toBe(400);
+  });
+
+  it('deactivating on a free account changes no billing', async () => {
+    const state = freshState({ properties: 2 });
+    h.db = makeDb(state);
+    const res = await patch({ id: 'p1', status: 'inactive' });
+    expect(res.status).toBe(200);
+    expect(state.statusUpdates).toEqual(['inactive']);
+    expect(h.stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(h.reconcile).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST /api/stripe/webhook (extra properties)', () => {
+  it('leaves inactive properties out of the extra-property quantity', async () => {
+    const state = freshState({ properties: 13, inactive: 2 });
+    h.db = makeDb(state);
+    const subscription = sub();
+    h.stripe.subscriptions.retrieve.mockResolvedValue(subscription);
+    h.stripe.webhooks.constructEvent.mockReturnValue({
+      id: 'evt_3',
+      type: 'customer.subscription.updated',
+      data: { object: subscription },
+    });
+    const { POST } = await import('../stripe/webhook/route');
+    const res = await POST(
+      new NextRequest('https://hostfi.ai/api/stripe/webhook', {
+        method: 'POST',
+        body: '{}',
+        headers: { 'stripe-signature': 'sig' },
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(h.reconcile).toHaveBeenCalledWith(h.stripe, subscription, 'pro', 11);
+  });
+
   it('reconciles extra properties with the property count on subscription.updated', async () => {
     const state = freshState({ properties: 13 });
     h.db = makeDb(state);

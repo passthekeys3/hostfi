@@ -67,7 +67,7 @@ function parseSetup(options: ParseOptions) {
   return {
     categorize,
     system: categorize ? BILL_SYSTEM_PROMPT : BILL_SYSTEM_PROMPT + SKIP_CATEGORY_INSTRUCTION,
-    usage: { userId: options.userId ?? null, feature: "email_parse" as const },
+    usage: { userId: options.userId ?? null, feature: "email_parse" as const, claimId: options.claimId ?? null },
   };
 }
 

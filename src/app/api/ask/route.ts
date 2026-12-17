@@ -7,7 +7,7 @@ import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import { createClient } from '@/lib/supabase/server';
 import { replyControls, SONNET_MODEL } from '@/lib/ai-models';
 import { recordAiUsage } from '@/lib/ai-usage';
-import { askLimitMessage, checkMonthlyLimit } from '@/lib/ai-limits';
+import { AI_LIMIT_UNAVAILABLE_MESSAGE, askLimitMessage, claimMonthlyUse, releaseAiClaim } from '@/lib/ai-limits';
 import { getServiceClient } from '@/lib/supabase/service';
 
 const client = new Anthropic();
@@ -62,26 +62,18 @@ export async function POST(request: NextRequest) {
 
     // Plan check: Ask AI requires Pro plan
     const supabase = await createClient();
+    let userPlan: Plan | null = null;
     if (supabase) {
       const { data: profile } = await supabase
         .from('profiles')
         .select('plan')
         .eq('id', auth.userId)
         .single();
-      const userPlan = (profile?.plan || 'free') as Plan;
+      userPlan = (profile?.plan || 'free') as Plan;
       if (!canAccessFeature(userPlan, 'ask-ai')) {
         return NextResponse.json(
           { error: 'Ask AI requires a Pro plan. Upgrade to unlock AI-powered insights.' },
           { status: 403 }
-        );
-      }
-
-      // Monthly fair-use cap (Pro 300, Business unlimited), counted from the AI usage log
-      const monthly = await checkMonthlyLimit(getServiceClient(), auth.userId, userPlan, 'ask');
-      if (monthly.limited) {
-        return NextResponse.json(
-          { error: askLimitMessage(userPlan, monthly.limit) },
-          { status: 429 }
         );
       }
     }
@@ -109,6 +101,20 @@ export async function POST(request: NextRequest) {
 
     // Build real user context from their actual data
     const context = await buildUserContext(auth.userId);
+
+    // Monthly fair-use cap (Pro 300, Business unlimited). The use is reserved before the
+    // call so simultaneous questions can't all slip under the cap; a failed call gives it back.
+    const usageDb = getServiceClient();
+    let claimId: number | null = null;
+    if (userPlan) {
+      const claim = await claimMonthlyUse(usageDb, auth.userId, userPlan, 'ask');
+      if (!claim.ok) {
+        return claim.reason === 'limit'
+          ? NextResponse.json({ error: askLimitMessage(userPlan, claim.limit) }, { status: 429 })
+          : NextResponse.json({ error: AI_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+      }
+      claimId = claim.claimId;
+    }
 
     // Sonnet 5.5 rejects thinking disabled. between_tools skips the up-front
     // thinking block so a short answer still fits in max_tokens. The installed
@@ -138,9 +144,12 @@ STRICT RULES:
 USER'S FINANCIAL DATA:
 ${context}`,
       messages: [{ role: 'user', content: question }],
+    }).catch(async (err: unknown) => {
+      await releaseAiClaim(usageDb, claimId);
+      throw err;
     });
 
-    await recordAiUsage({ userId: auth.userId, feature: 'ask' }, SONNET_MODEL, message.usage);
+    await recordAiUsage({ userId: auth.userId, feature: 'ask', claimId }, SONNET_MODEL, message.usage);
 
     const textBlock = message.content.find(b => b.type === 'text');
     const answer = textBlock ? textBlock.text : 'Unable to generate a response.';

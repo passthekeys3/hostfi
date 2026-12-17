@@ -13,6 +13,7 @@ import {
   W9_BUCKET,
   W9_INVALID_LINK_MESSAGE,
   W9_MAX_BYTES,
+  W9_TOO_LARGE_MESSAGE,
 } from '@/lib/w9';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Refuse oversized bodies before buffering them (multipart adds a little overhead).
     const declared = Number(request.headers.get('content-length') || 0);
-    if (declared > W9_MAX_BYTES + 64 * 1024) return reply({ error: 'The file is larger than 10 MB.' }, 413);
+    if (declared > W9_MAX_BYTES + 64 * 1024) return reply({ error: W9_TOO_LARGE_MESSAGE }, 413);
 
     let file: FormDataEntryValue | null;
     try {
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const bytes = new Uint8Array(await file.arrayBuffer());
     const checked = validateW9Upload(bytes);
-    if (!checked.ok) return reply({ error: checked.error }, checked.error.includes('10 MB') ? 413 : 400);
+    if (!checked.ok) return reply({ error: checked.error }, checked.error === W9_TOO_LARGE_MESSAGE ? 413 : 400);
 
     const path = w9StoragePath(found.user_id, found.id, checked.type.ext);
     const { error: uploadError } = await service.storage

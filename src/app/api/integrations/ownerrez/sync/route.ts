@@ -5,6 +5,7 @@ import {
   loadPmsCredentials,
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
+  isPropertyLimitError,
   markPmsSynced,
 } from '@/lib/integrations/pms-route-helpers';
 import {
@@ -110,12 +111,14 @@ export async function POST(request: NextRequest) {
           if (!error) {
             imported++;
             currentCount++;
+          } else if (isPropertyLimitError(error)) {
+            skippedDueToLimit++;
           } else {
             console.error('OwnerRez import error:', error.message);
           }
         }
       }
-      await reconcileBillingAfterPmsImport(supabase, session.userId, allowance, imported);
+      await reconcileBillingAfterPmsImport(supabase, session.userId, allowance);
       results.listings = { imported, updated, total: propertiesToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) {
         results.limitReached = true;

@@ -85,7 +85,7 @@ describe('hostaway sync property allowance', () => {
     expect(body.results.listings).toMatchObject({ imported: 2, skipped: 2 });
     expect(body.results.limitReached).toBe(true);
     expect(h.reconcile).toHaveBeenCalledTimes(1);
-    expect(h.reconcile).toHaveBeenCalledWith(expect.anything(), 'u1', h.allowance, 2);
+    expect(h.reconcile).toHaveBeenCalledWith(expect.anything(), 'u1', h.allowance);
   });
 
   it('hard-caps accounts that cannot be billed at the included count', async () => {
@@ -96,6 +96,6 @@ describe('hostaway sync property allowance', () => {
 
     expect(h.inserted).toHaveLength(0);
     expect(body.results.listings).toMatchObject({ imported: 0, skipped: 4 });
-    expect(h.reconcile).toHaveBeenCalledWith(expect.anything(), 'u1', h.allowance, 0);
+    expect(h.reconcile).toHaveBeenCalledWith(expect.anything(), 'u1', h.allowance);
   });
 });

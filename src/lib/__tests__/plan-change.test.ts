@@ -49,6 +49,7 @@ function makeDb(state: Db) {
           return chain;
         },
         eq: () => chain,
+        or: () => chain,
         single: () => Promise.resolve(resolve()),
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
           Promise.resolve(resolve()).then(res, rej),

@@ -8,7 +8,7 @@ import {
   profileHasLiveSubscription,
   type PaidPlan,
 } from '@/lib/extra-properties';
-import { countProperties } from '@/lib/property-billing';
+import { countBilledProperties } from '@/lib/property-billing';
 import {
   extractStripeId,
   getBasePriceId,
@@ -98,7 +98,7 @@ export async function changeSubscriptionPlan(
     return { ok: false, status: 409, error: CARD_REQUIRED_MESSAGE };
   }
 
-  const propertyCount = await countProperties(admin, userId);
+  const propertyCount = await countBilledProperties(admin, userId);
   const extraQuantity = extraPropertyQuantity(target.plan, propertyCount);
   const extraItem = extraItemOf(subscription);
 

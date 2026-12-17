@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getServiceClient } from "@/lib/supabase/service";
 import { findOpenW9Request, w9HostName } from "@/lib/w9-server";
-import { W9_INVALID_LINK_MESSAGE, W9_OFFICIAL_FORM_URL } from "@/lib/w9";
+import { W9_INVALID_LINK_MESSAGE, W9_MAX_SIZE_LABEL, W9_OFFICIAL_FORM_URL } from "@/lib/w9";
 import { W9UploadForm } from "./upload-form";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export default async function W9Page({ params }: { params: Promise<{ token: stri
           </a>
           .
         </li>
-        <li>Upload a PDF or a clear photo of it below (up to 10 MB).</li>
+        <li>Upload a PDF or a clear photo of it below (up to {W9_MAX_SIZE_LABEL}).</li>
       </ol>
       <W9UploadForm token={token} />
       <p className="text-xs text-gray-500">

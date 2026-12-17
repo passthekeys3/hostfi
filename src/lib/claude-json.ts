@@ -10,6 +10,8 @@ export interface ParseOptions {
    * model is told not to categorize and the category is left as "other".
    */
   categorize?: boolean;
+  /** Usage row reserved by claimMonthlyUse for this parse; recordAiUsage fills it in. */
+  claimId?: number | null;
 }
 
 /** Added to a parser's system prompt when categorization is skipped. */

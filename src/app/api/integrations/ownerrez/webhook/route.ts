@@ -7,7 +7,7 @@ import {
   type OwnerRezProperty,
   type OwnerRezBooking,
 } from '@/lib/integrations/ownerrez';
-import { insertPropertyWithBilling } from '@/lib/property-billing';
+import { insertPropertyWithBilling, reconcileBillingBestEffort } from '@/lib/property-billing';
 
 function verifyAuth(request: NextRequest): boolean {
   const expectedUser = process.env.OWNERREZ_WEBHOOK_USER;
@@ -202,6 +202,8 @@ export async function POST(request: NextRequest) {
             })
             .eq('user_id', hostfiUserId)
             .eq('ownerrez_property_id', orPropertyId);
+          // The update can switch the property between active and inactive; only active ones are billed.
+          await reconcileBillingBestEffort(supabase, hostfiUserId);
         } else if (action === 'entity_delete') {
           // Don't auto-delete properties — just mark inactive
           await supabase
@@ -209,6 +211,8 @@ export async function POST(request: NextRequest) {
             .update({ status: 'inactive' })
             .eq('user_id', hostfiUserId)
             .eq('ownerrez_property_id', orPropertyId);
+          // Inactive properties are not billed, so the extra-property charge may drop.
+          await reconcileBillingBestEffort(supabase, hostfiUserId);
         }
       }
     }
