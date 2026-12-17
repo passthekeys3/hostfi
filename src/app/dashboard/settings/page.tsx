@@ -3,9 +3,13 @@
 import { Copy, Check, RotateCcw, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { resetOnboarding } from "@/lib/onboarding";
+import { usePlan } from "@/hooks/usePlan";
+import { MONTHLY_PNL_PREF, canUseReports } from "@/lib/report-email";
 
 import { PageHeader } from "@/components/page-header";
 export default function SettingsPage() {
+  const { plan, loading: planLoading } = usePlan();
+  const pnlLocked = !planLoading && !canUseReports(plan);
   const [copied, setCopied] = useState(false);
   const [testSent, setTestSent] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
@@ -17,7 +21,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [emailPrefs, setEmailPrefs] = useState<Record<string, boolean>>({
     email_weekly_digest: true,
-    email_monthly_report: true,
+    email_monthly_pnl: false,
     email_tips: true,
     email_anomaly_alerts: true,
   });
@@ -315,7 +319,7 @@ export default function SettingsPage() {
           <div className="space-y-4">
             {[
               { id: 'email_weekly_digest', label: 'Weekly digest', desc: 'Expense summary every Monday' },
-              { id: 'email_monthly_report', label: 'Monthly report', desc: 'Full financial report on the 1st of each month' },
+              { id: MONTHLY_PNL_PREF, label: 'Email me a monthly P&L', desc: pnlLocked ? "Last month's profit and loss by property on the 1st of each month. Requires the Pro plan." : "Last month's profit and loss by property, with a CSV, on the 1st of each month" },
               { id: 'email_tips', label: 'Tips and updates', desc: 'Product tips and feature announcements' },
               { id: 'email_anomaly_alerts', label: 'Anomaly alerts', desc: 'Unusual expense notifications' },
             ].map((pref) => (
@@ -323,6 +327,7 @@ export default function SettingsPage() {
                 <input
                   type="checkbox"
                   checked={emailPrefs[pref.id] ?? true}
+                  disabled={pref.id === MONTHLY_PNL_PREF && pnlLocked}
                   onChange={async (e) => {
                     const newValue = e.target.checked;
                     // Update local state immediately for responsive UI

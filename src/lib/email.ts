@@ -7,6 +7,8 @@ interface EmailOptions {
   from?: string;
   tag?: string;
   headers?: { Name: string; Value: string }[];
+  /** Text attachments, e.g. a CSV. Content is sent base64-encoded. */
+  attachments?: { name: string; content: string; contentType: string }[];
 }
 
 export async function sendEmail(options: EmailOptions): Promise<boolean> {
@@ -33,6 +35,15 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
         Tag: options.tag,
         MessageStream: 'outbound',
         ...(options.headers?.length ? { Headers: options.headers } : {}),
+        ...(options.attachments?.length
+          ? {
+              Attachments: options.attachments.map(a => ({
+                Name: a.name,
+                Content: Buffer.from(a.content, 'utf8').toString('base64'),
+                ContentType: a.contentType,
+              })),
+            }
+          : {}),
       }),
     });
 
