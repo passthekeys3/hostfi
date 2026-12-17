@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DepreciationAsset } from "@/lib/types";
+import { electionsFromRows, type ConventionElections } from "@/lib/depreciation";
 
 /** Loads the signed-in user's depreciation assets from /api/depreciation. */
 export function useDepreciationAssets() {
   const [assets, setAssets] = useState<DepreciationAsset[]>([]);
+  const [conventions, setConventions] = useState<ConventionElections>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
@@ -28,6 +30,7 @@ export function useDepreciationAssets() {
         land_value: Number(row.land_value),
         recovery_years: Number(row.recovery_years),
       })));
+      setConventions(electionsFromRows(body.conventions));
       setError(null);
     } catch {
       if (mine !== seq.current) return;
@@ -41,5 +44,5 @@ export function useDepreciationAssets() {
     return () => { seq.current++; };
   }, [refresh]);
 
-  return { assets, loading, error, refresh };
+  return { assets, conventions, loading, error, refresh };
 }

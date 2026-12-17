@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 
 const PROPERTY_ID = '11111111-1111-4111-8111-111111111111';
@@ -133,6 +133,24 @@ describe('/api/participation', () => {
     expect((await POST(post({ ...validBody, work_date: '2999-01-01' }))).status).toBe(400);
     expect((await POST(post('nope'))).status).toBe(400);
     expect(calls.some(c => c.op === 'insert')).toBe(false);
+  });
+
+  describe('work date vs server clock', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('accepts the host\'s own today when it is ahead of the UTC date, but not a day further', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T10:00:00Z') });
+      const { POST } = await import('../participation/route');
+      expect((await POST(post({ ...validBody, work_date: '2026-06-11' }))).status).toBe(201);
+      expect((await POST(post({ ...validBody, work_date: '2026-06-12' }))).status).toBe(400);
+    });
+
+    it('accepts the host\'s own today in the evening in the Americas (UTC already tomorrow)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T03:30:00Z') });
+      const { POST } = await import('../participation/route');
+      expect((await POST(post({ ...validBody, work_date: '2026-06-09' }))).status).toBe(201);
+      expect((await POST(post({ ...validBody, work_date: '2026-06-10' }))).status).toBe(201);
+    });
   });
 
   it('accepts someone else with a name', async () => {

@@ -3,6 +3,7 @@
  * the files, a status per section and the open items. All tax logic comes from
  * the existing generators; this module only assembles them.
  */
+import type { ConventionElections } from './depreciation';
 import { depreciationCsv, buildWorksheetLines, csvAmountCell, csvCell, form4562Html } from './depreciation-export';
 import { escapeHtml } from './escape-html';
 import { parseReceiptPath } from './receipt-files';
@@ -64,6 +65,8 @@ export interface CpaPackageInput {
   expenses: Expense[];
   revenue: CpaRevenueRow[];
   assets: DepreciationAsset[];
+  /** Per-year depreciation convention elections (mid-quarter). */
+  conventions?: ConventionElections;
   participation: ParticipationEntry[];
   /** Mileage log. Optional: omitted means no trips. */
   mileage?: MileageTrip[];
@@ -397,7 +400,7 @@ function readmeText(args: {
 // ---------------------------------------------------------------------------
 
 export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
-  const { year, properties, expenses, revenue, assets } = input;
+  const { year, properties, expenses, revenue, assets, conventions } = input;
   const yearKey = String(year);
   const folder = cpaPackageFolder(year);
   const generatedAt = input.generatedAt ?? new Date();
@@ -414,7 +417,7 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
 
   // Schedule E. Properties with rents but no expenses still belong on the return.
   const trips = input.mileage ?? [];
-  const schedule = buildScheduleESummaries({ properties, expenses, revenue, assets, trips, year });
+  const schedule = buildScheduleESummaries({ properties, expenses, revenue, assets, conventions, trips, year });
   const summaries = [
     ...schedule.propertySummaries,
     ...schedule.emptyProperties.filter(s => (schedule.revenueByProperty[s.property.id] ?? []).length > 0),
@@ -453,10 +456,10 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
   }
 
   // Depreciation
-  if (buildWorksheetLines(assets, propertyNames, year).length > 0) {
+  if (buildWorksheetLines(assets, propertyNames, year, conventions).length > 0) {
     files.depreciation.push(
-      { rel: `depreciation/depreciation-${year}.csv`, content: depreciationCsv(assets, propertyNames, year) },
-      { rel: `depreciation/form-4562-worksheet-${year}.html`, content: form4562Html(assets, propertyNames, year, schedule.depreciationYear.warnings) },
+      { rel: `depreciation/depreciation-${year}.csv`, content: depreciationCsv(assets, propertyNames, year, conventions) },
+      { rel: `depreciation/form-4562-worksheet-${year}.html`, content: form4562Html(assets, propertyNames, year, schedule.depreciationYear.warnings, conventions) },
     );
   }
   schedule.depreciationYear.warnings.forEach((message, i) => addItem('depreciation', `depreciation-warning-${i}`, message));

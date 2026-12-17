@@ -62,8 +62,36 @@ export function isTableLife(years: number): years is 5 | 7 | 15 {
   return years === 5 || years === 7 || years === 15;
 }
 
-export function conventionFor(years: number): 'HY' | 'MM' {
-  return isRealPropertyLife(years) ? 'MM' : 'HY';
+/** Per tax year election: which convention the host uses for 5/7/15-year property placed in service that year. */
+export type DepreciationConvention = 'half_year' | 'mid_quarter';
+export const DEPRECIATION_CONVENTIONS: readonly DepreciationConvention[] = ['half_year', 'mid_quarter'];
+
+/** Elected convention by tax year. A year with no entry uses the half-year convention. */
+export type ConventionElections = Record<number, DepreciationConvention>;
+
+/** Convention elections as a year-keyed map. */
+export function electionsFromRows(rows: Array<{ tax_year: number | string; convention: string }> | null | undefined): ConventionElections {
+  const out: ConventionElections = {};
+  for (const row of rows ?? []) {
+    if (row.convention === 'half_year' || row.convention === 'mid_quarter') out[Number(row.tax_year)] = row.convention;
+  }
+  return out;
+}
+
+/** The convention applied to an asset: HY half-year, MQ mid-quarter, MM mid-month (real property). */
+export type AppliedConvention = 'HY' | 'MM' | 'MQ';
+
+export function conventionFor(
+  years: number,
+  placedInService?: string | null,
+  elections?: ConventionElections
+): AppliedConvention {
+  if (isRealPropertyLife(years)) return 'MM';
+  if (placedInService && elections && isTableLife(years)) {
+    const placed = parseYMD(placedInService);
+    if (placed && elections[placed.year] === 'mid_quarter') return 'MQ';
+  }
+  return 'HY';
 }
 
 export function methodFor(years: number): '200DB' | '150DB' | 'SL' {
@@ -131,14 +159,70 @@ export function bonusAvailable(recoveryYears: number, placedInService: string): 
 }
 
 // ---------------------------------------------------------------------------
+// Generic MACRS percentages (any first-year convention)
+// ---------------------------------------------------------------------------
+
+/** Quarter (1..4) of a month (1..12). */
+export function quarterOfMonth(month: number): 1 | 2 | 3 | 4 {
+  return (Math.floor((month - 1) / 3) + 1) as 1 | 2 | 3 | 4;
+}
+
+/** Fraction of a full year taken in year 1 under the mid-quarter convention: Q1 3.5/4 ... Q4 0.5/4. */
+export function midQuarterFirstYearFraction(quarter: number): number {
+  return (4 - quarter + 0.5) / 4;
+}
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/**
+ * MACRS GDS percentages of basis, year 1..n, for a 5/7/15-year class.
+ * `firstYearFraction` is the share of a full year allowed in year 1 (0.5 for
+ * the half-year convention, 3.5/4..0.5/4 for mid-quarter). Declining balance
+ * (200% for 5/7, 150% for 15) switches to straight line over the remaining
+ * recovery period the first year the straight-line amount is at least as large.
+ * Percentages are rounded to 2 decimals like the IRS tables (by rounding the
+ * running total, so the years add to exactly 100).
+ */
+export function macrsPercentages(life: 5 | 7 | 15, firstYearFraction: number): number[] {
+  const rate = (methodFor(life) === '150DB' ? 1.5 : 2) / life;
+  const years = 1 + Math.ceil(life - firstYearFraction - 1e-9);
+  const out: number[] = [];
+  let balance = 100;
+  let cumulative = 0;
+  let cumulativeRounded = 0;
+  let straightLine = false;
+  for (let k = 1; k <= years; k++) {
+    let amount: number;
+    if (k === 1) {
+      amount = 100 * rate * firstYearFraction;
+    } else {
+      const remaining = life - firstYearFraction - (k - 2); // recovery years left at the start of year k
+      const sl = remaining <= 1 ? balance : balance / remaining;
+      const db = balance * rate;
+      if (!straightLine && sl >= db) straightLine = true;
+      amount = k === years ? balance : straightLine ? sl : db;
+    }
+    balance -= amount;
+    cumulative += amount;
+    // Round the running total, not each year, so the years add to exactly 100 like the IRS tables.
+    const next = k === years ? 100 : round2(cumulative);
+    out.push(round2(next - cumulativeRounded));
+    cumulativeRounded = next;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Schedule
 // ---------------------------------------------------------------------------
 
 /** Regular (non-bonus) yearly amounts in cents, before any disposal adjustment. */
-function regularAmounts(life: number, placed: YMD, baseCents: number): number[] {
+function regularAmounts(life: number, placed: YMD, baseCents: number, midQuarter = false): number[] {
   const out: number[] = [];
   if (isTableLife(life)) {
-    const pcts = MACRS_HALF_YEAR_TABLES[life];
+    const pcts = midQuarter
+      ? macrsPercentages(life, midQuarterFirstYearFraction(quarterOfMonth(placed.month)))
+      : MACRS_HALF_YEAR_TABLES[life];
     let used = 0;
     pcts.forEach((pct, i) => {
       if (i === pcts.length - 1) {
@@ -173,7 +257,7 @@ function regularAmounts(life: number, placed: YMD, baseCents: number): number[] 
   return out;
 }
 
-export function scheduleForAsset(asset: ScheduleAsset): ScheduleRow[] {
+export function scheduleForAsset(asset: ScheduleAsset, elections?: ConventionElections): ScheduleRow[] {
   const placed = parseYMD(asset.placed_in_service);
   if (!placed) return [];
   const life = Number(asset.recovery_years);
@@ -183,7 +267,8 @@ export function scheduleForAsset(asset: ScheduleAsset): ScheduleRow[] {
   const bonusCents = asset.bonus && bonusAvailable(life, asset.placed_in_service)
     ? Math.round((basis * bonusPercentFor(asset.placed_in_service)) / 100)
     : 0;
-  const regular = regularAmounts(life, placed, basis - bonusCents);
+  const midQuarter = conventionFor(life, asset.placed_in_service, elections) === 'MQ';
+  const regular = regularAmounts(life, placed, basis - bonusCents, midQuarter);
 
   const disposed = parseYMD(asset.disposed_on);
   if (disposed && disposed.year < placed.year) return [];
@@ -203,6 +288,9 @@ export function scheduleForAsset(asset: ScheduleAsset): ScheduleRow[] {
       } else if (isRealPropertyLife(life)) {
         // mid-month in the disposal month
         reg = Math.round((reg * (2 * (disposed as YMD).month - 1)) / 24);
+      } else if (midQuarter) {
+        // mid-quarter convention in the disposal year: half of the quarter's share of the year
+        reg = Math.round((reg * (2 * quarterOfMonth((disposed as YMD).month) - 1)) / 8);
       } else {
         // half-year convention in the disposal year
         reg = Math.round(reg / 2);
@@ -230,10 +318,13 @@ export interface MidQuarterWarning {
   /** Year the 5/7/15-year assets were placed in service. */
   year: number;
   q4Share: number;
+  /** The host chose the mid-quarter convention for this year. */
+  elected: boolean;
   message: string;
 }
 
-export function midQuarterWarnings(assets: ScheduleAsset[]): MidQuarterWarning[] {
+/** Share (0..1) of each year's 5/7/15-year basis placed in service in Oct-Dec, among HostFi's assets. */
+function q4Shares(assets: ScheduleAsset[]): Map<number, number> {
   const byYear = new Map<number, { total: number; q4: number }>();
   for (const asset of assets) {
     const life = Number(asset.recovery_years);
@@ -250,14 +341,31 @@ export function midQuarterWarnings(assets: ScheduleAsset[]): MidQuarterWarning[]
     if (placed.month >= 10) entry.q4 += base;
     byYear.set(placed.year, entry);
   }
-  const warnings: MidQuarterWarning[] = [];
+  const shares = new Map<number, number>();
   for (const [year, { total, q4 }] of byYear) {
-    if (total > 0 && q4 / total > 0.4) {
-      warnings.push({
-        year,
-        q4Share: q4 / total,
-        message: `More than 40% of the 5/7/15-year property placed in service in ${year} was placed in service in October-December, so the mid-quarter convention may apply — confirm with your CPA. HostFi uses the half-year convention.`,
-      });
+    if (total > 0) shares.set(year, q4 / total);
+  }
+  return shares;
+}
+
+function midQuarterMessage(year: number, elected: boolean): string {
+  if (elected) {
+    return `Mid-quarter convention (MQ) is in use for 5/7/15-year property placed in service in ${year}, at your election. Confirm with your CPA.`;
+  }
+  return `More than 40% of the 5/7/15-year property placed in service in ${year} was placed in service in October-December, so the mid-quarter convention may apply — confirm with your CPA. HostFi uses the half-year convention unless you turn on mid-quarter for ${year}.`;
+}
+
+/**
+ * Years where more than 40% of HostFi's 5/7/15-year basis was placed in service
+ * in Oct-Dec. The real test counts all of the taxpayer's business property,
+ * which HostFi cannot see, so this only warns; the host elects the convention.
+ */
+export function midQuarterWarnings(assets: ScheduleAsset[], elections?: ConventionElections): MidQuarterWarning[] {
+  const warnings: MidQuarterWarning[] = [];
+  for (const [year, share] of q4Shares(assets)) {
+    if (share > 0.4) {
+      const elected = elections?.[year] === 'mid_quarter';
+      warnings.push({ year, q4Share: share, elected, message: midQuarterMessage(year, elected) });
     }
   }
   return warnings.sort((a, b) => a.year - b.year);
@@ -276,17 +384,23 @@ export interface DepreciationYearResult {
   byProperty: Record<string, number>;
   /** This year's schedule row per asset id (only assets with a row for the year). */
   byAsset: Record<string, ScheduleRow>;
+  /** Mid-quarter warnings for years the host has not elected mid-quarter. */
   warnings: string[];
+  /**
+   * Placed-in-service years that affect this year's schedule and either trip the
+   * 40% warning or have mid-quarter elected. The UI uses it for the election control.
+   */
+  midQuarterYears: MidQuarterWarning[];
 }
 
-export function depreciationForYear(assets: ScheduleAsset[], year: number): DepreciationYearResult {
+export function depreciationForYear(assets: ScheduleAsset[], year: number, elections?: ConventionElections): DepreciationYearResult {
   let regular = 0;
   let bonus = 0;
   const propertyCents: Record<string, number> = {};
   const byAsset: Record<string, ScheduleRow> = {};
 
   for (const asset of assets) {
-    const row = scheduleForAsset(asset).find(r => r.year === year);
+    const row = scheduleForAsset(asset, elections).find(r => r.year === year);
     if (!row) continue;
     byAsset[asset.id] = row;
     regular += cents(row.regular);
@@ -297,12 +411,23 @@ export function depreciationForYear(assets: ScheduleAsset[], year: number): Depr
   const byProperty: Record<string, number> = {};
   for (const [id, c] of Object.entries(propertyCents)) byProperty[id] = c / 100;
 
-  // Warn when a mid-quarter year affects an asset that still has depreciation in this year.
-  const warnings = midQuarterWarnings(assets)
-    .filter(w => w.year <= year && assets.some(a =>
-      parseYMD(a.placed_in_service)?.year === w.year && isTableLife(Number(a.recovery_years)) && byAsset[a.id] !== undefined
-    ))
-    .map(w => w.message);
+  // A mid-quarter year matters when one of its 5/7/15-year assets still has depreciation in this year.
+  const affects = (placedYear: number) => assets.some(a =>
+    parseYMD(a.placed_in_service)?.year === placedYear && isTableLife(Number(a.recovery_years)) && byAsset[a.id] !== undefined
+  );
+  const shares = q4Shares(assets);
+  const years = new Set<number>(midQuarterWarnings(assets).map(w => w.year));
+  for (const [y, convention] of Object.entries(elections ?? {})) {
+    if (convention === 'mid_quarter') years.add(Number(y));
+  }
+  const midQuarterYears: MidQuarterWarning[] = [...years]
+    .filter(y => y <= year && affects(y))
+    .sort((a, b) => a - b)
+    .map(y => {
+      const elected = elections?.[y] === 'mid_quarter';
+      return { year: y, q4Share: shares.get(y) ?? 0, elected, message: midQuarterMessage(y, elected) };
+    });
+  const warnings = midQuarterYears.filter(w => !w.elected && w.q4Share > 0.4).map(w => w.message);
 
   return {
     year,
@@ -312,6 +437,7 @@ export function depreciationForYear(assets: ScheduleAsset[], year: number): Depr
     byProperty,
     byAsset,
     warnings,
+    midQuarterYears,
   };
 }
 

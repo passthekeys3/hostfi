@@ -17,7 +17,8 @@ import {
   participationSummary,
   repsProgress,
   stayClassification,
-  todayString,
+  isFutureWorkDate,
+  localDateString,
   yearStay,
   type LoopholeVerdict,
   type MaterialTest,
@@ -80,7 +81,7 @@ function StrTrackerContent() {
   const { properties, revenue, loading: dataLoading } = useDashboardData();
   const { entries, loading: hoursLoading, error: hoursError, refresh } = useParticipationHours();
 
-  const today = todayString();
+  const today = localDateString();
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [form, setForm] = useState<HoursFormValues | null>(null);
@@ -131,8 +132,12 @@ function StrTrackerContent() {
   };
 
   const submit = async (values: HoursFormValues) => {
-    setSaving(true);
     setFormError(null);
+    if (isFutureWorkDate(values.work_date, localDateString())) {
+      setFormError("Date cannot be in the future.");
+      return;
+    }
+    setSaving(true);
     const payload = {
       property_id: values.property_id,
       work_date: values.work_date,

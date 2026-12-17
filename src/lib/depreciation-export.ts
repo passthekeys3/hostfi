@@ -8,6 +8,8 @@ import {
   bonusAvailable,
   bonusPercentFor,
   conventionFor,
+  type AppliedConvention,
+  type ConventionElections,
   depreciableBasis,
   depreciationForYear,
   methodFor,
@@ -22,7 +24,7 @@ export interface WorksheetLine {
   asset: DepreciationAsset;
   propertyName: string;
   basis: number;
-  convention: 'HY' | 'MM';
+  convention: AppliedConvention;
   method: '200DB' | '150DB' | 'SL';
   row: ScheduleRow | null;
   /** Accumulated depreciation through the year (also for assets with no row this year). */
@@ -33,9 +35,10 @@ export interface WorksheetLine {
 export function buildWorksheetLines(
   assets: DepreciationAsset[],
   propertyNames: Record<string, string>,
-  year: number
+  year: number,
+  elections?: ConventionElections
 ): WorksheetLine[] {
-  const result = depreciationForYear(assets as ScheduleAsset[], year);
+  const result = depreciationForYear(assets as ScheduleAsset[], year, elections);
   return assets
     .filter(a => {
       const placed = parseYMD(a.placed_in_service);
@@ -45,10 +48,10 @@ export function buildWorksheetLines(
       asset,
       propertyName: propertyNames[asset.property_id] ?? 'Unknown property',
       basis: depreciableBasis(asset),
-      convention: conventionFor(asset.recovery_years),
+      convention: conventionFor(asset.recovery_years, asset.placed_in_service, elections),
       method: methodFor(asset.recovery_years),
       row: result.byAsset[asset.id] ?? null,
-      accumulated: scheduleForAsset(asset).filter(r => r.year <= year).pop()?.accumulated ?? 0,
+      accumulated: scheduleForAsset(asset, elections).filter(r => r.year <= year).pop()?.accumulated ?? 0,
       placedThisYear: parseYMD(asset.placed_in_service)?.year === year,
     }))
     .sort((a, b) => a.propertyName.localeCompare(b.propertyName) || a.asset.placed_in_service.localeCompare(b.asset.placed_in_service));
@@ -72,14 +75,15 @@ const money = (n: number) => n.toFixed(2);
 export function depreciationCsv(
   assets: DepreciationAsset[],
   propertyNames: Record<string, string>,
-  year: number
+  year: number,
+  elections?: ConventionElections
 ): string {
   const header = [
     'Property', 'Description', 'Asset class', 'Date placed in service', 'Basis for depreciation',
     'Recovery period (years)', 'Convention', 'Method', 'Bonus depreciation taken', 'Bonus amount',
     `Regular depreciation ${year}`, `Deduction ${year}`, `Accumulated through ${year}`, 'Disposed on',
   ];
-  const lines = buildWorksheetLines(assets, propertyNames, year);
+  const lines = buildWorksheetLines(assets, propertyNames, year, elections);
   const body = lines.map(l => {
     const bonusTaken = l.asset.bonus && bonusAvailable(l.asset.recovery_years, l.asset.placed_in_service);
     return [
@@ -106,6 +110,14 @@ export function depreciationCsv(
   return [header.map(csvCell).join(','), ...body].join('\n');
 }
 
+/** Legend for the convention column. Explains MQ only when some asset uses it. */
+function conventionNote(lines: WorksheetLine[], year: number): string {
+  const base = 'HY = half-year convention. MM = mid-month convention (27.5 and 39-year real property, straight line). 200DB and 150DB are declining balance switching to straight line, per the IRS GDS tables.';
+  const mqYears = [...new Set(lines.filter(l => l.convention === 'MQ').map(l => parseYMD(l.asset.placed_in_service)?.year ?? year))].sort((a, b) => a - b);
+  if (mqYears.length === 0) return base;
+  return `${base} MQ = mid-quarter convention, elected for 5/7/15-year property placed in service in ${mqYears.join(', ')}: the first-year deduction depends on the quarter placed in service (Q1 3.5/4, Q2 2.5/4, Q3 1.5/4, Q4 0.5/4 of a full year). The 40% test counts all of the taxpayer's business property, so confirm the election with your CPA.`;
+}
+
 function classification(years: number): string {
   return `${years}-year property`;
 }
@@ -119,9 +131,10 @@ export function form4562Html(
   assets: DepreciationAsset[],
   propertyNames: Record<string, string>,
   year: number,
-  warnings: string[] = []
+  warnings: string[] = [],
+  elections?: ConventionElections
 ): string {
-  const lines = buildWorksheetLines(assets, propertyNames, year);
+  const lines = buildWorksheetLines(assets, propertyNames, year, elections);
   const sum = (items: WorksheetLine[], pick: (l: WorksheetLine) => number) =>
     items.reduce((s, l) => s + Math.round(pick(l) * 100), 0) / 100;
 
@@ -199,7 +212,7 @@ export function form4562Html(
         <tr class="total"><td colspan="7">Total, assets placed in service in ${year}</td><td class="right">${money(currentRegular)}</td><td class="right">${money(bonusTotal)}</td></tr>
       </tbody>
     </table>
-    ${note('HY = half-year convention. MM = mid-month convention (27.5 and 39-year real property, straight line). 200DB and 150DB are declining balance switching to straight line, per the IRS GDS tables.')}
+    ${note(conventionNote(lines, year))}
 
     <h2>Total depreciation (line 22 / Schedule E line 18)</h2>
     <table><tbody>

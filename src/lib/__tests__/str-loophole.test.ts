@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   CATEGORY_LABELS,
+  isFutureWorkDate,
+  latestAllowedWorkDate,
+  localDateString,
   loopholeStatus,
   materialParticipationTests,
   NO_OTHERS_CAUTION,
@@ -236,5 +239,41 @@ describe('participationCsv', () => {
   it('neutralizes formula characters', () => {
     const csv = participationCsv([row({ description: '=SUM(A1)' })], { [P1]: 'Home' });
     expect(csv).toContain(`"'=SUM(A1)"`);
+  });
+});
+
+describe('STR tracker dates', () => {
+  it('localDateString uses the device calendar date, not UTC', () => {
+    const d = new Date(2026, 5, 9, 21, 30); // local evening
+    expect(localDateString(d)).toBe('2026-06-09');
+    expect(localDateString(new Date(2026, 0, 1, 0, 5))).toBe('2026-01-01');
+  });
+
+  it('latestAllowedWorkDate is the UTC date plus one day', () => {
+    expect(latestAllowedWorkDate(new Date('2026-06-10T03:30:00Z'))).toBe('2026-06-11');
+    expect(latestAllowedWorkDate(new Date('2026-12-31T23:59:00Z'))).toBe('2027-01-01');
+    expect(latestAllowedWorkDate(new Date('2028-02-28T12:00:00Z'))).toBe('2028-02-29');
+  });
+
+  it('server check accepts a host whose local today is ahead of UTC, and rejects beyond that', () => {
+    const base = { property_id: P1, person: 'self', hours: 1, category: 'cleaning_turnover' };
+    const latest = latestAllowedWorkDate(new Date('2026-06-10T10:00:00Z')); // UTC+14 host is already on June 11
+    expect(validateParticipationInput({ ...base, work_date: '2026-06-11' }, true, latest).ok).toBe(true);
+    const tooFar = validateParticipationInput({ ...base, work_date: '2026-06-12' }, true, latest);
+    expect(tooFar.ok).toBe(false);
+  });
+
+  it('server default uses the current UTC date plus one', () => {
+    const base = { property_id: P1, person: 'self', hours: 1, category: 'cleaning_turnover' };
+    const tomorrow = latestAllowedWorkDate();
+    expect(validateParticipationInput({ ...base, work_date: tomorrow }).ok).toBe(true);
+    const farFuture = validateParticipationInput({ ...base, work_date: '2999-01-01' });
+    expect(farFuture.ok).toBe(false);
+  });
+
+  it('client check compares against the host local today', () => {
+    expect(isFutureWorkDate('2026-06-09', '2026-06-09')).toBe(false);
+    expect(isFutureWorkDate('2026-06-08', '2026-06-09')).toBe(false);
+    expect(isFutureWorkDate('2026-06-10', '2026-06-09')).toBe(true);
   });
 });

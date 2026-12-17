@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { AssetInput } from '@/lib/depreciation';
-import { requireTaxPlan, validateForUser } from '@/lib/depreciation-api';
+import { loadConventionRows, requireTaxPlan, validateForUser } from '@/lib/depreciation-api';
 
-/** GET /api/depreciation — all of the user's depreciation assets. */
+/** GET /api/depreciation — all of the user's depreciation assets and per-year convention elections. */
 export async function GET() {
   try {
     const auth = await authenticateRequest();
@@ -23,7 +23,8 @@ export async function GET() {
       console.error('Depreciation list error:', error);
       return NextResponse.json({ error: 'Failed to load depreciation assets' }, { status: 500 });
     }
-    return NextResponse.json({ assets: data ?? [] });
+    const conventions = await loadConventionRows(supabase, auth.userId);
+    return NextResponse.json({ assets: data ?? [], conventions });
   } catch (error) {
     if (error instanceof NextResponse) return error;
     console.error('Depreciation API error:', error);

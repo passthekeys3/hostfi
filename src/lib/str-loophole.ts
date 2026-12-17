@@ -369,19 +369,42 @@ export interface NormalizedParticipation {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Today as YYYY-MM-DD (UTC). Callers can pass a different value, e.g. in tests. */
-export function todayString(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
+/**
+ * The host's own calendar date (YYYY-MM-DD) from the device clock and time
+ * zone. Client side only: the server does not know the host's time zone, so
+ * it must not use this.
+ */
+export function localDateString(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Latest work date the server accepts: one day after the UTC date. Dates are
+ * the host's local calendar date, and every time zone's "today" is at most the
+ * UTC date plus one (UTC+14 is the furthest ahead), so this never rejects a
+ * host's own today but still blocks real future dates.
+ */
+export function latestAllowedWorkDate(now: Date = new Date()): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  return next.toISOString().slice(0, 10);
+}
+
+/** Client check: is this date after the host's local today? Both are YYYY-MM-DD. */
+export function isFutureWorkDate(workDate: string, localToday: string = localDateString()): boolean {
+  return workDate > localToday;
 }
 
 /**
  * Validate and normalize a log entry. `propertyFound` is whether the property
- * belongs to the user. `today` is the latest date allowed (default: today, UTC).
+ * belongs to the user. `latestDate` is the latest date allowed (default: UTC date plus one day, see
+ * latestAllowedWorkDate).
  */
 export function validateParticipationInput(
   input: ParticipationInput,
   propertyFound = true,
-  today: string = todayString()
+  latestDate: string = latestAllowedWorkDate()
 ): { ok: true; value: NormalizedParticipation } | { ok: false; errors: string[] } {
   const errors: string[] = [];
 
@@ -391,7 +414,7 @@ export function validateParticipationInput(
 
   if (!isValidDateString(input.work_date)) {
     errors.push('Date must be a valid date (YYYY-MM-DD).');
-  } else if (input.work_date > today) {
+  } else if (input.work_date > latestDate) {
     errors.push('Date cannot be in the future.');
   }
 

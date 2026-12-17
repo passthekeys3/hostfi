@@ -14,7 +14,7 @@ import {
 } from '@/lib/xero-export';
 import { isCashExpense } from '@/lib/expense-categories';
 import { expenseScheduleELine, improvementTreatment, DE_MINIMIS_LABEL, type PropertyType } from '@/lib/tax-mapping';
-import { scheduleForAsset, type ScheduleAsset } from '@/lib/depreciation';
+import { electionsFromRows, scheduleForAsset, type ScheduleAsset } from '@/lib/depreciation';
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -110,12 +110,19 @@ export async function GET(request: NextRequest) {
       land_value: Number(a.land_value),
       recovery_years: Number(a.recovery_years),
     })) as (ScheduleAsset & { expense_id: string | null; name: string })[];
+    // Mid-quarter elections change the yearly amounts. A failed read falls back to half-year.
+    const { data: conventionRows, error: conventionError } = await supabase
+      .from('depreciation_conventions')
+      .select('tax_year, convention')
+      .eq('user_id', auth.userId);
+    if (conventionError) console.error('Xero export conventions query error:', conventionError);
+    const elections = electionsFromRows(conventionRows);
     const linkedExpenseIds = new Set(assets.map(a => a.expense_id).filter((id): id is string => !!id));
 
     const depreciationEntries: XeroDepreciationEntry[] = [];
     for (const asset of assets) {
       if (propertyId && asset.property_id !== propertyId) continue;
-      for (const row of scheduleForAsset(asset)) {
+      for (const row of scheduleForAsset(asset, elections)) {
         const date = `${row.year}-12-31`;
         if ((from && date < from) || (to && date > to) || row.total <= 0) continue;
         depreciationEntries.push({
