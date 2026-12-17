@@ -15,6 +15,7 @@ import {
   reconciliationCsv,
   type UserReconciliationInputs,
 } from './payout-reconciliation';
+import { STANDARD_RATE_NOTE, estimatedRateMessage, formatYearMileageRate, mileageCsv, tripsInYear } from './mileage';
 import { buildScheduleESummaries, excludedDepositsMessage, isRevenueInYear, selectLineThreeRevenue, type ScheduleERevenueRow } from './schedule-e';
 import {
   CPA_NOTE,
@@ -35,7 +36,7 @@ import {
   type PropertyTaxSummary,
 } from './tax-mapping';
 import { generateScheduleECSV, generateScheduleEHTML, generateTXF } from './tax-export';
-import type { DepreciationAsset, Expense, ParticipationEntry, Property } from './types';
+import type { DepreciationAsset, Expense, MileageTrip, ParticipationEntry, Property } from './types';
 
 /** Expenses at or above this amount (dollars) should have a receipt on file. */
 export const RECEIPT_REQUIRED_AMOUNT = 75;
@@ -62,6 +63,8 @@ export interface CpaPackageInput {
   revenue: CpaRevenueRow[];
   assets: DepreciationAsset[];
   participation: ParticipationEntry[];
+  /** Mileage log. Optional: omitted means no trips. */
+  mileage?: MileageTrip[];
   /** Saved 1099-K figures keyed by platform (tax_reconciliations rows for the year). */
   reconciliations: Record<string, UserReconciliationInputs>;
   vendorProfiles: VendorTaxProfile[];
@@ -262,6 +265,7 @@ function coverRows(summaries: PropertyTaxSummary[], revenueByProperty: Record<st
 }
 
 function summaryHtml(args: {
+  mileageLine?: string;
   year: number;
   generated: string;
   rows: CoverRow[];
@@ -269,7 +273,7 @@ function summaryHtml(args: {
   openItems: OpenItem[];
   folder: string;
 }): string {
-  const { year, generated, rows, sections, openItems } = args;
+  const { year, generated, rows, sections, openItems, mileageLine } = args;
   const total = rows.reduce((t, r) => ({
     rents: t.rents + r.rents, deductions: t.deductions + r.deductions, depreciation: t.depreciation + r.depreciation, net: t.net + r.net,
   }), { rents: 0, deductions: 0, depreciation: 0, net: 0 });
@@ -308,7 +312,8 @@ function summaryHtml(args: {
         ${rows.length > 0 ? `<tr class="total"><td>Total</td><td class="right">${num(total.rents)}</td><td class="right">${num(total.deductions)}</td><td class="right">${num(total.depreciation)}</td><td class="right">${num(total.net)}</td></tr>` : ''}
       </tbody>
     </table>
-    <p class="sub">Rents use the payout amount, or the gross amount when there is no payout. Deductions include line 18 depreciation.</p>
+    <p class="sub">Rents use the payout amount, or the gross amount when there is no payout. Deductions include line 18 depreciation.</p>${mileageLine ? `
+    <p class="sub">${escapeHtml(mileageLine)}</p>` : ''}
 
     <h2>Contents</h2>
     <table>
@@ -383,7 +388,8 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
     openItems.push({ id, section, message, href: href ?? SECTION_META[section].href });
 
   // Schedule E. Properties with rents but no expenses still belong on the return.
-  const schedule = buildScheduleESummaries({ properties, expenses, revenue, assets, year });
+  const trips = input.mileage ?? [];
+  const schedule = buildScheduleESummaries({ properties, expenses, revenue, assets, trips, year });
   const summaries = [
     ...schedule.propertySummaries,
     ...schedule.emptyProperties.filter(s => (schedule.revenueByProperty[s.property.id] ?? []).length > 0),
@@ -394,6 +400,22 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
       { rel: `schedule-e/schedule-e-${year}.html`, content: generateScheduleEHTML(summaries, yearKey, schedule.revenueByProperty) },
       { rel: `schedule-e/schedule-e-${year}.txf`, content: generateTXF(summaries, yearKey, schedule.revenueByProperty) },
     );
+  }
+  const yearTrips = tripsInYear(trips, year);
+  if (yearTrips.length > 0) {
+    files['schedule-e'].push({ rel: `schedule-e/mileage-log-${year}.csv`, content: mileageCsv(yearTrips, propertyNames, year) });
+  }
+  if (schedule.mileage.unassigned.trips > 0) {
+    addItem('schedule-e', 'mileage-unassigned', `${plural(schedule.mileage.unassigned.trips, 'mileage trip')} (${schedule.mileage.unassigned.miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} miles) in ${year} ${schedule.mileage.unassigned.trips === 1 ? 'has' : 'have'} no property, so ${schedule.mileage.unassigned.trips === 1 ? 'it is' : 'they are'} not deducted.`, '/dashboard/mileage');
+  }
+  const mileageDeducted = summaries.reduce((sum, s) => sum + (schedule.mileage.byProperty[s.property.id]?.deduction ?? 0), 0);
+  if (mileageDeducted > 0 && schedule.mileage.rate.estimated) {
+    addItem('schedule-e', 'mileage-rate-estimated', estimatedRateMessage(schedule.mileage.rate), '/dashboard/mileage');
+  }
+  let mileageLine: string | undefined;
+  if (mileageDeducted > 0) {
+    const miles = summaries.reduce((sum, s) => sum + (schedule.mileage.byProperty[s.property.id]?.miles ?? 0), 0);
+    mileageLine = `Line 6 includes ${money(mileageDeducted)} of standard mileage (${miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} miles at ${formatYearMileageRate(schedule.mileage.rate)}). ${STANDARD_RATE_NOTE}`;
   }
   for (const property of properties) {
     const info = schedule.excludedDeposits[property.id];
@@ -551,7 +573,7 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
     { path: `${folder}/README.txt`, content: readmeText({ year, generated, folder, sections, openItems }) },
     {
       path: `${folder}/summary.html`,
-      content: summaryHtml({ year, generated, rows: coverRows(summaries, schedule.revenueByProperty), sections, openItems, folder }),
+      content: summaryHtml({ year, generated, rows: coverRows(summaries, schedule.revenueByProperty), sections, openItems, folder, mileageLine }),
     },
   ];
   for (const id of SECTION_ORDER) for (const f of files[id]) out.push({ path: `${folder}/${f.rel}`, content: f.content });

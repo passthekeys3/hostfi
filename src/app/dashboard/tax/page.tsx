@@ -19,6 +19,7 @@ import {
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useDepreciationAssets } from "@/hooks/useDepreciationAssets";
+import { useMileageTrips } from "@/hooks/useMileageTrips";
 import { buildScheduleESummaries } from "@/lib/schedule-e";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses } from "@/lib/expense-categories";
 import { 
@@ -268,7 +269,8 @@ function PropertyTaxCard({ summary }: { summary: PropertyTaxSummary }) {
 export default function TaxPage() {
   const { properties: realProperties, expenses: realExpenses, revenue: realRevenue, loading: dataLoading } = useDashboardData();
   const { assets: depreciationAssets, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
-  const loading = dataLoading || assetsLoading;
+  const { trips: mileageTrips, loading: mileageLoading, error: mileageError } = useMileageTrips();
+  const loading = dataLoading || assetsLoading || mileageLoading;
   const [selectedYear, setSelectedYear] = useState(AVAILABLE_TAX_YEARS[0].key);
   const [showCPAModal, setShowCPAModal] = useState(false);
   const cpaModalRef = useFocusTrap(showCPAModal);
@@ -299,6 +301,7 @@ export default function TaxPage() {
     expenses: realExpenses,
     revenue: realRevenue,
     assets: depreciationAssets,
+    trips: mileageTrips,
     year: selectedYear,
   });
 
@@ -377,6 +380,12 @@ export default function TaxPage() {
       {assetsError && (
         <div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
           Your depreciation schedules could not be loaded, so line 18 and the treatment of improvements may be wrong. Reload the page before using these numbers or exports.
+        </div>
+      )}
+
+      {mileageError && (
+        <div role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
+          Your mileage log could not be loaded, so line 6 may be missing your mileage deduction. Reload the page before using these numbers or exports.
         </div>
       )}
 

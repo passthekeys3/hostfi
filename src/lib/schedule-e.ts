@@ -1,12 +1,21 @@
 import { isBankDeposit } from './payout-reconciliation';
 import { depreciationForYear, type DepreciationYearResult } from './depreciation';
 import {
+  SCHEDULE_E_LINES,
   generatePropertyTaxSummary,
   generateTaxInsights,
   type PropertyTaxSummary,
   type TaxInsight,
 } from './tax-mapping';
-import type { DepreciationAsset, Expense, Property } from './types';
+import {
+  STANDARD_RATE_NOTE,
+  estimatedRateMessage,
+  formatMileageRate,
+  formatYearMileageRate,
+  mileageForYear,
+  type MileageYearSummary,
+} from './mileage';
+import type { DepreciationAsset, Expense, MileageTrip, Property } from './types';
 
 /** Revenue fields the Schedule E build reads. Satisfied by RevenueEntry rows. */
 export interface ScheduleERevenueRow {
@@ -41,6 +50,8 @@ export interface LineThreeSelection<T extends ScheduleERevenueRow> {
   excludedRows: Record<string, T[]>;
   excluded: Record<string, ExcludedDeposits>;
 }
+
+const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const lineThreeAmount = (row: ScheduleERevenueRow) => row.payout_amount || row.amount || 0;
 
@@ -80,6 +91,61 @@ export function excludedDepositsMessage(propertyName: string, year: string | num
   return `Left out ${info.count} bank deposit${info.count === 1 ? '' : 's'} (${money}) from rents for ${propertyName}: bookings for ${year} are already counted, so the deposits would count the same income twice.`;
 }
 
+/** Adds a property's standard mileage deduction to line 6 (Auto and travel) and to its total deductions. */
+function addMileageToLineSix(summary: PropertyTaxSummary, mileage: MileageYearSummary): void {
+  const entry = mileage.byProperty[summary.property.id];
+  if (!entry || entry.deduction <= 0) return;
+  const miles = entry.miles.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const note = `Includes ${money(entry.deduction)} standard mileage deduction (${miles} miles at ${formatYearMileageRate(mileage.rate)}) from your HostFi mileage log.`;
+  const existing = summary.lineItems.find(l => l.line === 6);
+  if (existing) {
+    existing.amount += entry.deduction;
+    existing.notes = [...(existing.notes ?? []), note];
+  } else {
+    summary.lineItems.push({
+      line: 6,
+      description: SCHEDULE_E_LINES.find(l => l.line === 6)?.description ?? 'Auto and travel',
+      amount: entry.deduction,
+      expenses: [],
+      notes: [note],
+    });
+    summary.lineItems.sort((a, b) => a.line - b.line);
+  }
+  summary.totalDeductions += entry.deduction;
+  // Mileage is an auto/travel deduction, so the "no auto/travel logged" nudge no longer applies.
+  summary.missingCategories = summary.missingCategories.filter(c => c !== 'auto/travel');
+}
+
+function mileageInsights(summaries: PropertyTaxSummary[], mileage: MileageYearSummary, properties: Property[]): TaxInsight[] {
+  const insights: TaxInsight[] = [];
+  const deducted = summaries.reduce((sum, s) => sum + (mileage.byProperty[s.property.id]?.deduction ?? 0), 0);
+  if (deducted > 0) {
+    insights.push({
+      type: 'info',
+      message: `${money(deducted)} of mileage is deducted on line 6 using the standard mileage rate (${mileage.rate.segments.length > 1 ? formatYearMileageRate(mileage.rate) : `${formatMileageRate(mileage.rate.rate)} for ${mileage.rate.rateYear}`}). ${STANDARD_RATE_NOTE}`,
+    });
+    if (mileage.rate.estimated) insights.push({ type: 'warning', message: estimatedRateMessage(mileage.rate) });
+  }
+  if (mileage.unassigned.trips > 0) {
+    const miles = mileage.unassigned.miles.toLocaleString('en-US', { maximumFractionDigits: 1 });
+    insights.push({
+      type: 'warning',
+      message: `${miles} miles from ${mileage.unassigned.trips} trip${mileage.unassigned.trips === 1 ? '' : 's'} have no property, so they are not deducted. Assign them to a property in your mileage log.`,
+    });
+  }
+  // Trips on a primary residence are not a Schedule E deduction.
+  const primaryIds = new Set(properties.filter(p => p.property_type === 'primary').map(p => p.id));
+  const primary = Object.values(mileage.byProperty).filter(e => primaryIds.has(e.propertyId));
+  if (primary.length > 0) {
+    const miles = primary.reduce((sum, e) => sum + e.miles, 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
+    insights.push({
+      type: 'warning',
+      message: `${miles} miles are assigned to a primary residence, which is not on Schedule E, so they are not deducted.`,
+    });
+  }
+  return insights;
+}
+
 export interface ScheduleEResult {
   /** Properties with activity for the year (shown on the tax page, exported). */
   propertySummaries: PropertyTaxSummary[];
@@ -89,6 +155,8 @@ export interface ScheduleEResult {
   /** Bank deposits left out of line 3 because bookings already cover the property for the year. */
   excludedDeposits: Record<string, ExcludedDeposits>;
   depreciationYear: DepreciationYearResult;
+  /** Standard mileage by property for the year (the deductions are included in line 6). */
+  mileage: MileageYearSummary;
   insights: TaxInsight[];
   totalDeductions: number;
   totalNeedsAsset: number;
@@ -97,13 +165,16 @@ export interface ScheduleEResult {
 /**
  * Schedule E per-property summaries for one tax year. Primary residences are
  * excluded. Line 3 (rents) is injected from revenue (payout amount, else gross).
- * Line 18 comes from the depreciation schedules.
+ * Line 18 comes from the depreciation schedules. Line 6 adds the standard
+ * mileage deduction from the mileage log.
  */
 export function buildScheduleESummaries(input: {
   properties: Property[];
   expenses: Expense[];
   revenue: ScheduleERevenueRow[];
   assets: DepreciationAsset[];
+  /** Mileage log. Each property's standard mileage deduction is added to line 6. */
+  trips?: Array<Pick<MileageTrip, 'trip_date' | 'miles' | 'round_trip' | 'property_id'>>;
   year: string | number;
 }): ScheduleEResult {
   const yearKey = String(input.year);
@@ -120,6 +191,8 @@ export function buildScheduleESummaries(input: {
     input.assets.map(a => a.expense_id).filter((id): id is string => !!id)
   );
 
+  const mileage = mileageForYear(input.trips ?? [], Number(yearKey));
+
   const allPropertySummaries = input.properties
     .filter(p => p.property_type !== 'primary')
     .map(property => {
@@ -133,6 +206,7 @@ export function buildScheduleESummaries(input: {
       summary.lineItems = summary.lineItems.map(li =>
         li.line === 3 ? { ...li, amount: totalRevenue } : li
       );
+      addMileageToLineSix(summary, mileage);
       return summary;
     });
 
@@ -148,11 +222,14 @@ export function buildScheduleESummaries(input: {
     if (info) insights.push({ type: 'info', message: excludedDepositsMessage(property.name, yearKey, info) });
   }
 
+  insights.push(...mileageInsights(propertySummaries, mileage, input.properties));
+
   return {
     propertySummaries,
     emptyProperties,
     revenueByProperty,
     depreciationYear,
+    mileage,
     excludedDeposits: selection.excluded,
     insights,
     totalDeductions: propertySummaries.reduce((sum, s) => sum + s.totalDeductions, 0),

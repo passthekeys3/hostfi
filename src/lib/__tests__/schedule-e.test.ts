@@ -123,4 +123,69 @@ describe('line 3 with bank deposits', () => {
     });
     expect(run([booking()]).insights.some(i => i.message.startsWith('Left out'))).toBe(false);
   });
+
+  describe('mileage', () => {
+    const trip = (over: Record<string, unknown> = {}) => ({ property_id: 'p1' as string | null, trip_date: '2025-03-01', miles: 100, round_trip: false, ...over });
+
+    it('is identical to before when there are no trips', () => {
+      const withoutTrips = buildScheduleESummaries({ ...base, expenses: [exp({})] });
+      const emptyTrips = buildScheduleESummaries({ ...base, expenses: [exp({})], trips: [] });
+      expect(emptyTrips.propertySummaries).toEqual(withoutTrips.propertySummaries);
+      expect(emptyTrips.insights).toEqual(withoutTrips.insights);
+      expect(withoutTrips.propertySummaries[0].lineItems.some(l => l.line === 6)).toBe(false);
+    });
+
+    it('adds the mileage deduction to line 6 and to total deductions', () => {
+      const r = buildScheduleESummaries({ ...base, expenses: [exp({})], trips: [trip(), trip({ miles: 50, round_trip: true })] });
+      const s = r.propertySummaries[0];
+      expect(s.lineItems.find(l => l.line === 6)?.amount).toBe(140);
+      expect(s.totalDeductions).toBe(240);
+      expect(r.totalDeductions).toBe(240);
+      expect(s.lineItems.map(l => l.line)).toEqual([...s.lineItems.map(l => l.line)].sort((a, b) => a - b));
+      expect(s.missingCategories).not.toContain('auto/travel');
+    });
+
+    it('makes a property with only mileage appear on Schedule E', () => {
+      const r = buildScheduleESummaries({ ...base, trips: [trip({ property_id: 'p2' })] });
+      expect(r.propertySummaries.map(s => s.property.id)).toEqual(['p2']);
+    });
+
+    it('ignores other years and does not deduct unassigned trips', () => {
+      const r = buildScheduleESummaries({
+        ...base,
+        expenses: [exp({})],
+        trips: [trip({ trip_date: '2024-03-01' }), trip({ property_id: null, miles: 40 })],
+      });
+      expect(r.propertySummaries[0].lineItems.some(l => l.line === 6)).toBe(false);
+      expect(r.mileage.unassigned).toEqual({ trips: 1, miles: 40 });
+      expect(r.insights.some(i => i.message.includes('have no property'))).toBe(true);
+    });
+
+    it('does not deduct mileage on a primary residence', () => {
+      const r = buildScheduleESummaries({ ...base, expenses: [exp({})], trips: [trip({ property_id: 'home' })] });
+      expect(r.totalDeductions).toBe(100);
+      expect(r.insights.some(i => i.message.includes('primary residence'))).toBe(true);
+    });
+
+    it('shows both rates for 2026 and deducts each trip at its own rate', () => {
+      const r = buildScheduleESummaries({
+        ...base,
+        year: 2026,
+        trips: [trip({ trip_date: '2026-06-30' }), trip({ trip_date: '2026-07-01' })],
+      });
+      expect(r.mileage.totalDeduction).toBe(148.5);
+      const insight = r.insights.find(i => i.message.includes('standard mileage rate'));
+      expect(insight?.message).toContain('72.5\u00A2/mi Jan\u2013Jun, 76\u00A2/mi Jul\u2013Dec 2026');
+    });
+
+    it('shows the standard-rate insight, and flags an estimated rate', () => {
+      const r = buildScheduleESummaries({ ...base, trips: [trip()] });
+      const insight = r.insights.find(i => i.message.includes('standard mileage rate'));
+      expect(insight?.message).toContain("can't be combined with actual car expenses");
+      expect(insight?.message).toContain('$0.70/mile');
+      expect(r.insights.some(i => i.type === 'warning' && i.message.includes('no IRS standard mileage rate'))).toBe(false);
+      const future = buildScheduleESummaries({ ...base, year: 2027, trips: [trip({ trip_date: '2027-02-01' })] });
+      expect(future.insights.some(i => i.type === 'warning' && i.message.includes('no IRS standard mileage rate'))).toBe(true);
+    });
+  });
 });
