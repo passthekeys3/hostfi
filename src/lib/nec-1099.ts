@@ -27,6 +27,36 @@ export function necThreshold(taxYear: number): NecThreshold {
   return { taxYear, amount: null, source: AFTER_2026 };
 }
 
+/** Why the host says a vendor needs no 1099-NEC. Stored on vendor_tax_profiles.exempt_reason. */
+export const NEC_EXEMPT_REASONS = ['corporation', 'paid_by_card', 'government', 'rent_or_mortgage', 'other'] as const;
+export type NecExemptReason = (typeof NEC_EXEMPT_REASONS)[number];
+
+export const NEC_EXEMPT_REASON_LABELS: Record<NecExemptReason, string> = {
+  corporation: 'Paid a corporation',
+  paid_by_card: 'Paid by card or PayPal (the processor reports it on a 1099-K)',
+  government: 'Government agency (taxes, fees)',
+  rent_or_mortgage: 'Rent or mortgage',
+  other: 'Other reason',
+};
+
+export function isNecExemptReason(value: unknown): value is NecExemptReason {
+  return typeof value === 'string' && (NEC_EXEMPT_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * Expense categories that are not nonemployee compensation, so they never count toward the
+ * 1099-NEC threshold or the W-9 warning. A mortgage lender reports interest to you on Form 1098,
+ * taxes go to the government, and insurers and utilities are businesses you buy from.
+ * Rent can still need Form 1099-MISC, so the page says so; this module only keeps it out of the NEC list.
+ */
+export const NON_NEC_CATEGORIES: readonly string[] = [
+  'mortgage', 'mortgage_interest', 'taxes', 'rent', 'insurance', 'electric', 'gas', 'water', 'internet', 'trash',
+];
+
+export function isNonNecCategory(category: string | null | undefined): boolean {
+  return Boolean(category) && NON_NEC_CATEGORIES.includes(category as string);
+}
+
 export interface VendorPayment {
   vendor: string | null;
   amount: number;
@@ -40,16 +70,31 @@ export interface VendorTaxProfile {
   vendorKey: string;
   w9OnFile: boolean;
   tinLast4: string | null;
+  /** Set when the host marked this vendor as needing no 1099-NEC. */
+  exemptReason?: NecExemptReason | null;
 }
+
+/**
+ * reportable: counts toward the threshold and the W-9 warning.
+ * category_excluded: every paid dollar is in a category that is not nonemployee compensation.
+ * marked_exempt: the host marked the vendor as needing no 1099-NEC.
+ */
+export type NecReportingStatus = 'reportable' | 'category_excluded' | 'marked_exempt';
 
 export interface VendorRollupRow {
   vendorKey: string;
   vendorName: string;
+  /** Paid dollars in categories that can be nonemployee compensation. */
   amount: number;
   expenseCount: number;
   categories: string[];
+  /** Paid dollars in categories that are never reported on a 1099-NEC, such as mortgage interest or taxes. */
+  excludedAmount: number;
+  excludedCategories: string[];
   w9OnFile: boolean;
   tinLast4: string | null;
+  exemptReason: NecExemptReason | null;
+  status: NecReportingStatus;
   atOrOverThreshold: boolean | null;
 }
 
@@ -91,7 +136,14 @@ export function rollupVendors(
 ): VendorRollup {
   const threshold = necThreshold(taxYear);
   const profileByKey = new Map(profiles.map(profile => [profile.vendorKey, profile]));
-  const groups = new Map<string, { spellings: Map<string, number>; amount: number; count: number; categories: Set<string> }>();
+  const groups = new Map<string, {
+    spellings: Map<string, number>;
+    amount: number;
+    count: number;
+    categories: Set<string>;
+    excludedAmount: number;
+    excludedCategories: Set<string>;
+  }>();
   let unassignedAmount = 0;
   let unassignedCount = 0;
 
@@ -107,10 +159,15 @@ export function rollupVendors(
     const key = normalizeVendorKey(raw);
     let group = groups.get(key);
     if (!group) {
-      group = { spellings: new Map(), amount: 0, count: 0, categories: new Set() };
+      group = { spellings: new Map(), amount: 0, count: 0, categories: new Set(), excludedAmount: 0, excludedCategories: new Set() };
       groups.set(key, group);
     }
     group.spellings.set(raw, (group.spellings.get(raw) || 0) + 1);
+    if (isNonNecCategory(payment.category)) {
+      group.excludedAmount = roundMoney(group.excludedAmount + (payment.amount || 0));
+      group.excludedCategories.add(payment.category);
+      continue;
+    }
     group.amount = roundMoney(group.amount + (payment.amount || 0));
     group.count += 1;
     if (payment.category) group.categories.add(payment.category);
@@ -126,15 +183,26 @@ export function rollupVendors(
       }
     }
     const profile = profileByKey.get(key);
-    const atOrOverThreshold = threshold.amount == null ? null : group.amount >= threshold.amount;
+    const exemptReason = isNecExemptReason(profile?.exemptReason) ? profile.exemptReason : null;
+    const status: NecReportingStatus = exemptReason
+      ? 'marked_exempt'
+      : group.count === 0 ? 'category_excluded' : 'reportable';
+    // Only a vendor that can be reported is compared with the threshold.
+    const atOrOverThreshold = threshold.amount == null
+      ? null
+      : status === 'category_excluded' ? false : group.amount >= threshold.amount;
     return {
       vendorKey: key,
       vendorName,
       amount: group.amount,
       expenseCount: group.count,
       categories: [...group.categories].sort(),
+      excludedAmount: group.excludedAmount,
+      excludedCategories: [...group.excludedCategories].sort(),
       w9OnFile: profile?.w9OnFile || false,
       tinLast4: profile?.tinLast4 || null,
+      exemptReason,
+      status,
       atOrOverThreshold,
     };
   }).sort((a, b) => b.amount - a.amount || a.vendorName.localeCompare(b.vendorName));
@@ -144,10 +212,11 @@ export function rollupVendors(
 
 /**
  * Vendors at or over the reporting threshold with no W-9 on file. Uses the rollup's
- * own threshold, so a year with no fixed threshold never flags anyone.
+ * own threshold, so a year with no fixed threshold never flags anyone. Vendors in non-NEC
+ * categories or marked as needing no 1099 are left out.
  */
 export function vendorsMissingW9(rollup: VendorRollup): VendorRollupRow[] {
-  return rollup.rows.filter(row => row.atOrOverThreshold === true && !row.w9OnFile);
+  return rollup.rows.filter(row => row.status === 'reportable' && row.atOrOverThreshold === true && !row.w9OnFile);
 }
 
 function csvCell(value: string | number | null): string {
@@ -165,6 +234,9 @@ export function necRollupCsv(rollup: VendorRollup): string {
     "Expense count",
     "Categories",
     "At or over reporting threshold",
+    "Reporting status",
+    "Why not reported",
+    "Amount in categories not reported on a 1099-NEC",
     "Threshold",
     "Threshold source",
   ];
@@ -177,6 +249,9 @@ export function necRollupCsv(rollup: VendorRollup): string {
     row.expenseCount,
     row.categories.join("; "),
     row.atOrOverThreshold == null ? "" : row.atOrOverThreshold ? "yes" : "no",
+    row.status === 'reportable' ? 'reportable' : row.status === 'marked_exempt' ? 'marked: no 1099-NEC needed' : 'category not reported on a 1099-NEC',
+    row.exemptReason ? NEC_EXEMPT_REASON_LABELS[row.exemptReason] : row.excludedCategories.join("; "),
+    row.excludedAmount.toFixed(2),
     rollup.threshold.amount == null ? "" : rollup.threshold.amount.toFixed(2),
     rollup.threshold.source,
   ].map(csvCell).join(","));
