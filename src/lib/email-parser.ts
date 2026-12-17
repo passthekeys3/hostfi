@@ -1,5 +1,5 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { callClaudeForJson } from "@/lib/claude-json";
+import { callClaudeForJson, SKIP_CATEGORY_INSTRUCTION, type ParseOptions } from "@/lib/claude-json";
 
 export interface ParsedBill {
   vendor_name: string;
@@ -10,6 +10,8 @@ export interface ParsedBill {
   account_number: string | null;
   confidence: number;
   raw_text?: string;
+  /** true when the category was left for the user because the monthly limit was used up. */
+  category_skipped?: boolean;
 }
 
 const BILL_SYSTEM_PROMPT = `You are a bill/invoice parser for a property management expense tracker. Extract structured data from forwarded utility bills, invoices, and statements.
@@ -46,20 +48,34 @@ Rules:
 - Set confidence based on how clearly you can read the data
 - If a field is unreadable, use null`;
 
-function toParsedBill(parsed: any): ParsedBill {
+function toParsedBill(parsed: any, categorize: boolean): ParsedBill {
   return {
     vendor_name: parsed.vendor_name ?? "Unknown",
     amount: typeof parsed.amount === "number" ? parsed.amount : 0,
     due_date: parsed.due_date ?? null,
     billing_period: parsed.billing_period ?? null,
-    category_suggestion: parsed.category_suggestion ?? "other",
+    category_suggestion: categorize ? parsed.category_suggestion ?? "other" : "other",
+    ...(categorize ? {} : { category_skipped: true }),
     account_number: parsed.account_number ?? null,
     confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
     raw_text: parsed.raw_text ?? undefined,
   };
 }
 
-export async function parseBillFromText(emailBody: string): Promise<ParsedBill> {
+function parseSetup(options: ParseOptions) {
+  const categorize = options.categorize !== false;
+  return {
+    categorize,
+    system: categorize ? BILL_SYSTEM_PROMPT : BILL_SYSTEM_PROMPT + SKIP_CATEGORY_INSTRUCTION,
+    usage: { userId: options.userId ?? null, feature: "email_parse" as const },
+  };
+}
+
+export async function parseBillFromText(
+  emailBody: string,
+  options: ParseOptions = {}
+): Promise<ParsedBill> {
+  const { system, usage, categorize } = parseSetup(options);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error('AI not configured: ANTHROPIC_API_KEY is required for bill parsing');
@@ -67,18 +83,21 @@ export async function parseBillFromText(emailBody: string): Promise<ParsedBill> 
 
   const parsed = await callClaudeForJson({
     apiKey,
-    system: BILL_SYSTEM_PROMPT,
+    system,
+    usage,
     maxTokens: 1024,
     content: `Parse this forwarded bill/invoice email and extract the billing data. Return only JSON.\n\n---\n${emailBody.slice(0, 8000)}`,
   });
 
-  return toParsedBill(parsed);
+  return toParsedBill(parsed, categorize);
 }
 
 export async function parseBillFromAttachment(
   base64Content: string,
-  contentType: string
+  contentType: string,
+  options: ParseOptions = {}
 ): Promise<ParsedBill> {
+  const { system, usage, categorize } = parseSetup(options);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error('AI not configured: ANTHROPIC_API_KEY is required for bill parsing');
@@ -89,7 +108,8 @@ export async function parseBillFromAttachment(
     // Claude can handle PDFs via document type
     const parsed = await callClaudeForJson({
       apiKey,
-      system: BILL_SYSTEM_PROMPT,
+      system,
+      usage,
       maxTokens: 1024,
       content: [
         {
@@ -106,13 +126,14 @@ export async function parseBillFromAttachment(
         },
       ],
     });
-    return toParsedBill(parsed);
+    return toParsedBill(parsed, categorize);
   }
 
   // Image attachments (PNG, JPEG)
   const parsed = await callClaudeForJson({
     apiKey,
-    system: BILL_SYSTEM_PROMPT,
+    system,
+    usage,
     maxTokens: 1024,
     content: [
       {
@@ -129,5 +150,5 @@ export async function parseBillFromAttachment(
       },
     ],
   });
-  return toParsedBill(parsed);
+  return toParsedBill(parsed, categorize);
 }

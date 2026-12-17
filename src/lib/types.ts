@@ -410,6 +410,8 @@ export interface InboxItem {
   body_preview: string;
   received_at: string;
   status: 'pending_review' | 'confirmed' | 'rejected';
+  /** Stored without AI parsing because the monthly limit was reached. */
+  unparsed?: boolean;
   parsed: ParsedBill;
   match: MatchResult;
 }
@@ -584,3 +586,18 @@ export interface MonthlyReportData {
 }
 
 // Types only - no demo data. Use useDashboardData() hook to fetch real data.
+
+// ============================================================================
+// AI usage log (service role only; see supabase/migrations/20261226_ai_usage_log.sql)
+// ============================================================================
+
+export interface AiUsageEvent {
+  id: number;
+  user_id: string | null;
+  feature: 'ask' | 'categorize' | 'receipt_scan' | 'email_parse' | 'bill_parse';
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  created_at: string;
+}

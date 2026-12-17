@@ -43,13 +43,14 @@ function NewExpenseForm() {
     amount: number;
     vendor: string;
     date: string;
-    category: ExpenseCategory;
+    category: ExpenseCategory | null;
     imageData?: { base64: string; mimeType: string };
   }) => {
     if (amountRef.current) amountRef.current.value = data.amount.toFixed(2);
     if (dateRef.current) dateRef.current.value = data.date;
     if (vendorRef.current) vendorRef.current.value = data.vendor;
-    setSelectedCategory(data.category);
+    // A null category (AI categorization skipped) leaves the choice to the user
+    setSelectedCategory((prev) => data.category ?? prev);
     setReceiptApplied(true);
     setReceiptOpen(false);
     if (data.imageData) {

@@ -66,7 +66,8 @@ const PLANS = [
     features: [
       "Up to 10 properties",
       "+$2.50/mo per property beyond 10 ($24/yr on yearly)",
-      "Unlimited AI features",
+      "Unlimited AI categorization and bill parsing",
+      "Ask AI: 300 questions/month (fair use)",
       "AI monthly summaries",
       "Full anomaly detection",
       "Schedule E tax export",

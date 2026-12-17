@@ -1,5 +1,5 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { callClaudeForJson } from "@/lib/claude-json";
+import { callClaudeForJson, SKIP_CATEGORY_INSTRUCTION, type ParseOptions } from "@/lib/claude-json";
 
 export interface ParsedReceipt {
   vendor_name: string;
@@ -15,6 +15,8 @@ export interface ParsedReceipt {
   subtotal?: number;
   confidence: number;
   raw_text?: string;
+  /** true when the category was left for the user because the monthly limit was used up. */
+  category_skipped?: boolean;
 }
 
 const RECEIPT_SYSTEM_PROMPT = `You are a receipt parser for a property management expense tracker. Extract structured data from receipt images or text.
@@ -57,8 +59,10 @@ Rules:
 
 export async function parseReceipt(
   imageBase64: string,
-  mimeType: string = "image/jpeg"
+  mimeType: string = "image/jpeg",
+  options: ParseOptions = {}
 ): Promise<ParsedReceipt> {
+  const categorize = options.categorize !== false;
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error('AI not configured: ANTHROPIC_API_KEY is required for receipt parsing');
@@ -66,8 +70,9 @@ export async function parseReceipt(
 
   const parsed = await callClaudeForJson({
     apiKey,
-    system: RECEIPT_SYSTEM_PROMPT,
+    system: categorize ? RECEIPT_SYSTEM_PROMPT : RECEIPT_SYSTEM_PROMPT + SKIP_CATEGORY_INSTRUCTION,
     maxTokens: 2048,
+    usage: { userId: options.userId ?? null, feature: "receipt_scan" },
     content: [
       {
         type: "image",
@@ -88,7 +93,8 @@ export async function parseReceipt(
     vendor_name: parsed.vendor_name ?? "Unknown",
     amount: typeof parsed.amount === "number" ? parsed.amount : 0,
     date: parsed.date ?? null,
-    category_suggestion: parsed.category_suggestion ?? "other",
+    category_suggestion: categorize ? parsed.category_suggestion ?? "other" : "other",
+    ...(categorize ? {} : { category_skipped: true }),
     items: Array.isArray(parsed.items) ? parsed.items : [],
     payment_method: parsed.payment_method ?? undefined,
     tax_amount: typeof parsed.tax_amount === "number" ? parsed.tax_amount : undefined,

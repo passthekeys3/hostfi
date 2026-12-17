@@ -16,7 +16,7 @@ const tiers = [
   {
     name: "Pro", monthly: 15, yearly: 12, period: "/mo",
     desc: "For growing portfolios",
-    features: ["Up to 10 properties", "+$2.50/mo per property beyond 10 ($24/yr on yearly)", "Unlimited AI features", "Anomaly detection", "Schedule E tax export", "Depreciation", "STR tax tracker", "CPA package", "Receipt scanning", "Email bill parsing"],
+    features: ["Up to 10 properties", "+$2.50/mo per property beyond 10 ($24/yr on yearly)", "Unlimited AI categorization and bill parsing", "Ask AI: 300 questions/month (fair use)", "Anomaly detection", "Schedule E tax export", "Depreciation", "STR tax tracker", "CPA package", "Receipt scanning", "Email bill parsing"],
     highlighted: true,
   },
   {

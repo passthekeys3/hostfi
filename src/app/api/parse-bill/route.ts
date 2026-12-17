@@ -111,7 +111,8 @@ export async function POST(request: NextRequest) {
       emailText,
       email.subject,
       email.sender,
-      attachmentDescriptions
+      attachmentDescriptions,
+      typeof body.user_id === 'string' ? body.user_id : null
     );
 
     // Fetch properties for matching — scoped by user_id from request body if provided

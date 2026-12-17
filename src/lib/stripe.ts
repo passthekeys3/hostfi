@@ -36,14 +36,15 @@ export const PLANS = {
     annualPriceId: process.env.STRIPE_PRO_ANNUAL_PRICE_ID || 'price_pro_annual',
     properties: 10,
     extraPropertyPrice: 2.50,
-    askAiQueries: -1, // unlimited
+    askAiQueries: 300, // fair-use cap per calendar month (UTC)
     aiCategorizations: -1,
     receiptScans: -1,
     emailParses: -1,
     features: [
       'Up to 10 properties',
       '+$2.50/mo per property beyond 10 ($24/yr on yearly)',
-      'Unlimited AI features',
+      'Unlimited AI categorization and bill parsing',
+      'Ask AI: 300 questions/month (fair use)',
       'AI monthly summaries',
       'Anomaly detection',
       'Schedule E tax export',

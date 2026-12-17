@@ -151,7 +151,7 @@ async function processFileEvent(
       channel_id: (event.channel || event.channel_id) as string,
       ts: event.ts as string,
       user: event.user as string,
-    });
+    }, connection.userId);
   }
 }
 

@@ -59,7 +59,7 @@ const PLANS: {
     price: 15,
     icon: Zap,
     description: "Up to 10 properties",
-    features: ["Unlimited AI features", "Schedule E export", "PMS integrations"],
+    features: ["Unlimited AI categorization", "Ask AI: 300 questions/month (fair use)", "Schedule E export", "PMS integrations"],
     highlight: true,
   },
   {
