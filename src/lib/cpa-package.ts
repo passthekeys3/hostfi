@@ -15,7 +15,7 @@ import {
   reconciliationCsv,
   type UserReconciliationInputs,
 } from './payout-reconciliation';
-import { STANDARD_RATE_NOTE, estimatedRateMessage, formatMileageRate, mileageCsv, tripsInYear } from './mileage';
+import { STANDARD_RATE_NOTE, estimatedRateMessage, formatYearMileageRate, mileageCsv, tripsInYear } from './mileage';
 import { buildScheduleESummaries, excludedDepositsMessage, isRevenueInYear, selectLineThreeRevenue, type ScheduleERevenueRow } from './schedule-e';
 import {
   CPA_NOTE,
@@ -415,7 +415,7 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
   let mileageLine: string | undefined;
   if (mileageDeducted > 0) {
     const miles = summaries.reduce((sum, s) => sum + (schedule.mileage.byProperty[s.property.id]?.miles ?? 0), 0);
-    mileageLine = `Line 6 includes ${money(mileageDeducted)} of standard mileage (${miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} miles at ${formatMileageRate(schedule.mileage.rate.rate)}). ${STANDARD_RATE_NOTE}`;
+    mileageLine = `Line 6 includes ${money(mileageDeducted)} of standard mileage (${miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} miles at ${formatYearMileageRate(schedule.mileage.rate)}). ${STANDARD_RATE_NOTE}`;
   }
   for (const property of properties) {
     const info = schedule.excludedDeposits[property.id];

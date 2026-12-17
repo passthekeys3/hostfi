@@ -11,44 +11,118 @@ import { isValidDateString } from './depreciation';
 import type { MileageTrip } from './types';
 
 /**
- * IRS business standard mileage rate, dollars per mile, by tax year.
- *
- * Each year's rate must be confirmed against the IRS notice and updated each
- * December, when the IRS announces the next year's rate. A year missing from
- * this table falls back to the latest rate listed here and is flagged as an
- * estimate (see mileageRateForYear).
+ * One IRS business standard mileage rate and the date it takes effect.
+ * The rate applies until the next period starts.
  */
-export const MILEAGE_RATES: Readonly<Record<number, number>> = {
-  2024: 0.67,
-  2025: 0.70,
-  2026: 0.725,
-};
+export interface MileageRatePeriod {
+  /** First day the rate applies, YYYY-MM-DD. */
+  from: string;
+  /** Dollars per mile. */
+  rate: number;
+}
+
+/**
+ * IRS business standard mileage rates, dollars per mile, sorted by start date.
+ *
+ * Rates come from IRS notices. The IRS announces the next year's rate each
+ * December and, when fuel costs jump, can change a rate mid-year (it did in
+ * 2022 and again in 2026: 72.5 cents through June 30, 76 cents from July 1).
+ * Check this table each December and again each July, and add a period for any
+ * new rate. A year with no period starting in it falls back to the latest rate
+ * listed here and is flagged as an estimate (see mileageRateForDate).
+ */
+export const MILEAGE_RATE_PERIODS: readonly MileageRatePeriod[] = [
+  { from: '2024-01-01', rate: 0.67 },
+  { from: '2025-01-01', rate: 0.70 },
+  { from: '2026-01-01', rate: 0.725 },
+  { from: '2026-07-01', rate: 0.76 },
+];
 
 /** Fields the mileage math reads. Satisfied by MileageTrip rows. */
 export type MileageTripRow = Pick<MileageTrip, 'trip_date' | 'miles' | 'round_trip'> & {
   property_id: string | null;
 };
 
+/** A stretch of a tax year with one rate. Both dates are inclusive, YYYY-MM-DD. */
+export interface MileageRateSegment {
+  from: string;
+  to: string;
+  rate: number;
+}
+
 export interface MileageRate {
   year: number;
-  /** Dollars per mile. */
+  /** Dollars per mile in effect at the end of the year (the latest known rate when estimated). */
   rate: number;
-  /** True when the year has no rate in MILEAGE_RATES and the latest known rate is used instead. */
+  /** True when no rate period starts in the year and the latest known rate is used instead. */
   estimated: boolean;
   /** The year whose rate was used. Equals year unless estimated. */
   rateYear: number;
+  /** The rates in effect during the year, in date order. More than one when the rate changed mid-year. */
+  segments: MileageRateSegment[];
 }
+
+export interface MileageDateRate {
+  /** Dollars per mile on that date. */
+  rate: number;
+  /** True when the trip's year has no rate period and the latest known rate is used. */
+  estimated: boolean;
+}
+
+const yearOf = (date: string) => Number(date.slice(0, 4));
 
 export function latestRateYear(): number {
-  return Math.max(...Object.keys(MILEAGE_RATES).map(Number));
+  return yearOf(MILEAGE_RATE_PERIODS[MILEAGE_RATE_PERIODS.length - 1].from);
 }
 
-/** The standard mileage rate for a tax year, or the latest known rate (flagged) when the year has none. */
+function latestPeriod(): MileageRatePeriod {
+  return MILEAGE_RATE_PERIODS[MILEAGE_RATE_PERIODS.length - 1];
+}
+
+/**
+ * The standard mileage rate in effect on a trip date (YYYY-MM-DD). A date in a
+ * year with no rate period uses the latest known rate and is flagged estimated.
+ */
+export function mileageRateForDate(tripDate: string): MileageDateRate {
+  const year = yearOf(tripDate);
+  const covered = MILEAGE_RATE_PERIODS.some(p => yearOf(p.from) === year);
+  if (!covered) return { rate: latestPeriod().rate, estimated: true };
+  let rate = MILEAGE_RATE_PERIODS[0].rate;
+  for (const period of MILEAGE_RATE_PERIODS) {
+    if (period.from <= tripDate) rate = period.rate;
+  }
+  return { rate, estimated: false };
+}
+
+const dayBefore = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The standard mileage rate(s) for a tax year. When the rate changed during
+ * the year, `rate` is the one in effect on December 31 and `segments` lists
+ * every rate with its dates. An uncovered year gets the latest known rate,
+ * flagged as estimated.
+ */
 export function mileageRateForYear(year: number): MileageRate {
-  const known = MILEAGE_RATES[year];
-  if (known !== undefined) return { year, rate: known, estimated: false, rateYear: year };
-  const rateYear = latestRateYear();
-  return { year, rate: MILEAGE_RATES[rateYear], estimated: true, rateYear };
+  const starts = MILEAGE_RATE_PERIODS.filter(p => yearOf(p.from) === year);
+  if (starts.length === 0) {
+    const latest = latestPeriod();
+    return {
+      year,
+      rate: latest.rate,
+      estimated: true,
+      rateYear: latestRateYear(),
+      segments: [{ from: `${year}-01-01`, to: `${year}-12-31`, rate: latest.rate }],
+    };
+  }
+  const segments: MileageRateSegment[] = [];
+  // A rate set in an earlier year carries into January until the first period of this year.
+  if (starts[0].from > `${year}-01-01`) {
+    segments.push({ from: `${year}-01-01`, to: dayBefore(starts[0].from), rate: mileageRateForDate(`${year}-01-01`).rate });
+  }
+  starts.forEach((p, i) => {
+    segments.push({ from: p.from, to: i + 1 < starts.length ? dayBefore(starts[i + 1].from) : `${year}-12-31`, rate: p.rate });
+  });
+  return { year, rate: segments[segments.length - 1].rate, estimated: false, rateYear: year, segments };
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -89,11 +163,16 @@ export interface MileageYearSummary {
   totalDeduction: number;
 }
 
-/** Miles and standard-mileage deduction per property for one tax year, plus the unassigned trips. */
+/**
+ * Miles and standard-mileage deduction per property for one tax year, plus the
+ * unassigned trips. Each trip is deducted at the rate in effect on its date;
+ * a property's total is rounded to cents.
+ */
 export function mileageForYear(trips: MileageTripRow[], year: number): MileageYearSummary {
   const rate = mileageRateForYear(year);
   const inYear = tripsInYear(trips, year);
   const byProperty: Record<string, PropertyMileage> = {};
+  const unrounded: Record<string, number> = {};
   const unassigned = { trips: 0, miles: 0 };
   for (const trip of inYear) {
     if (!trip.property_id) {
@@ -104,10 +183,11 @@ export function mileageForYear(trips: MileageTripRow[], year: number): MileageYe
     const entry = (byProperty[trip.property_id] ??= { propertyId: trip.property_id, trips: 0, miles: 0, deduction: 0 });
     entry.trips += 1;
     entry.miles = round1(entry.miles + tripMiles(trip));
+    unrounded[trip.property_id] = (unrounded[trip.property_id] ?? 0) + tripMiles(trip) * mileageRateForDate(trip.trip_date).rate;
   }
   let totalDeduction = 0;
   for (const entry of Object.values(byProperty)) {
-    entry.deduction = round2(entry.miles * rate.rate);
+    entry.deduction = round2(unrounded[entry.propertyId]);
     totalDeduction += entry.deduction;
   }
   return {
@@ -132,11 +212,25 @@ export function formatMileageRate(rate: number): string {
   return `${rateText(rate)}/mile`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthOf = (date: string) => MONTHS[Number(date.slice(5, 7)) - 1];
+const centsText = (rate: number) => `${Number((rate * 100).toFixed(2))}\u00A2/mi`;
+
+/**
+ * The rate(s) for a year as text. One rate: "$0.7/mile". A mid-year change
+ * shows each rate with its months: "72.5\u00A2/mi Jan\u2013Jun, 76\u00A2/mi Jul\u2013Dec 2026".
+ */
+export function formatYearMileageRate(rate: MileageRate): string {
+  if (rate.segments.length <= 1) return formatMileageRate(rate.rate);
+  const parts = rate.segments.map(s => `${centsText(s.rate)} ${monthOf(s.from)}\u2013${monthOf(s.to)}`);
+  return `${parts.join(', ')} ${rate.year}`;
+}
+
 export const STANDARD_RATE_NOTE =
   "The standard mileage rate can't be combined with actual car expenses (gas, repairs, insurance, depreciation) for the same vehicle. Don't also deduct those for the miles logged here.";
 
 export function estimatedRateMessage(rate: MileageRate): string {
-  return `There is no IRS standard mileage rate on file for ${rate.year}, so the ${rate.rateYear} rate (${formatMileageRate(rate.rate)}) is used. Confirm the ${rate.year} rate before filing.`;
+  return `There is no IRS standard mileage rate on file for ${rate.year}, so the latest rate on file (${formatMileageRate(rate.rate)}, from ${rate.rateYear}) is used. Confirm the ${rate.year} rate before filing.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -264,7 +358,6 @@ export function mileageCsv(
   propertyNames: Record<string, string>,
   year: number
 ): string {
-  const { rate } = mileageRateForYear(year);
   const header = [
     'Date', 'Property', 'Purpose', 'From', 'To', 'Round trip', 'Miles (one way)', 'Miles counted',
     'Rate per mile', 'Rate note', 'Deduction',
@@ -272,10 +365,12 @@ export function mileageCsv(
   const rows = tripsInYear(trips, year)
     .slice()
     .sort((a, b) => a.trip_date.localeCompare(b.trip_date) || a.id.localeCompare(b.id));
-  const rateNote = mileageRateForYear(year).estimated ? `Estimated: ${mileageRateForYear(year).rateYear} rate used` : 'IRS standard mileage rate';
+  const latestYear = latestRateYear();
   const body = rows.map(t => {
     const assigned = !!t.property_id;
     const counted = tripMiles(t);
+    const { rate, estimated } = mileageRateForDate(t.trip_date);
+    const rateNote = estimated ? `Estimated: ${latestYear} rate used` : 'IRS standard mileage rate';
     return [
       csvCell(t.trip_date),
       csvCell(assigned ? (propertyNames[t.property_id as string] ?? 'Unknown property') : 'Unassigned (not deducted)'),

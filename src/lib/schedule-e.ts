@@ -11,6 +11,7 @@ import {
   STANDARD_RATE_NOTE,
   estimatedRateMessage,
   formatMileageRate,
+  formatYearMileageRate,
   mileageForYear,
   type MileageYearSummary,
 } from './mileage';
@@ -95,7 +96,7 @@ function addMileageToLineSix(summary: PropertyTaxSummary, mileage: MileageYearSu
   const entry = mileage.byProperty[summary.property.id];
   if (!entry || entry.deduction <= 0) return;
   const miles = entry.miles.toLocaleString('en-US', { maximumFractionDigits: 1 });
-  const note = `Includes ${money(entry.deduction)} standard mileage deduction (${miles} miles at ${formatMileageRate(mileage.rate.rate)}) from your HostFi mileage log.`;
+  const note = `Includes ${money(entry.deduction)} standard mileage deduction (${miles} miles at ${formatYearMileageRate(mileage.rate)}) from your HostFi mileage log.`;
   const existing = summary.lineItems.find(l => l.line === 6);
   if (existing) {
     existing.amount += entry.deduction;
@@ -121,7 +122,7 @@ function mileageInsights(summaries: PropertyTaxSummary[], mileage: MileageYearSu
   if (deducted > 0) {
     insights.push({
       type: 'info',
-      message: `${money(deducted)} of mileage is deducted on line 6 using the standard mileage rate (${formatMileageRate(mileage.rate.rate)} for ${mileage.rate.rateYear}). ${STANDARD_RATE_NOTE}`,
+      message: `${money(deducted)} of mileage is deducted on line 6 using the standard mileage rate (${mileage.rate.segments.length > 1 ? formatYearMileageRate(mileage.rate) : `${formatMileageRate(mileage.rate.rate)} for ${mileage.rate.rateYear}`}). ${STANDARD_RATE_NOTE}`,
     });
     if (mileage.rate.estimated) insights.push({ type: 'warning', message: estimatedRateMessage(mileage.rate) });
   }

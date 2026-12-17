@@ -167,6 +167,17 @@ describe('line 3 with bank deposits', () => {
       expect(r.insights.some(i => i.message.includes('primary residence'))).toBe(true);
     });
 
+    it('shows both rates for 2026 and deducts each trip at its own rate', () => {
+      const r = buildScheduleESummaries({
+        ...base,
+        year: 2026,
+        trips: [trip({ trip_date: '2026-06-30' }), trip({ trip_date: '2026-07-01' })],
+      });
+      expect(r.mileage.totalDeduction).toBe(148.5);
+      const insight = r.insights.find(i => i.message.includes('standard mileage rate'));
+      expect(insight?.message).toContain('72.5\u00A2/mi Jan\u2013Jun, 76\u00A2/mi Jul\u2013Dec 2026');
+    });
+
     it('shows the standard-rate insight, and flags an estimated rate', () => {
       const r = buildScheduleESummaries({ ...base, trips: [trip()] });
       const insight = r.insights.find(i => i.message.includes('standard mileage rate'));

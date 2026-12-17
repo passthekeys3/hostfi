@@ -10,7 +10,7 @@ import { formatCurrency } from "@/lib/utils";
 import {
   STANDARD_RATE_NOTE,
   estimatedRateMessage,
-  formatMileageRate,
+  formatYearMileageRate,
   latestTripDate,
   mileageCsv,
   mileageForYear,
@@ -143,7 +143,7 @@ export default function MileagePage() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold text-gray-900">Totals for {year}</h2>
           <span className="text-xs text-gray-500">
-            IRS standard mileage rate: {formatMileageRate(summary.rate.rate)}{summary.rate.estimated ? " (estimated)" : ""}
+            IRS standard mileage rate: {formatYearMileageRate(summary.rate)}{summary.rate.estimated ? " (estimated)" : ""}
           </span>
         </div>
         {summary.rate.estimated && (
