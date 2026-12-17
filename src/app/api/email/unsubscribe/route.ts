@@ -9,6 +9,7 @@ const isRateLimited = createRateLimiter('unsubscribe', 10, 60_000);
 const OFF_PREFS = {
   email_weekly_digest: false,
   email_monthly_report: false,
+  email_monthly_pnl: false,
   email_tips: false,
   email_anomaly_alerts: false,
 };

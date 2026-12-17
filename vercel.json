@@ -19,6 +19,10 @@
     {
       "path": "/api/email/cron?type=check-in",
       "schedule": "0 15 1,15 * *"
+    },
+    {
+      "path": "/api/email/cron?type=monthly-report",
+      "schedule": "0 13 1 * *"
     }
   ]
 }

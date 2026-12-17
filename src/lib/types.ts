@@ -227,6 +227,12 @@ export interface AlertPreferences {
   new_parsed_enabled: boolean;
   email_notifications: boolean;
   push_notifications: boolean;
+  /** Addresses alert emails go to. */
+  recipients: string[];
+  /** Per-alert settings, keyed by alert type, e.g. { anomaly: { enabled: true } }. */
+  alert_types: Record<string, { enabled: boolean; frequency?: string; day?: string; time?: string }>;
+  /** False when the user turned alerts off; sendAlertEmail skips inactive rows. */
+  active: boolean;
   created_at: string;
   updated_at: string;
 }

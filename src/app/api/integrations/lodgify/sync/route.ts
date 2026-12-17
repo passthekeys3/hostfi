@@ -3,7 +3,8 @@ import {
   getServiceClient,
   resolveSyncUserId,
   loadPmsCredentials,
-  getUserPropertyLimit,
+  getUserPropertyAllowance,
+  reconcileBillingAfterPmsImport,
   markPmsSynced,
 } from '@/lib/integrations/pms-route-helpers';
 import {
@@ -30,7 +31,8 @@ export async function POST(request: NextRequest) {
     const rawCreds = loaded.rawCreds;
     const { api_key } = rawCreds as { api_key: string };
 
-    const propertyLimit = await getUserPropertyLimit(supabase, userId);
+    const allowance = await getUserPropertyAllowance(supabase, userId);
+    const propertyLimit = allowance.max;
 
     const body = await request.json().catch(() => ({ type: 'all' }));
     const syncType = body.type || 'all';
@@ -108,6 +110,7 @@ export async function POST(request: NextRequest) {
           if (!error) { imported++; currentCount++; }
         }
       }
+      await reconcileBillingAfterPmsImport(supabase, userId, allowance, imported);
       results.listings = { imported, updated, total: propertiesToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) results.limitReached = true;
     }

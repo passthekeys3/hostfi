@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Calendar,
   ChevronDown,
+  Loader2,
 } from "lucide-react";
 import { recentReportMonths } from "@/lib/data";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -185,23 +186,34 @@ export default function ReportsPage() {
     window.print();
   };
 
-  const [emailSent, setEmailSent] = useState(false);
+  const [emailState, setEmailState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [emailError, setEmailError] = useState('');
   const handleEmailReport = async () => {
-    setEmailSent(true);
+    if (emailState === 'sending') return;
+    setEmailState('sending');
+    setEmailError('');
     try {
+      // Only the month is sent; the server recomputes every number from the database.
       const res = await fetch('/api/email/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ type: 'monthly', month: selectedMonth }),
       });
-      alert(res.ok ? 'Report sent to your email.' : 'Failed to send. Please try again.');
+      if (res.ok) {
+        setEmailState('sent');
+        setTimeout(() => setEmailState('idle'), 4000);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      setEmailError(typeof data?.error === 'string' ? data.error : 'Failed to send the report. Please try again.');
+      setEmailState('error');
     } catch (error) {
       console.error('Failed to send report email:', error);
-      alert('Failed to send report.');
-    } finally {
-      setTimeout(() => setEmailSent(false), 2000);
+      setEmailError('Failed to send the report. Please try again.');
+      setEmailState('error');
     }
   };
+  const emailLabel = { idle: 'Email report', sending: 'Sending...', sent: 'Sent to your email', error: 'Try again' }[emailState];
 
   if (!report) {
     return (
@@ -253,15 +265,20 @@ export default function ReportsPage() {
           {/* Email Button */}
           <button
             onClick={handleEmailReport}
-            className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800"
+            disabled={emailState === 'sending'}
+            className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 disabled:opacity-60"
           >
-            <Mail className="w-4 h-4" />
-            <span className="hidden sm:inline">{emailSent ? "Coming soon" : "Email report"}</span>
-            <span className="sm:hidden">{emailSent ? "Soon" : "Email"}</span>
+            {emailState === 'sending' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+            <span className="hidden sm:inline">{emailLabel}</span>
+            <span className="sm:hidden">{emailState === 'idle' ? 'Email' : emailLabel}</span>
           </button>
           </>
         }
       />
+      {emailState === 'error' && emailError && (
+        <p role="alert" className="mt-3 text-sm text-rose-600">{emailError}</p>
+      )}
+      <span className="sr-only" role="status" aria-live="polite">{emailState === 'sent' ? 'Report sent to your email.' : ''}</span>
       </div>
 
       {/* Print Header (only visible when printing) */}
