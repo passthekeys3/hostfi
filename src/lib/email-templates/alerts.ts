@@ -3,6 +3,9 @@
  * All templates return { subject, html } for use with Postmark.
  */
 
+import { escapeHtml } from '@/lib/escape-html';
+import { isHttpUrl } from '@/lib/permits';
+
 interface EmailTemplate {
   subject: string;
   html: string;
@@ -337,6 +340,60 @@ export function monthlyReportEmail(data: {
 
       ${BUTTON('View Full Report', 'https://hostfi.ai/dashboard/reports')}
       ${BUTTON('Download Tax Summary', 'https://hostfi.ai/dashboard/tax')}
+    ${FOOTER}`,
+  };
+}
+
+/**
+ * Permit or registration expiring (or expired today). Every user-entered field is escaped.
+ */
+export function permitExpiringEmail(data: {
+  permitType: string;
+  jurisdiction: string;
+  permitNumber?: string | null;
+  property: string;
+  expiresOn: string;
+  daysLeft: number;
+  renewalUrl?: string | null;
+  renewalFee?: number | null;
+}): EmailTemplate {
+  const expired = data.daysLeft <= 0;
+  const when = data.daysLeft === 0
+    ? 'expires today'
+    : data.daysLeft < 0
+      ? `expired on ${data.expiresOn}`
+      : `expires in ${data.daysLeft} day${data.daysLeft !== 1 ? 's' : ''}`;
+  const type = escapeHtml(data.permitType);
+  const jurisdiction = escapeHtml(data.jurisdiction);
+  const property = escapeHtml(data.property);
+  const renewalHref = data.renewalUrl && isHttpUrl(data.renewalUrl) ? escapeHtml(data.renewalUrl) : null;
+  const palette = expired
+    ? { bg: '#fef2f2', border: '#fecaca', title: '#991b1b', text: '#7f1d1d' }
+    : { bg: '#fffbeb', border: '#fcd34d', title: '#92400e', text: '#78350f' };
+
+  const row = (label: string, value: string, last = false) => `
+          <tr>
+            <td style="font-size:13px;color:#6b7280;${last ? '' : 'padding-bottom:8px;'}">${label}</td>
+            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;${last ? '' : 'padding-bottom:8px;'}">${value}</td>
+          </tr>`;
+
+  return {
+    subject: `${data.permitType} for ${data.property} ${when}`,
+    html: `${HEADER}
+      <div style="background:${palette.bg};border:1px solid ${palette.border};border-radius:12px;padding:20px;margin:0 0 20px;">
+        <p style="font-size:14px;font-weight:600;color:${palette.title};margin:0 0 4px;">${expired ? 'Permit Expired' : 'Permit Renewal Coming Up'}</p>
+        <p style="font-size:13px;color:${palette.text};margin:0;">
+          Your ${type} for ${jurisdiction} ${escapeHtml(when)}.
+        </p>
+      </div>
+
+      <div style="background:#f9fafb;border-radius:12px;padding:20px;margin:0 0 20px;">
+        <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">${row('Property', property)}${row('Type', type)}${row('Jurisdiction', jurisdiction)}${data.permitNumber ? row('Permit number', escapeHtml(data.permitNumber)) : ''}${data.renewalFee != null ? row('Renewal fee', `$${fmtUSD(data.renewalFee)}`) : ''}${row('Expires', escapeHtml(data.expiresOn), true)}
+        </table>
+      </div>
+
+      ${renewalHref ? BUTTON('Renew now', renewalHref) : ''}
+      ${BUTTON('View All Permits', 'https://hostfi.ai/dashboard/permits')}
     ${FOOTER}`,
   };
 }

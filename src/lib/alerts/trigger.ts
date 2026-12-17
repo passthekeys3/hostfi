@@ -4,7 +4,7 @@
  */
 
 import { sendSlackAlert } from '@/lib/integrations/slack-alerts';
-import { sendAlertEmail, type AlertType } from '@/lib/alerts/send';
+import { sendAlertEmail, type AlertType, type SendAlertResult } from '@/lib/alerts/send';
 
 /**
  * Trigger an alert for a user (email in-process, plus Slack).
@@ -25,8 +25,8 @@ export async function triggerAlert(
     sendAlertEmail(userId, alertType, data).catch(err => {
       console.error('[triggerAlert] Failed to send email alert:', err);
     }),
-    // 2. Send Slack alert
-    sendSlackAlert(userId, alertType, data).catch(err => {
+    // 2. Send Slack alert (Slack has no permit notification setting, so permit reminders are email only)
+    (alertType === 'permit_expiring' ? Promise.resolve() : sendSlackAlert(userId, alertType, data)).catch(err => {
       console.error('[triggerAlert] Failed to send Slack alert:', err);
     }),
   ]);
@@ -115,4 +115,24 @@ export function triggerMonthlyReport(
   }
 ): Promise<void> {
   return triggerAlert(userId, 'monthly_report', data);
+}
+
+/**
+ * Trigger a permit expiry reminder (email only). Returns the email result so the
+ * caller can tell a delivered reminder from a failed one and retry the failed one.
+ */
+export function triggerPermitExpiringAlert(
+  userId: string,
+  data: {
+    permitType: string;
+    jurisdiction: string;
+    permitNumber: string | null;
+    property: string;
+    expiresOn: string;
+    daysLeft: number;
+    renewalUrl: string | null;
+    renewalFee: number | null;
+  }
+): Promise<SendAlertResult> {
+  return sendAlertEmail(userId, 'permit_expiring', data);
 }

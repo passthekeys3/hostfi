@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown, FolderArchive } from "lucide-react";
+import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown, FolderArchive, ClipboardCheck } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { SHOW_PARTNERS } from "@/lib/feature-flags";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -103,6 +103,7 @@ function useNavSections(): NavSection[] {
           { href: "/dashboard/reconciliation", label: "1099-K", icon: Scale, badge: 0 },
           { href: "/dashboard/nec", label: "1099-NEC", icon: Users, badge: 0 },
           { href: "/dashboard/occupancy-tax", label: "Occupancy tax", icon: Landmark, badge: 0 },
+          { href: "/dashboard/permits", label: "Permits", icon: ClipboardCheck, badge: 0 },
           { href: "/dashboard/cpa-package", label: "CPA package", icon: FolderArchive, badge: 0, feature: 'cpa-package' },
         ],
       },
