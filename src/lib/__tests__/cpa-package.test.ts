@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { RECEIPT_REQUIRED_AMOUNT, buildCpaPackage, ledgerScheduleELine, needsReceipt, type CpaPackageInput } from '../cpa-package';
 import { reconciliationCsv, reconcilePlatforms } from '../payout-reconciliation';
-import type { DepreciationAsset, Expense, ParticipationEntry, Property } from '../types';
+import type { DepreciationAsset, Expense, MileageTrip, ParticipationEntry, Property } from '../types';
 
 const prop = (id: string, name: string, type: Property['property_type'] = 'str'): Property => ({
   id, user_id: 'u', name, address_line1: '1 Main', city: 'Austin', state: 'TX', zip: '78701',
@@ -284,5 +284,43 @@ describe('reconciliationCsv', () => {
     const lines = csv.split('\n');
     expect(lines[0].startsWith('"Platform","Bookings"')).toBe(true);
     expect(lines[1]).toBe('"Airbnb","1","100.00","0.00","0.00","0.00","100.00","0.00","100.00","80.00","-20.00"');
+  });
+});
+
+describe('mileage', () => {
+  const trip = (over: Partial<MileageTrip> = {}): MileageTrip => ({
+    id: 't1', user_id: 'u', property_id: 'p1', trip_date: '2025-03-01', purpose: 'Repair visit', start_location: 'Home',
+    end_location: 'Beach house', miles: 100, round_trip: false, created_at: '', updated_at: '', ...over,
+  });
+
+  it('adds a mileage CSV and a summary line, and adds the deduction to the totals', () => {
+    const input = { ...full, mileage: [trip(), trip({ id: 't2', miles: 25, round_trip: true })] };
+    const csv = file(input, 'schedule-e/mileage-log-2025.csv');
+    expect(csv).toContain('Repair visit');
+    expect(csv.split('\n')).toHaveLength(3);
+    const summary = file(input, 'summary.html');
+    expect(summary).toContain('Line 6 includes $105.00 of standard mileage (150 miles at $0.70/mile)');
+    expect(file(input, 'schedule-e/schedule-e-2025.csv')).toContain(',6,"Auto and travel",105.00,');
+    expect(buildCpaPackage(input).sections.find(s => s.id === 'schedule-e')?.files).toContain('schedule-e/mileage-log-2025.csv');
+  });
+
+  it('keeps the package identical when there are no trips', () => {
+    const without = buildCpaPackage(full);
+    const withEmpty = buildCpaPackage({ ...full, mileage: [] });
+    expect(withEmpty.files).toEqual(without.files);
+    expect(withEmpty.openItems).toEqual(without.openItems);
+    expect(paths(full).some(p => p.includes('mileage'))).toBe(false);
+  });
+
+  it('flags trips with no property as an open item and does not deduct them', () => {
+    const input = { ...full, mileage: [trip({ property_id: null, miles: 40 })] };
+    expect(buildCpaPackage(input).openItems.map(i => i.id)).toContain('mileage-unassigned');
+    expect(file(input, 'summary.html')).not.toContain('Line 6 includes');
+    expect(file(input, 'schedule-e/mileage-log-2025.csv')).toContain('Unassigned (not deducted)');
+  });
+
+  it('escapes the mileage summary line', () => {
+    const evil = { ...full, properties: [prop('p1', '<b>x</b>')], mileage: [trip()] };
+    expect(file(evil, 'summary.html')).not.toContain('<b>x</b>');
   });
 });

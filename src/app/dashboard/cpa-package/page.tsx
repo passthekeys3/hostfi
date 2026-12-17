@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useDepreciationAssets } from "@/hooks/useDepreciationAssets";
 import { useParticipationHours } from "@/hooks/useParticipationHours";
+import { useMileageTrips } from "@/hooks/useMileageTrips";
 import { usePlan } from "@/hooks/usePlan";
 import { buildCpaPackage, type SectionStatus } from "@/lib/cpa-package";
 import { canAccessFeature } from "@/lib/feature-gates";
@@ -55,6 +56,7 @@ function CpaPackageContent() {
   const { properties, expenses, revenue, loading: dataLoading } = useDashboardData();
   const { assets, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
   const { entries, loading: hoursLoading, error: hoursError } = useParticipationHours();
+  const { trips: mileageTrips, loading: mileageLoading, error: mileageError } = useMileageTrips();
   const { plan, loading: planLoading } = usePlan();
 
   const currentYear = new Date().getFullYear();
@@ -165,9 +167,9 @@ function CpaPackageContent() {
     return () => { cancelled = true; };
   }, [year]);
 
-  const loading = dataLoading || assetsLoading || hoursLoading || planLoading
+  const loading = dataLoading || assetsLoading || hoursLoading || mileageLoading || planLoading
     || (!extra && !extraError) || reconciliationYear !== year;
-  const loadError = assetsError || hoursError || extraError;
+  const loadError = assetsError || hoursError || mileageError || extraError;
 
   const pkg = useMemo(() => {
     if (loading || !extra || !reconciliations) return null;
@@ -178,13 +180,14 @@ function CpaPackageContent() {
       revenue,
       assets,
       participation: entries,
+      mileage: mileageTrips,
       reconciliations,
       vendorProfiles: extra.profiles,
       occupancyRates: extra.rates,
       occupancyRemittances: extra.remittances,
       occupancyCadence: cadence,
     });
-  }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, entries, cadence]);
+  }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, entries, mileageTrips, cadence]);
 
   const allowed = canAccessFeature(plan, "cpa-package");
   const canDownload = !!pkg && !loadError && allowed;

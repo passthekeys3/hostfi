@@ -57,6 +57,24 @@ export interface DepreciationAsset {
   updated_at: string;
 }
 
+/** One business trip to or from a rental property (mileage log). */
+export interface MileageTrip {
+  id: string;
+  user_id: string;
+  /** Null when the trip is not assigned to a property (not deducted). */
+  property_id: string | null;
+  /** YYYY-MM-DD */
+  trip_date: string;
+  purpose: string;
+  start_location: string | null;
+  end_location: string | null;
+  /** One-way miles. A round trip counts double. */
+  miles: number;
+  round_trip: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export type ParticipationPerson = 'self' | 'spouse' | 'other';
 
 export type ParticipationCategory =
