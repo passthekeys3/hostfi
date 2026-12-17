@@ -5,12 +5,15 @@ import { Check, CreditCard, Zap, Crown, Building2, ArrowRight, Shield, AlertCirc
 import { cn } from "@/lib/utils";
 
 import { PageHeader } from "@/components/page-header";
+import { PlanChangeDialog } from "@/components/plan-change-dialog";
+import { planChangeSummary } from "@/lib/plan-change-summary";
 import {
   extraPropertyQuantity,
   formatExtraPropertyPrice,
   includedProperties,
   TRIAL_DAYS,
   type ExtraPropertyInterval,
+  type PaidPlan,
 } from "@/lib/extra-properties";
 type BillingPeriod = "monthly" | "annual";
 type PlanId = "free" | "pro" | "business";
@@ -120,6 +123,8 @@ export default function BillingPage() {
   const [cancelling, setCancelling] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [openingPortal, setOpeningPortal] = useState(false);
+  const [pendingChange, setPendingChange] = useState<{ plan: PaidPlan; billing: BillingPeriod } | null>(null);
+  const [changingPlan, setChangingPlan] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState(false);
@@ -316,8 +321,9 @@ export default function BillingPage() {
     }
   };
 
-  const handleUpgrade = async (planId: PlanId, trial = false) => {
+  const handleUpgrade = async (planId: PlanId, trial = false, billingOverride?: BillingPeriod) => {
     if (planId === "free" || planId === currentPlan || upgrading) return;
+    const billingPeriod = billingOverride ?? billing;
 
     setUpgrading(trial ? `${planId}-trial` : planId);
     setSuccessMessage(null);
@@ -329,12 +335,15 @@ export default function BillingPage() {
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(trial ? { plan: planId, billing, trial: true } : { plan: planId, billing }),
+        body: JSON.stringify(trial ? { plan: planId, billing: billingPeriod, trial: true } : { plan: planId, billing: billingPeriod }),
       });
 
       const data = await res.json();
 
-      if (data.alreadySubscribed) {
+      if (data.changePlan) {
+        // Live subscription: switch in the app (after a confirm) instead of through Stripe.
+        setPendingChange({ plan: planId as PaidPlan, billing: billingPeriod });
+      } else if (data.alreadySubscribed) {
         setUserPlan((prev) => ({
           ...prev,
           plan: (data.plan as PlanId) || prev.plan,
@@ -370,6 +379,60 @@ export default function BillingPage() {
       if (!navigating) {
         setUpgrading(null);
       }
+    }
+  };
+
+  const confirmPlanChange = async () => {
+    if (!pendingChange || changingPlan) return;
+    const { plan, billing: targetBilling } = pendingChange;
+    setChangingPlan(true);
+    setSuccessMessage(null);
+    setErrorMessage(null);
+
+    try {
+      const res = await fetch("/api/stripe/change-plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan, billing: targetBilling }),
+      });
+      const data = await res.json();
+      setPendingChange(null);
+
+      if (res.status === 400 && plan !== currentPlan) {
+        // No live Stripe subscription to change (for example a complimentary plan): use checkout.
+        setChangingPlan(false);
+        await handleUpgrade(plan, false, targetBilling);
+        return;
+      }
+
+      if (!res.ok) {
+        setErrorMessage(data.error || "We couldn't change your plan. Please try again.");
+        return;
+      }
+
+      if (data.unchanged) {
+        setSuccessMessage("You are already on that plan.");
+        return;
+      }
+
+      const planLabel = PLANS.find((p) => p.id === data.plan)?.name || data.plan;
+      setUserPlan((prev) => ({
+        ...prev,
+        plan: data.plan as PlanId,
+        subscriptionStatus: (data.subscriptionStatus as SubscriptionStatus) || prev.subscriptionStatus,
+      }));
+      setDetails((prev) => ({ ...prev, billingInterval: data.billing === "annual" ? "year" : "month" }));
+      setSuccessMessage(
+        `You're on ${planLabel} (${data.billing === "annual" ? "yearly" : "monthly"} billing). The change is prorated on your next invoice.`
+      );
+      notifyPlanUpdated();
+      void loadBillingDetails(data.plan as PlanId);
+    } catch (error) {
+      console.error("Failed to change plan:", error);
+      setPendingChange(null);
+      setErrorMessage("We couldn't change your plan. Please try again.");
+    } finally {
+      setChangingPlan(false);
     }
   };
 
@@ -440,6 +503,38 @@ export default function BillingPage() {
 
   const currentPlanConfig = PLANS.find((p) => p.id === currentPlan);
   const isTrialing = userPlan.subscriptionStatus === "trialing";
+  // In-app plan changes need a live subscription (a subscription set to cancel is handled in the portal).
+  const isSubscriber =
+    currentPlan !== "free" &&
+    (userPlan.subscriptionStatus === "active" ||
+      userPlan.subscriptionStatus === "trialing" ||
+      userPlan.subscriptionStatus === "past_due");
+  const subscriberPeriod: BillingPeriod | null = !isSubscriber
+    ? null
+    : details.billingInterval === "year"
+    ? "annual"
+    : details.billingInterval === "month"
+    ? "monthly"
+    : null;
+  // Subscribers see prices for the interval they are billed on; everyone else uses the toggle.
+  const shownBilling: BillingPeriod = subscriberPeriod ?? billing;
+  const otherPeriod: BillingPeriod = shownBilling === "annual" ? "monthly" : "annual";
+
+  const pendingSummary = pendingChange && currentPlan !== "free"
+    ? planChangeSummary({
+        fromPlan: currentPlan,
+        toPlan: pendingChange.plan,
+        fromInterval: details.billingInterval ?? "month",
+        toInterval: pendingChange.billing === "annual" ? "year" : "month",
+        propertyCount: details.propertyCount,
+        trialing: isTrialing,
+      })
+    : [];
+  const pendingTitle = pendingChange
+    ? pendingChange.plan === currentPlan
+      ? `Switch to ${pendingChange.billing === "annual" ? "yearly" : "monthly"} billing?`
+      : `Switch to ${PLANS.find((p) => p.id === pendingChange.plan)?.name}?`
+    : "";
   const trialEndLabel = details.trialEnd
     ? new Date(details.trialEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : null;
@@ -559,6 +654,15 @@ export default function BillingPage() {
                 {openingPortal ? "Opening portal..." : "Add a card"}
               </button>
             )}
+            {subscriberPeriod && (
+              <button
+                onClick={() => setPendingChange({ plan: currentPlan as PaidPlan, billing: otherPeriod })}
+                disabled={changingPlan}
+                className="px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg transition-colors disabled:opacity-60"
+              >
+                {otherPeriod === "annual" ? "Switch to yearly billing (save 20%)" : "Switch to monthly billing"}
+              </button>
+            )}
             <button
               onClick={handleSyncBilling}
               disabled={syncing || loading}
@@ -598,7 +702,8 @@ export default function BillingPage() {
         </div>
       )}
 
-      {/* Billing toggle */}
+      {/* Billing toggle (subscribers switch interval from the plan banner instead) */}
+      {!subscriberPeriod && (
       <div className="flex items-center justify-center gap-3">
         <button
           onClick={() => setBilling("monthly")}
@@ -620,14 +725,16 @@ export default function BillingPage() {
           <span className="px-2 py-0.5 text-[10px] font-bold bg-teal-500 text-white rounded-full">Save 20%</span>
         </button>
       </div>
+      )}
 
       {/* Plan cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {PLANS.map((plan) => {
           const isCurrent = plan.id === currentPlan;
-          const price = billing === "annual" ? plan.annualPrice : plan.monthlyPrice;
+          const price = shownBilling === "annual" ? plan.annualPrice : plan.monthlyPrice;
           const PlanIcon = plan.icon;
-          const isDowngrade = plan.id === "free" || (plan.id === "pro" && currentPlan === "business");
+          const isFreeDowngrade = plan.id === "free";
+          const canSwitchInApp = isSubscriber && plan.id !== "free";
 
           return (
             <div
@@ -672,7 +779,7 @@ export default function BillingPage() {
               <div className="mb-5">
                 <span className="text-3xl font-bold text-gray-900">${price}</span>
                 <span className="text-sm text-gray-500">{price > 0 ? "/mo" : ""}</span>
-                {billing === "annual" && price > 0 && (
+                {shownBilling === "annual" && price > 0 && (
                   <p className="text-[11px] text-teal-600 font-medium mt-1">
                     Billed ${price * 12}/year (save ${(plan.monthlyPrice - plan.annualPrice) * 12}/yr)
                   </p>
@@ -704,12 +811,20 @@ export default function BillingPage() {
                 >
                   Current plan
                 </button>
-              ) : isDowngrade ? (
+              ) : isFreeDowngrade ? (
                 <button
                   disabled
                   className="w-full py-2.5 text-sm font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed"
                 >
-                  {plan.id === "free" ? "Downgrade" : "Switch plan"}
+                  Downgrade
+                </button>
+              ) : canSwitchInApp ? (
+                <button
+                  onClick={() => setPendingChange({ plan: plan.id as PaidPlan, billing: shownBilling })}
+                  disabled={changingPlan || syncing || loading}
+                  className="w-full py-2.5 text-sm font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  Switch to {plan.name} <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               ) : (
                 <button
@@ -798,6 +913,16 @@ export default function BillingPage() {
           </div>
         )}
       </div>
+
+      <PlanChangeDialog
+        open={pendingChange !== null}
+        title={pendingTitle}
+        lines={pendingSummary}
+        confirmLabel="Confirm change"
+        busy={changingPlan}
+        onConfirm={confirmPlanChange}
+        onClose={() => setPendingChange(null)}
+      />
 
       {/* Security note */}
       <div className="flex items-start gap-3 p-4 bg-gray-50 rounded-xl border border-gray-200">

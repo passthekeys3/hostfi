@@ -2,8 +2,11 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {  } from "lucide-react";
+import Link from "next/link";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { formatCurrency } from "@/lib/utils";
+import { usePermits } from "@/hooks/usePermits";
+import { permitsExpiringSoon, permitTypeLabel } from "@/lib/permits";
+import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
 import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
 import { PageHeader } from "@/components/page-header";
@@ -38,6 +41,7 @@ function draftMoney(value: string): number {
 
 export default function OccupancyTaxPage() {
   const { properties, revenue, loading } = useDashboardData();
+  const { permits } = usePermits();
   const [year, setYear] = useState(new Date().getFullYear());
   const [cadence, setCadence] = useState<FilingCadence>("quarterly");
   const [rates, setRates] = useState<OccupancyRate[]>([]);
@@ -116,6 +120,11 @@ export default function OccupancyTaxPage() {
   ), [properties, revenue, rates, remittances, year, cadence]);
 
   const grouped = useMemo(() => groupLedgerByPeriod(rows, year, cadence), [rows, year, cadence]);
+
+  const expiringPermits = useMemo(
+    () => permitsExpiringSoon(permits, todayDateInput(), 30),
+    [permits]
+  );
 
   useEffect(() => {
     const keep = keepDrafts.current;
@@ -293,6 +302,23 @@ export default function OccupancyTaxPage() {
       <p className="text-sm text-gray-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
         The rate is applied to gross bookings you recorded for stays in the period. HostFi does not have a separate taxable-rent amount, and a platform&apos;s own tax line can disagree with the town. Confirm the rate and what you owe with the jurisdiction or a tax professional before you file or pay.
       </p>
+
+      {expiringPermits.length > 0 && (
+        <div role="status" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          <p className="font-medium">
+            {expiringPermits.length === 1 ? "1 permit expires" : `${expiringPermits.length} permits expire`} within 30 days.{" "}
+            <Link href="/dashboard/permits" className="underline">Review permits</Link>
+          </p>
+          <ul className="mt-1 text-xs space-y-0.5">
+            {expiringPermits.slice(0, 3).map(permit => (
+              <li key={permit.id}>
+                {properties.find(property => property.id === permit.property_id)?.name ?? "Property"}: {permitTypeLabel(permit.permit_type)}, {permit.jurisdiction}, expires {formatDate(permit.expires_on)}
+              </li>
+            ))}
+            {expiringPermits.length > 3 && <li>and {expiringPermits.length - 3} more</li>}
+          </ul>
+        </div>
+      )}
 
       {note && <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{note}</p>}
 

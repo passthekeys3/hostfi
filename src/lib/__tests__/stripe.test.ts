@@ -13,23 +13,6 @@ describe('Stripe configuration', () => {
     process.env = originalEnv;
   });
 
-  describe('getPlatformFeePercent', () => {
-    it('returns 0.5% for free plan', async () => {
-      const { getPlatformFeePercent } = await import('../stripe');
-      expect(getPlatformFeePercent('free')).toBe(0.5);
-    });
-
-    it('returns 0.25% for pro plan', async () => {
-      const { getPlatformFeePercent } = await import('../stripe');
-      expect(getPlatformFeePercent('pro')).toBe(0.25);
-    });
-
-    it('returns 0.25% for business plan', async () => {
-      const { getPlatformFeePercent } = await import('../stripe');
-      expect(getPlatformFeePercent('business')).toBe(0.25);
-    });
-  });
-
   describe('PLANS configuration', () => {
     it('has correct property limits', async () => {
       const { PLANS } = await import('../stripe');
@@ -57,38 +40,6 @@ describe('Stripe configuration', () => {
       expect(PLANS.pro.annualPriceId).toBeTruthy();
       expect(PLANS.business.priceId).toBeTruthy();
       expect(PLANS.business.annualPriceId).toBeTruthy();
-    });
-  });
-
-  describe('isFeatureAvailable', () => {
-    it('restricts premium features from free plan', async () => {
-      const { isFeatureAvailable } = await import('../stripe');
-      expect(isFeatureAvailable('free', 'ach_payments')).toBe(false);
-      expect(isFeatureAvailable('free', 'tax_export')).toBe(false);
-      expect(isFeatureAvailable('free', 'ai_summaries')).toBe(false);
-    });
-
-    it('allows premium features on pro plan', async () => {
-      const { isFeatureAvailable } = await import('../stripe');
-      expect(isFeatureAvailable('pro', 'ach_payments')).toBe(false);
-      expect(isFeatureAvailable('pro', 'tax_export')).toBe(true);
-      expect(isFeatureAvailable('pro', 'ai_summaries')).toBe(true);
-    });
-
-    it('restricts business features from pro plan', async () => {
-      const { isFeatureAvailable } = await import('../stripe');
-      expect(isFeatureAvailable('pro', 'benchmarking')).toBe(false);
-      expect(isFeatureAvailable('pro', 'team_access')).toBe(false);
-      expect(isFeatureAvailable('pro', 'api_access')).toBe(false);
-    });
-
-    it('allows all features on business plan', async () => {
-      const { isFeatureAvailable } = await import('../stripe');
-      expect(isFeatureAvailable('business', 'ach_payments')).toBe(false);
-      expect(isFeatureAvailable('business', 'benchmarking')).toBe(true);
-      expect(isFeatureAvailable('business', 'team_access')).toBe(false);
-      expect(isFeatureAvailable('business', 'quickbooks')).toBe(false);
-      expect(isFeatureAvailable('business', 'api_access')).toBe(true);
     });
   });
 

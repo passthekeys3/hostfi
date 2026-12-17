@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { insertPropertyWithBilling } from '@/lib/property-billing';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supabase = SupabaseClient<any>;
@@ -137,16 +138,42 @@ async function handlePropertyEvent(
     const name = (data.name || data.title || data.nickname || 'Unnamed Property') as string;
     const address = (data.address || data.location || '') as string;
 
-    await supabase
+    const row = {
+      hospitable_property_id: String(propertyId),
+      name,
+      address,
+      source: 'hospitable_connect',
+      active: true,
+    };
+
+    const { data: existing } = await supabase
       .from('properties')
-      .upsert({
-        user_id: connection.user_id,
-        hospitable_property_id: String(propertyId),
-        name,
-        address,
-        source: 'hospitable_connect',
-        active: true,
-      }, { onConflict: 'user_id,hospitable_property_id', ignoreDuplicates: false });
+      .select('id')
+      .eq('user_id', connection.user_id)
+      .eq('hospitable_property_id', String(propertyId))
+      .maybeSingle();
+
+    if (existing) {
+      // Known property: refresh its details (no new property, so no allowance or billing change).
+      await supabase
+        .from('properties')
+        .upsert({ user_id: connection.user_id, ...row }, { onConflict: 'user_id,hospitable_property_id', ignoreDuplicates: false });
+    } else {
+      // New property: enforce the plan allowance and bill for it when it is above the included count.
+      // The property is kept if Stripe fails (rollbackOnBillingFailure: false); a later reconcile bills it.
+      const result = await insertPropertyWithBilling(supabase, connection.user_id as string, row, {
+        rollbackOnBillingFailure: false,
+      });
+      if (result.status === 'limit') {
+        console.warn('Hospitable Connect webhook: property skipped, plan property limit reached:', {
+          userId: connection.user_id,
+          propertyId: String(propertyId),
+          max: result.allowance.max,
+        });
+      } else if (result.status === 'error') {
+        console.error('Hospitable Connect webhook: property insert failed:', result.error);
+      }
+    }
   }
 }
 

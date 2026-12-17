@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown, FolderArchive, Car } from "lucide-react";
+import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown, FolderArchive, Car, ClipboardCheck, CalendarClock } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { SHOW_PARTNERS } from "@/lib/feature-flags";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -104,6 +104,7 @@ function useNavSections(): NavSection[] {
           { href: "/dashboard/reconciliation", label: "1099-K", icon: Scale, badge: 0 },
           { href: "/dashboard/nec", label: "1099-NEC", icon: Users, badge: 0 },
           { href: "/dashboard/occupancy-tax", label: "Occupancy tax", icon: Landmark, badge: 0 },
+          { href: "/dashboard/permits", label: "Permits", icon: ClipboardCheck, badge: 0 },
           { href: "/dashboard/cpa-package", label: "CPA package", icon: FolderArchive, badge: 0, feature: 'cpa-package' },
         ],
       },
@@ -113,6 +114,7 @@ function useNavSections(): NavSection[] {
         collapsible: true,
         items: [
           { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3, badge: 0 },
+          { href: "/dashboard/cash-flow", label: "Cash flow", icon: CalendarClock, badge: 0 },
           { href: "/dashboard/reports", label: "Reports", icon: FileText, badge: 0, feature: 'reports' },
           { href: "/dashboard/benchmarking", label: "Benchmarking", icon: GitCompareArrows, badge: 0, feature: 'benchmarking' },
           { href: "/dashboard/ask", label: "Ask AI", icon: MessageSquare, badge: 0, feature: 'ask-ai' },

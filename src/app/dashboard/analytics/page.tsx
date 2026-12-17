@@ -20,6 +20,7 @@ import { netPayout } from "@/lib/profit";
 import { isCashExpense } from "@/lib/expense-categories";
 
 import { PageHeader } from "@/components/page-header";
+import { BookingEconomicsView } from "@/components/booking-economics-view";
 function formatMonthLabel(ym: string): string {
   const [y, m] = ym.split('-');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -32,6 +33,7 @@ export default function AnalyticsPage() {
   const [dateRange, setDateRange] = useState("12");
   const [propertyFilter, setPropertyFilter] = useState("all");
   const [utilityFilter, setUtilityFilter] = useState("all");
+  const [tab, setTab] = useState<"overview" | "bookings">("overview");
   const { properties, expenses, revenue, loading } = useDashboardData();
 
   // Transform real expenses into MonthlyBill format for charts
@@ -165,10 +167,36 @@ export default function AnalyticsPage() {
     );
   }
 
+  const tabs = (
+    <div role="tablist" aria-label="Analytics view" className="inline-flex rounded-xl border border-gray-200 bg-white p-1">
+      {([["overview", "Overview"], ["bookings", "Bookings"]] as const).map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={tab === key}
+          onClick={() => setTab(key)}
+          className={`px-4 py-2 text-sm rounded-lg min-h-[40px] transition-colors ${tab === key ? "bg-teal-50 text-teal-700 font-medium" : "text-gray-600 hover:bg-gray-50"}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (tab === "bookings") {
+    return (
+      <div className="space-y-6 sm:space-y-10">
+        <PageHeader title="Analytics" subtitle="Profit per booking across your properties" actions={tabs} />
+        <BookingEconomicsView properties={properties} expenses={expenses} revenue={revenue} />
+      </div>
+    );
+  }
+
   if (expenses.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Analytics" subtitle="Spending insights across your properties" />
+        <PageHeader title="Analytics" subtitle="Spending insights across your properties" actions={tabs} />
         <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
           <BarChart3 className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="text-gray-500 text-sm">No expense data yet</p>
@@ -184,12 +212,15 @@ export default function AnalyticsPage() {
         title="Analytics"
         subtitle="Spending insights across your properties"
         actions={
-        <AnalyticsFilters
-          dateRange={dateRange} setDateRange={setDateRange}
-          propertyFilter={propertyFilter} setPropertyFilter={setPropertyFilter}
-          utilityFilter={utilityFilter} setUtilityFilter={setUtilityFilter}
-          properties={propertyList}
-        />
+        <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:items-center">
+          {tabs}
+          <AnalyticsFilters
+            dateRange={dateRange} setDateRange={setDateRange}
+            propertyFilter={propertyFilter} setPropertyFilter={setPropertyFilter}
+            utilityFilter={utilityFilter} setUtilityFilter={setUtilityFilter}
+            properties={propertyList}
+          />
+        </div>
         }
       />
 

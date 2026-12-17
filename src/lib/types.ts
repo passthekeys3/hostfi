@@ -75,6 +75,29 @@ export interface MileageTrip {
   updated_at: string;
 }
 
+export type PermitType = 'STR permit' | 'business license' | 'TOT registration' | 'other';
+
+/** A city/county permit, license or registration for a property. */
+export interface PropertyPermit {
+  id: string;
+  user_id: string;
+  property_id: string;
+  jurisdiction: string;
+  permit_type: PermitType;
+  permit_number: string | null;
+  /** YYYY-MM-DD */
+  issued_on: string | null;
+  /** YYYY-MM-DD */
+  expires_on: string | null;
+  renewal_fee: number | null;
+  renewal_url: string | null;
+  notes: string | null;
+  /** Reminder threshold (60, 30, 7 or 0 days before expiry) last emailed; null if none yet. */
+  last_reminder_days: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export type ParticipationPerson = 'self' | 'spouse' | 'other';
 
 export type ParticipationCategory =
@@ -222,6 +245,12 @@ export interface AlertPreferences {
   new_parsed_enabled: boolean;
   email_notifications: boolean;
   push_notifications: boolean;
+  /** Addresses alert emails go to. */
+  recipients: string[];
+  /** Per-alert settings, keyed by alert type, e.g. { anomaly: { enabled: true } }. */
+  alert_types: Record<string, { enabled: boolean; frequency?: string; day?: string; time?: string }>;
+  /** False when the user turned alerts off; sendAlertEmail skips inactive rows. */
+  active: boolean;
   created_at: string;
   updated_at: string;
 }
