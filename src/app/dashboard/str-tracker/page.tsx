@@ -355,7 +355,7 @@ function StrTrackerContent() {
 
 export default function StrTrackerPage() {
   return (
-    <UpgradeGate feature="tax-prep">
+    <UpgradeGate feature="tax-prep" label="The STR tax tracker">
       <StrTrackerContent />
     </UpgradeGate>
   );

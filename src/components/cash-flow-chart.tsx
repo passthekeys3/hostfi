@@ -10,7 +10,8 @@ function shortDate(date: string): string {
 }
 
 function fmt(n: number) {
-  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  const abs = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return (n < 0 ? "-$" : "$") + abs;
 }
 
 /** Daily running total for the forecast window. */

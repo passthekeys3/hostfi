@@ -129,7 +129,8 @@ export default function MileagePage() {
       {note && <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{note}</p>}
 
       <TripForm
-        key={editing ? `edit-${editing.id}-${formKey}` : `new-${formKey}`}
+        // Remount once properties load so the Property select defaults to the first one.
+        key={editing ? `edit-${editing.id}-${formKey}` : `new-${formKey}-${dataLoading ? "loading" : "ready"}`}
         initial={editing ?? emptyTripForm(taxProperties[0]?.id ?? "", today)}
         properties={taxProperties}
         maxDate={maxDate}
