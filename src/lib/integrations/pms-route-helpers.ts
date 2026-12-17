@@ -9,7 +9,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { authenticateRequest } from '@/lib/auth';
-import { canAccessFeature, PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
+import { canAccessFeature, type Plan } from '@/lib/feature-gates';
+import { getUserAllowance, reconcileBillingBestEffort, type UserAllowance } from '@/lib/property-billing';
 import { encryptCredentials } from '@/lib/crypto';
 
 /** Service-role Supabase client (no extra auth options), or null when env is missing. */
@@ -144,11 +145,27 @@ export async function loadPmsCredentials(
   return { rawCreds };
 }
 
-/** Max properties allowed for the user's plan. */
-export async function getUserPropertyLimit(supabase: ServiceClient, userId: string) {
-  const { data: profile } = await supabase.from('profiles').select('plan').eq('id', userId).single();
-  const userPlan = (profile?.plan || 'free') as Plan;
-  return PROPERTY_LIMITS[userPlan];
+/**
+ * The user's property allowance (`max` is the most properties they may have; `billable` means
+ * properties above the included count are charged on their Stripe subscription).
+ */
+export async function getUserPropertyAllowance(supabase: ServiceClient, userId: string): Promise<UserAllowance> {
+  return getUserAllowance(supabase, userId);
+}
+
+/**
+ * Call once at the end of a PMS property sync. When properties were inserted and the account
+ * is billable, bring the Stripe extra-property line in line with the new count. Best effort:
+ * a Stripe failure is logged and never fails the sync (the next subscription event retries it).
+ */
+export async function reconcileBillingAfterPmsImport(
+  supabase: ServiceClient,
+  userId: string,
+  allowance: Pick<UserAllowance, 'billable'>,
+  importedCount: number,
+): Promise<void> {
+  if (importedCount <= 0 || !allowance.billable) return;
+  await reconcileBillingBestEffort(supabase, userId);
 }
 
 /** Stamp last_synced_at on the user's connection for `provider`. */
