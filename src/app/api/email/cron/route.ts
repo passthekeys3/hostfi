@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendEmail } from '@/lib/email';
 import { unsubscribeLinks } from '@/lib/unsubscribe-token';
-import { tipsEmail, checkInEmail, weeklyDigestEmail, monthlyReportEmail } from '@/lib/email-templates';
+import { tipsEmail, checkInEmail, weeklyDigestEmail, monthlyPnLEmail } from '@/lib/email-templates';
+import {
+  MONTHLY_PNL_PREF,
+  canUseReports,
+  isEmptyPnL,
+  isMonthlyPnLEnabled,
+  loadMonthlyPnL,
+  monthlyPnLCsv,
+  monthlyPnLCsvFilename,
+  previousMonth,
+} from '@/lib/report-email';
 import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
 /**
  * POST /api/email/cron
  * Called by scheduled jobs to send onboarding and digest emails.
  * 
- * Body: { type: 'tips' | 'check-in' | 'weekly-digest' }
+ * Body: { type: 'tips' | 'check-in' | 'weekly-digest' | 'monthly-report' }
  * Auth: CRON_SECRET header
  */
 type EmailPrefs = Record<string, boolean>;
@@ -237,125 +247,45 @@ async function handleCron(type: string) {
       }
 
       case 'monthly-report': {
-        // Find all users with at least 1 property
-        const { data: monthlyProfiles } = await supabase
+        // Opt-in monthly P&L: only users who turned on email_monthly_pnl, on a plan that includes Reports.
+        const { data: optedIn } = await supabase
           .from('profiles')
-          .select('id, full_name, email, email_preferences')
-          .not('email', 'is', null);
+          .select('id, full_name, email, plan, email_preferences')
+          .not('email', 'is', null)
+          .eq(`email_preferences->>${MONTHLY_PNL_PREF}`, 'true');
 
-        if (!monthlyProfiles) break;
+        if (!optedIn) break;
 
-        // Previous month date range
-        const now = new Date();
-        const firstOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-        const firstOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const monthName = firstOfLastMonth.toLocaleString('en-US', { month: 'long', year: 'numeric' });
-        const monthStart = firstOfLastMonth.toISOString().split('T')[0];
-        const monthEnd = new Date(firstOfThisMonth.getTime() - 1).toISOString().split('T')[0];
+        const { year, month } = previousMonth(new Date());
 
-        // Also get the month before for MoM comparison
-        const firstOfTwoMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-        const prevMonthStart = firstOfTwoMonthsAgo.toISOString().split('T')[0];
-        const prevMonthEnd = new Date(firstOfLastMonth.getTime() - 1).toISOString().split('T')[0];
-
-        for (const profile of monthlyProfiles) {
-          // Get properties
-          const { data: userProps } = await supabase
-            .from('properties')
-            .select('id, name')
-            .eq('user_id', profile.id);
-
-          if (!userProps || userProps.length === 0 || !isEmailEnabled(profile.email_preferences as EmailPrefs, 'email_monthly_report')) { skipped++; continue; }
-
-          // Get this month's expenses
-          const { data: monthExpenses } = await supabase
-            .from('expenses')
-            .select('amount, category, description, property_id')
-            .eq('user_id', profile.id)
-            .gte('date', monthStart)
-            .lte('date', monthEnd)
-            .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
-
-          // Get this month's revenue (use date column so manual revenue without check_in is included)
-          const { data: monthRevenue } = await supabase
-            .from('revenue')
-            .select('amount, property_id')
-            .eq('user_id', profile.id)
-            .gte('date', monthStart)
-            .lte('date', monthEnd);
-
-          // Get previous month's expenses for MoM
-          const { data: prevExpenses } = await supabase
-            .from('expenses')
-            .select('amount')
-            .eq('user_id', profile.id)
-            .gte('date', prevMonthStart)
-            .lte('date', prevMonthEnd)
-            .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
-
-          if ((!monthExpenses || monthExpenses.length === 0) && (!monthRevenue || monthRevenue.length === 0)) {
+        for (const profile of optedIn) {
+          if (!profile.email || !isMonthlyPnLEnabled(profile.email_preferences) || !canUseReports(profile.plan)) {
             skipped++;
             continue;
           }
 
-          const totalSpend = (monthExpenses || []).reduce((s, e) => s + Number(e.amount), 0);
-          const totalRevenue = (monthRevenue || []).reduce((s, r) => s + Number(r.amount), 0);
-          const prevTotalSpend = (prevExpenses || []).reduce((s, e) => s + Number(e.amount), 0);
+          try {
+            const pnl = await loadMonthlyPnL(supabase, profile.id, year, month);
+            if (isEmptyPnL(pnl)) { skipped++; continue; }
 
-          // Category breakdown
-          const catTotals: Record<string, number> = {};
-          for (const e of (monthExpenses || [])) {
-            catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount);
+            const unsub = unsubscribeLinks(profile.id);
+            const template = monthlyPnLEmail(profile.full_name || '', pnl, {
+              unsubscribeUrl: unsub.unsubscribeUrl,
+              csvAttached: true,
+            });
+            const ok = await sendEmail({
+              to: profile.email,
+              subject: template.subject,
+              html: template.htmlBody,
+              tag: 'monthly-pnl',
+              headers: unsub.headers,
+              attachments: [{ name: monthlyPnLCsvFilename(pnl), content: monthlyPnLCsv(pnl), contentType: 'text/csv' }],
+            });
+            if (ok) sent++; else skipped++;
+          } catch (err) {
+            console.error('[email/cron] monthly-report failed for a user:', err);
+            skipped++;
           }
-          const categoryBreakdown = Object.entries(catTotals)
-            .sort((a, b) => b[1] - a[1])
-            .map(([category, amount]) => ({
-              category,
-              amount,
-              percent: totalSpend > 0 ? (amount / totalSpend) * 100 : 0,
-            }));
-
-          // Property breakdown
-          const propertyBreakdown = userProps.map(p => {
-            const pExpenses = (monthExpenses || []).filter(e => e.property_id === p.id).reduce((s, e) => s + Number(e.amount), 0);
-            const pRevenue = (monthRevenue || []).filter(r => r.property_id === p.id).reduce((s, r) => s + Number(r.amount), 0);
-            return { name: p.name, expenses: pExpenses, revenue: pRevenue, net: pRevenue - pExpenses };
-          });
-
-          // Top expense
-          const sorted = [...(monthExpenses || [])].sort((a, b) => Number(b.amount) - Number(a.amount));
-          const topExpense = sorted[0] ? {
-            description: sorted[0].description || sorted[0].category,
-            amount: Number(sorted[0].amount),
-            property: userProps.find(p => p.id === sorted[0].property_id)?.name || 'Unknown',
-          } : null;
-
-          // MoM change
-          const momChange = prevTotalSpend > 0 ? ((totalSpend - prevTotalSpend) / prevTotalSpend) * 100 : null;
-
-          const unsub = unsubscribeLinks(profile.id);
-          const template = monthlyReportEmail(profile.full_name || '', {
-            month: monthName,
-            totalSpend,
-            totalRevenue,
-            netIncome: totalRevenue - totalSpend,
-            expenseCount: (monthExpenses || []).length,
-            propertyCount: userProps.length,
-            categoryBreakdown,
-            propertyBreakdown,
-            momChange,
-            anomalies: [],
-            topExpense,
-          }, { unsubscribeUrl: unsub.unsubscribeUrl });
-
-          await sendEmail({
-            to: profile.email,
-            subject: template.subject,
-            html: template.htmlBody,
-            tag: 'monthly-report',
-            headers: unsub.headers,
-          });
-          sent++;
         }
         break;
       }
