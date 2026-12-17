@@ -5,9 +5,10 @@ import {
   billOverdueEmail,
   weeklyDigestEmail,
   monthlyReportEmail,
+  permitExpiringEmail,
 } from '@/lib/email-templates/alerts';
 
-export type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'monthly_report';
+export type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'monthly_report' | 'permit_expiring';
 
 export const ALERT_TYPES: readonly AlertType[] = [
   'anomaly',
@@ -15,6 +16,7 @@ export const ALERT_TYPES: readonly AlertType[] = [
   'bill_overdue',
   'weekly_digest',
   'monthly_report',
+  'permit_expiring',
 ];
 
 interface AlertTypeConfig {
@@ -22,6 +24,26 @@ interface AlertTypeConfig {
   frequency?: string;
   day?: string;
   time?: string;
+}
+
+/**
+ * Alert types that are on unless the user switched them off. The alert settings
+ * screen does not list these yet, so requiring an explicit opt-in would mean
+ * nobody ever receives them.
+ */
+const DEFAULT_ON: readonly AlertType[] = ['permit_expiring'];
+
+/**
+ * Whether an alert type is enabled in the user's saved settings. Types in
+ * DEFAULT_ON count as enabled when they have no entry, and may be saved as
+ * `{ enabled }` or a bare boolean. Every other type needs an explicit
+ * `{ enabled: true }`, as before.
+ */
+function isAlertEnabled(config: AlertTypeConfig | boolean | undefined, alertType: AlertType): boolean {
+  if (!DEFAULT_ON.includes(alertType)) return typeof config === 'object' && config !== null && Boolean(config.enabled);
+  if (config === undefined || config === null) return true;
+  if (typeof config === 'boolean') return config;
+  return config.enabled !== false;
 }
 
 export interface SendAlertResult {
@@ -100,10 +122,9 @@ export async function sendAlertEmail(
   }
 
   // Check if this alert type is enabled
-  const alertTypes = prefs.alert_types as Record<string, AlertTypeConfig>;
-  const alertConfig = alertTypes[alertType];
+  const alertTypes = (prefs.alert_types ?? {}) as Record<string, AlertTypeConfig | boolean>;
 
-  if (!alertConfig?.enabled) {
+  if (!isAlertEnabled(alertTypes[alertType], alertType)) {
     return { sent: false, reason: 'Alert type disabled' };
   }
 
@@ -125,6 +146,9 @@ export async function sendAlertEmail(
       break;
     case 'monthly_report':
       emailContent = monthlyReportEmail(data as Parameters<typeof monthlyReportEmail>[0]);
+      break;
+    case 'permit_expiring':
+      emailContent = permitExpiringEmail(data as Parameters<typeof permitExpiringEmail>[0]);
       break;
     default:
       return { sent: false, error: `Unknown alert type: ${alertType}` };
