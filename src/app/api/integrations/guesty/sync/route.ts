@@ -6,6 +6,8 @@ import {
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
   markPmsSynced,
+  isCredentialRejection,
+  markPmsNeedsReconnect,
 } from '@/lib/integrations/pms-route-helpers';
 import {
   getGuestyToken,
@@ -37,7 +39,9 @@ export async function POST(request: NextRequest) {
       guestyToken = await getGuestyToken(client_id, client_secret);
     } catch (error) {
       console.error('Guesty authentication failed:', error);
-      return NextResponse.json({ error: 'Guesty authentication failed. Please reconnect.' }, { status: 401 });
+      // A rejected client id or secret will not fix itself: stop the daily retry and ask the host to reconnect.
+      if (isCredentialRejection(error)) await markPmsNeedsReconnect(supabase, userId, 'guesty');
+      return NextResponse.json({ error: 'Guesty authentication failed. Please reconnect.', reconnect: true }, { status: 401 });
     }
 
     const allowance = await getUserPropertyAllowance(supabase, userId);

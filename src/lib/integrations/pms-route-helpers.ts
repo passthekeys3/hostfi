@@ -168,6 +168,35 @@ export async function reconcileBillingAfterPmsImport(
   await reconcileBillingBestEffort(supabase, userId);
 }
 
+/**
+ * True when a provider rejected the saved credentials for good: the host has to reconnect, and
+ * retrying changes nothing. Rate limits, 5xx and network errors are NOT rejections, and neither
+ * is a 404 (that points at our request, not the host's key). Matches the error messages thrown by
+ * the Guesty, Hostaway, Lodgify and Hospitable clients.
+ */
+export function isCredentialRejection(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  return (
+    /token error \((400|401|403)\)/.test(message) ||          // Guesty, Hostaway: invalid client id / secret
+    /Lodgify API error \((401|403)\b/.test(message) ||        // Lodgify: key rejected
+    /refresh token expired/.test(message) ||                    // Hospitable: 90-day refresh token ran out
+    /token refresh failed \((400|401)\)/.test(message)         // Hospitable: refresh token no longer valid
+  );
+}
+
+/**
+ * Stop syncing a connection whose credentials the provider rejected. The daily cron only picks up
+ * status 'connected' + active, and the Integrations page shows an inactive connection as not
+ * connected, so the host sees "Connect" again instead of a sync that fails every day.
+ */
+export async function markPmsNeedsReconnect(supabase: ServiceClient, userId: string, provider: string) {
+  const { error } = await supabase.from('integration_connections')
+    .update({ status: 'expired', active: false })
+    .eq('user_id', userId)
+    .eq('provider', provider);
+  if (error) console.error(`[${provider}] Could not mark the connection as needing a reconnect:`, error);
+}
+
 /** Stamp last_synced_at on the user's connection for `provider`. */
 export async function markPmsSynced(supabase: ServiceClient, userId: string, provider: string) {
   await supabase.from('integration_connections').update({ last_synced_at: new Date().toISOString() })
