@@ -17,7 +17,7 @@ import {
   tripMiles,
   tripsInYear,
 } from "@/lib/mileage";
-import { CPA_NOTE, todayString } from "@/lib/str-loophole";
+import { CPA_NOTE, localDateString } from "@/lib/str-loophole";
 import type { MileageTrip } from "@/lib/types";
 
 const milesText = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
@@ -53,7 +53,7 @@ export default function MileagePage() {
   const summary = useMemo(() => mileageForYear(trips, year), [trips, year]);
 
   const loading = dataLoading || tripsLoading;
-  const today = todayString();
+  const today = localDateString();
 
   const submit = async (values: TripFormValues) => {
     setSaving(true);

@@ -98,6 +98,17 @@ export interface PropertyPermit {
   updated_at: string;
 }
 
+export type DepreciationConventionChoice = 'half_year' | 'mid_quarter';
+
+export interface DepreciationConventionRow {
+  id: string;
+  user_id: string;
+  tax_year: number;
+  convention: DepreciationConventionChoice;
+  created_at: string;
+  updated_at: string;
+}
+
 export type ParticipationPerson = 'self' | 'spouse' | 'other';
 
 export type ParticipationCategory =

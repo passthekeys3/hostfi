@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   MACRS_HALF_YEAR_TABLES,
+  conventionFor,
+  electionsFromRows,
+  macrsPercentages,
+  midQuarterFirstYearFraction,
+  quarterOfMonth,
   averageStayNights,
   bonusAvailable,
   bonusPercentFor,
@@ -413,5 +418,137 @@ describe('worksheet exports', () => {
     expect(html).toContain('&lt;b&gt;Beach&lt;/b&gt;');
     expect(html).toContain('mid-quarter convention may apply');
     expect(html).toContain('20000.00');
+  });
+});
+
+describe('generic MACRS percentages', () => {
+  it('reproduces the 5 and 7-year half-year tables exactly with a 0.5 first-year fraction', () => {
+    expect(macrsPercentages(5, 0.5)).toEqual(MACRS_HALF_YEAR_TABLES[5]);
+    expect(macrsPercentages(7, 0.5)).toEqual(MACRS_HALF_YEAR_TABLES[7]);
+  });
+
+  it('matches the 15-year half-year table to within the table\'s own rounding', () => {
+    const computed = macrsPercentages(15, 0.5);
+    expect(computed).toHaveLength(16);
+    computed.forEach((pct, i) => expect(Math.abs(pct - MACRS_HALF_YEAR_TABLES[15][i])).toBeLessThanOrEqual(0.011));
+  });
+
+  it('maps months to quarters and quarters to first-year fractions', () => {
+    expect([1, 3, 4, 6, 7, 9, 10, 12].map(quarterOfMonth)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    expect([1, 2, 3, 4].map(midQuarterFirstYearFraction)).toEqual([3.5 / 4, 2.5 / 4, 1.5 / 4, 0.5 / 4]);
+  });
+
+  it('5-year 200DB mid-quarter, Q4 (IRS Table A-5)', () => {
+    expect(macrsPercentages(5, midQuarterFirstYearFraction(4))).toEqual([5.0, 38.0, 22.8, 13.68, 10.94, 9.58]);
+  });
+
+  it('5-year 200DB mid-quarter, Q1 (IRS Table A-2)', () => {
+    expect(macrsPercentages(5, midQuarterFirstYearFraction(1))).toEqual([35.0, 26.0, 15.6, 11.01, 11.01, 1.38]);
+  });
+
+  it('7-year 200DB mid-quarter, Q4', () => {
+    expect(macrsPercentages(7, midQuarterFirstYearFraction(4))).toEqual([3.57, 27.55, 19.68, 14.06, 10.04, 8.73, 8.73, 7.64]);
+  });
+
+  it('every mid-quarter table adds to 100', () => {
+    for (const life of [5, 7, 15] as const) {
+      for (const q of [1, 2, 3, 4]) {
+        const total = macrsPercentages(life, midQuarterFirstYearFraction(q)).reduce((sum, n) => sum + Math.round(n * 100), 0);
+        expect(total).toBe(10000);
+      }
+    }
+  });
+
+  it('15-year uses 150DB: Q4 first year is 150%/15 x 0.5/4', () => {
+    expect(macrsPercentages(15, midQuarterFirstYearFraction(4))[0]).toBe(1.25);
+  });
+});
+
+describe('mid-quarter election', () => {
+  const mq = { 2025: 'mid_quarter' as const };
+
+  it('leaves half-year results unchanged with no election, or an election for another year', () => {
+    const a = asset({ cost_basis: 10000, placed_in_service: '2025-11-01' });
+    const base = scheduleForAsset(a);
+    expect(scheduleForAsset(a, {})).toEqual(base);
+    expect(scheduleForAsset(a, { 2024: 'mid_quarter' })).toEqual(base);
+    expect(scheduleForAsset(a, { 2025: 'half_year' })).toEqual(base);
+    expect(base.map(r => r.regular)).toEqual([2000, 3200, 1920, 1152, 1152, 576]);
+  });
+
+  it('uses the quarter of the placed-in-service date', () => {
+    const q4 = scheduleForAsset(asset({ cost_basis: 10000, placed_in_service: '2025-11-01' }), mq);
+    expect(q4.map(r => r.regular)).toEqual([500, 3800, 2280, 1368, 1094, 958]);
+    const q1 = scheduleForAsset(asset({ cost_basis: 10000, placed_in_service: '2025-02-10' }), mq);
+    expect(q1.map(r => r.regular)).toEqual([3500, 2600, 1560, 1101, 1101, 138]);
+  });
+
+  it('7-year property in Q4', () => {
+    const rows = scheduleForAsset(asset({ cost_basis: 10000, recovery_years: 7, placed_in_service: '2025-12-31' }), mq);
+    expect(rows.map(r => r.regular)).toEqual([357, 2755, 1968, 1406, 1004, 873, 873, 764]);
+    expect(sumCents(rows)).toBe(1000000);
+  });
+
+  it('15-year property uses 150DB mid-quarter and adds up exactly', () => {
+    const rows = scheduleForAsset(asset({ cost_basis: 12345.67, recovery_years: 15, asset_class: 'land_improvement', placed_in_service: '2025-08-01' }), mq);
+    expect(rows).toHaveLength(16);
+    expect(sumCents(rows)).toBe(1234567);
+  });
+
+  it('takes bonus off the basis first', () => {
+    const a = asset({ cost_basis: 10000, placed_in_service: '2025-11-01', bonus: true });
+    const rows = scheduleForAsset(a, mq); // 100% bonus
+    expect(rows[0].bonus).toBe(10000);
+    expect(rows.every(r => r.regular === 0)).toBe(true);
+    const partial = scheduleForAsset({ ...a, placed_in_service: '2024-11-01' }, { 2024: 'mid_quarter' }); // 60% bonus
+    expect(partial[0].bonus).toBe(6000);
+    expect(partial[0].regular).toBe(200); // 5% of the 4000 left
+    expect(sumCents(partial)).toBe(1000000);
+  });
+
+  it('does not touch 27.5 or 39-year property', () => {
+    const b = asset({ asset_class: 'building', cost_basis: 300000, recovery_years: 27.5, placed_in_service: '2025-11-01' });
+    expect(scheduleForAsset(b, mq)).toEqual(scheduleForAsset(b));
+    expect(conventionFor(27.5, '2025-11-01', mq)).toBe('MM');
+  });
+
+  it('uses the mid-quarter share of the year when disposed', () => {
+    const rows = scheduleForAsset(asset({ cost_basis: 10000, placed_in_service: '2025-02-10', disposed_on: '2026-08-15' }), mq);
+    expect(rows).toHaveLength(2);
+    expect(rows[1].regular).toBe(Math.round((2600 * 5) / 8)); // Q3: 2.5/4 of the year
+  });
+
+  it('labels the convention', () => {
+    expect(conventionFor(5, '2025-11-01')).toBe('HY');
+    expect(conventionFor(5, '2025-11-01', mq)).toBe('MQ');
+    expect(conventionFor(5, '2026-01-01', mq)).toBe('HY');
+  });
+
+  it('year totals follow the election, and the warning is replaced by the election state', () => {
+    const assets = [
+      asset({ id: 'a', cost_basis: 5000, placed_in_service: '2024-02-01' }),
+      asset({ id: 'b', cost_basis: 5000, property_id: 'p2', placed_in_service: '2024-11-01' }),
+    ];
+    const hy = depreciationForYear(assets, 2024);
+    expect(hy.warnings).toHaveLength(1);
+    expect(hy.midQuarterYears).toMatchObject([{ year: 2024, elected: false }]);
+    const elected = depreciationForYear(assets, 2024, { 2024: 'mid_quarter' });
+    expect(elected.warnings).toEqual([]);
+    expect(elected.midQuarterYears).toMatchObject([{ year: 2024, elected: true }]);
+    expect(elected.midQuarterYears[0].message).toContain('MQ');
+    expect(elected.byAsset.b.regular).toBe(250);
+    expect(elected.byAsset.a.regular).toBe(1750);
+    expect(elected.total).toBe(2000);
+  });
+
+  it('lets the host elect a year that has no warning from HostFi data', () => {
+    const assets = [asset({ id: 'a', cost_basis: 10000, placed_in_service: '2024-02-01' })];
+    expect(depreciationForYear(assets, 2024, { 2024: 'mid_quarter' }).midQuarterYears).toMatchObject([{ year: 2024, elected: true }]);
+  });
+
+  it('turns rows into a year map and ignores bad values', () => {
+    expect(electionsFromRows([{ tax_year: 2025, convention: 'mid_quarter' }, { tax_year: '2024', convention: 'half_year' }, { tax_year: 2023, convention: 'bogus' }]))
+      .toEqual({ 2025: 'mid_quarter', 2024: 'half_year' });
+    expect(electionsFromRows(null)).toEqual({});
   });
 });

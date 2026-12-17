@@ -56,7 +56,7 @@ function StatusBadge({ section }: { section: SectionStatus }) {
 
 function CpaPackageContent() {
   const { properties, expenses, revenue, loading: dataLoading } = useDashboardData();
-  const { assets, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
+  const { assets, conventions, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
   const { entries, loading: hoursLoading, error: hoursError } = useParticipationHours();
   const { trips: mileageTrips, loading: mileageLoading, error: mileageError } = useMileageTrips();
   const { plan, loading: planLoading } = usePlan();
@@ -182,6 +182,7 @@ function CpaPackageContent() {
       expenses,
       revenue,
       assets,
+      conventions,
       participation: entries,
       mileage: mileageTrips,
       reconciliations,
@@ -190,7 +191,7 @@ function CpaPackageContent() {
       occupancyRemittances: extra.remittances,
       occupancyCadence: cadence,
     };
-  }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, entries, mileageTrips, cadence]);
+  }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, conventions, entries, mileageTrips, cadence]);
 
   const pkg = useMemo(() => (packageInput ? buildCpaPackage(packageInput) : null), [packageInput]);
 
