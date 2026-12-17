@@ -3,11 +3,11 @@
  * 
  * Auth: OAuth2 client credentials
  * Base URL: https://api.hostaway.com/v1
- * Token endpoint: https://api.hostaway.com/accessTokens
+ * Token endpoint: https://api.hostaway.com/v1/accessTokens
  * Docs: https://api.hostaway.com/documentation
  */
 
-const HOSTAWAY_TOKEN_URL = 'https://api.hostaway.com/accessTokens';
+const HOSTAWAY_TOKEN_URL = 'https://api.hostaway.com/v1/accessTokens';
 const HOSTAWAY_API_BASE = 'https://api.hostaway.com/v1';
 
 // Per-credential token cache (keyed by account_id)

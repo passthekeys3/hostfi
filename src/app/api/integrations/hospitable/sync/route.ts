@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { authenticateRequest } from '@/lib/auth';
 import {
   getServiceClient,
   resolveSyncUserId,
@@ -7,6 +6,8 @@ import {
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
   markPmsSynced,
+  isCredentialRejection,
+  markPmsNeedsReconnect,
 } from '@/lib/integrations/pms-route-helpers';
 import {
   fetchProperties,
@@ -22,11 +23,13 @@ import {
 import { encryptCredentials } from '@/lib/crypto';
 
 export async function POST(request: NextRequest) {
+  let syncUserId: string | null = null;
   try {
     // Support both user auth and cron auth
     const resolved = await resolveSyncUserId(request);
     if ('response' in resolved) return resolved.response;
     const userId = resolved.userId;
+    syncUserId = userId;
 
     const supabase = getServiceClient();
     if (!supabase) {
@@ -293,24 +296,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof NextResponse) return error;
     console.error('Hospitable sync error:', error);
-    const message = error instanceof Error ? error.message : '';
-
-    // If refresh token expired, mark connection as needing reconnect
-    if (message.includes('refresh token expired')) {
-      const supabase2 = getServiceClient();
-      if (supabase2) {
-        // Try to get userId from the error context
-        try {
-          const session = await authenticateRequest();
-          if (session.authenticated) {
-            await supabase2
-              .from('integration_connections')
-              .update({ status: 'expired', active: false })
-              .eq('user_id', session.userId)
-              .eq('provider', 'hospitable');
-          }
-        } catch { /* best effort */ }
-      }
+    // The refresh token ran out or was rejected: stop the daily retry and ask the host to reconnect.
+    // This also covers the cron run, which has no signed-in session, so the user id comes from the request.
+    if (syncUserId && isCredentialRejection(error)) {
+      const svc = getServiceClient();
+      if (svc) await markPmsNeedsReconnect(svc, syncUserId, 'hospitable');
       return NextResponse.json({ error: 'Hospitable connection expired. Please reconnect.', reconnect: true }, { status: 401 });
     }
 

@@ -6,6 +6,8 @@ import {
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
   markPmsSynced,
+  isCredentialRejection,
+  markPmsNeedsReconnect,
 } from '@/lib/integrations/pms-route-helpers';
 import {
   getHostawayToken,
@@ -18,11 +20,13 @@ import {
 } from '@/lib/integrations/hostaway';
 
 export async function POST(request: NextRequest) {
+  let syncUserId: string | null = null;
   try {
     // Support cron-triggered sync (X-Cron-User-Id header)
     const resolved = await resolveSyncUserId(request);
     if ('response' in resolved) return resolved.response;
     const userId = resolved.userId;
+    syncUserId = userId;
 
     const supabase = getServiceClient();
     if (!supabase) return NextResponse.json({ error: 'Not configured' }, { status: 500 });
@@ -149,6 +153,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof NextResponse) return error;
     console.error('Hostaway sync error:', error);
+    if (syncUserId && isCredentialRejection(error)) {
+      const svc = getServiceClient();
+      if (svc) await markPmsNeedsReconnect(svc, syncUserId, 'hostaway');
+      return NextResponse.json({ error: 'Hostaway rejected the saved credentials. Please reconnect.', reconnect: true }, { status: 401 });
+    }
     return NextResponse.json({ error: 'Sync failed' }, { status: 500 });
   }
 }
