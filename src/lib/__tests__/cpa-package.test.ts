@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RECEIPT_REQUIRED_AMOUNT, buildCpaPackage, ledgerScheduleELine, needsReceipt, type CpaPackageInput } from '../cpa-package';
+import { RECEIPT_REQUIRED_AMOUNT, buildCpaPackage, ledgerReceiptCell, ledgerScheduleELine, needsReceipt, type CpaPackageInput } from '../cpa-package';
 import { reconciliationCsv, reconcilePlatforms } from '../payout-reconciliation';
 import type { DepreciationAsset, Expense, MileageTrip, ParticipationEntry, Property } from '../types';
 
@@ -322,5 +322,60 @@ describe('mileage', () => {
   it('escapes the mileage summary line', () => {
     const evil = { ...full, properties: [prop('p1', '<b>x</b>')], mileage: [trip()] };
     expect(file(evil, 'summary.html')).not.toContain('<b>x</b>');
+  });
+});
+
+describe('receipt files in the package', () => {
+  const stored = exp({ id: 'r1', amount: 500, receipt_url: 'u/r1/1-scan.pdf', vendor: 'Home Depot' });
+  const zipPath = 'receipts/Beach_house/2025-03-01_Home_Depot_500.00.pdf';
+  const inclusion = { zipPaths: { r1: zipPath }, failedCount: 0, skippedForSizeCount: 0, capHit: false, capBytes: 200 * 1024 * 1024, totalBytes: 10 };
+
+  it('without receipts fetched: the ledger says the file is in HostFi only and nothing is flagged', () => {
+    const input = { ...empty, expenses: [stored] };
+    const csv = file(input, 'ledgers/expenses-2025.csv');
+    expect(csv).toContain('"attached in HostFi (not in this ZIP)"');
+    expect(buildCpaPackage(input).openItems.find(i => i.id === 'missing-receipts')).toBeUndefined();
+  });
+
+  it('with receipts: the ledger says attached with the ZIP path', () => {
+    const input = { ...empty, expenses: [stored], receipts: inclusion };
+    const csv = file(input, 'ledgers/expenses-2025.csv');
+    expect(csv).toContain(`"attached (${zipPath})"`);
+    const readme = buildCpaPackage(input).files.find(f => f.path.endsWith('README.txt'))!.content;
+    expect(readme).toContain('receipts/ holds 1 receipt file');
+    expect(readme).not.toContain('SIZE LIMIT');
+    expect(buildCpaPackage(input).openItems.find(i => i.id === 'receipts-not-in-zip')).toBeUndefined();
+  });
+
+  it('only open items for expenses of $75 or more without a file', () => {
+    const input = {
+      ...empty,
+      expenses: [
+        stored,
+        exp({ id: 'big', amount: 75 }),
+        exp({ id: 'small', amount: 74.99 }),
+        exp({ id: 'big2', amount: 900, receipt_url: 'u/big2/1-a.jpg' }),
+      ],
+      receipts: { ...inclusion, zipPaths: { r1: zipPath, big2: 'receipts/Beach_house/x.jpg' } },
+    };
+    const item = buildCpaPackage(input).openItems.find(i => i.id === 'missing-receipts')!;
+    expect(item.message).toContain('1 expense of $75.00 or more ($75.00 in total)');
+  });
+
+  it('says so in the README and open items when the size cap was hit', () => {
+    const input = { ...empty, expenses: [stored], receipts: { ...inclusion, zipPaths: {}, capHit: true, skippedForSizeCount: 3, failedCount: 1 } };
+    const built = buildCpaPackage(input);
+    const readme = built.files.find(f => f.path.endsWith('README.txt'))!.content;
+    expect(readme).toContain('SIZE LIMIT REACHED');
+    expect(readme).toContain('200 MB');
+    expect(readme).toContain('3 receipts left out');
+    expect(readme).toContain('1 receipt file could not be downloaded');
+    const item = built.openItems.find(i => i.id === 'receipts-not-in-zip')!;
+    expect(item.message).toContain('4 receipt files were not put in the ZIP');
+  });
+
+  it('leaves legacy external URLs as they were', () => {
+    expect(ledgerReceiptCell({ id: 'x', receipt_url: 'https://x.test/r.pdf' }, {})).toBe('https://x.test/r.pdf');
+    expect(ledgerReceiptCell({ id: 'x', receipt_url: null }, {})).toBe('');
   });
 });

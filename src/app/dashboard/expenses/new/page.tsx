@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { EXPENSE_CATEGORY_CONFIG, ALL_EXPENSE_CATEGORIES, FREQUENCY_LABELS, getCategoryColorClasses, type ExpenseCategory, type ExpenseFrequency } from "@/lib/expense-categories";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { cn, todayDateInput } from "@/lib/utils";
-import { Check, Camera, Info } from "lucide-react";
+import { Check, Camera, Info, Paperclip } from "lucide-react";
+import { RECEIPT_ACCEPT, validateReceiptFile } from "@/lib/receipt-files";
+import { attachReceipt } from "@/lib/receipt-storage";
 import ReceiptUpload from "@/components/receipt-upload";
 
 import { PageHeader } from "@/components/page-header";
@@ -27,6 +29,11 @@ function NewExpenseForm() {
   const [categoryError, setCategoryError] = useState(false);
   const [receiptApplied, setReceiptApplied] = useState(false);
   const [receiptImageData, setReceiptImageData] = useState<{ base64: string; mimeType: string } | null>(null);
+  // File saved with the expense (picked here, or the scanned image).
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptFileError, setReceiptFileError] = useState<string | null>(null);
+  const [expenseSavedNoReceipt, setExpenseSavedNoReceipt] = useState(false);
+  const receiptFileRef = useRef<HTMLInputElement>(null);
   const [todayStr, setTodayStr] = useState("");
 
   // Form refs for auto-fill
@@ -44,7 +51,7 @@ function NewExpenseForm() {
     vendor: string;
     date: string;
     category: ExpenseCategory;
-    imageData?: { base64: string; mimeType: string };
+    imageData?: { base64: string; mimeType: string; file?: File };
   }) => {
     if (amountRef.current) amountRef.current.value = data.amount.toFixed(2);
     if (dateRef.current) dateRef.current.value = data.date;
@@ -53,8 +60,29 @@ function NewExpenseForm() {
     setReceiptApplied(true);
     setReceiptOpen(false);
     if (data.imageData) {
-      setReceiptImageData(data.imageData);
+      setReceiptImageData({ base64: data.imageData.base64, mimeType: data.imageData.mimeType });
+      // Keep the scanned image with the expense when it is a type we can store.
+      const scanned = data.imageData.file;
+      if (scanned) pickReceiptFile(scanned, true);
     }
+  };
+
+  const pickReceiptFile = (file: File | undefined, fromScan = false) => {
+    if (!file) return;
+    const check = validateReceiptFile(file);
+    if (!check.ok) {
+      setReceiptFileError(fromScan ? `The scanned image was not saved with the expense. ${check.error}` : check.error);
+      if (!fromScan) setReceiptFile(null);
+      return;
+    }
+    setReceiptFileError(null);
+    setReceiptFile(file);
+  };
+
+  const clearReceiptFile = () => {
+    setReceiptFile(null);
+    setReceiptFileError(null);
+    if (receiptFileRef.current) receiptFileRef.current.value = "";
   };
 
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +129,19 @@ function NewExpenseForm() {
       }).select("id").single();
 
       if (insertError) { setError(insertError.message); setLoading(false); return; }
+
+      // Save the receipt file with the expense. Straight to Storage with the user's session.
+      if (receiptFile && insertedExpense?.id) {
+        try {
+          await attachReceipt(supabase, { userId: user.id, expenseId: insertedExpense.id, file: receiptFile });
+        } catch (uploadError) {
+          console.error('Receipt upload failed after the expense was added:', uploadError);
+          setError(`The expense was added, but the receipt file was not saved. ${uploadError instanceof Error ? uploadError.message : ''} You can attach it from the expense in your list.`);
+          setExpenseSavedNoReceipt(true);
+          setLoading(false);
+          return;
+        }
+      }
 
       // Fire-and-forget: sync to Google Sheets if connected
       const selectedProperty = properties.find(p => p.id === propertyId);
@@ -166,6 +207,9 @@ function NewExpenseForm() {
       {error && (
         <div className="max-w-2xl mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 flex items-center gap-2">
           <Info className="w-4 h-4 shrink-0" /> {error}
+          {expenseSavedNoReceipt && (
+            <button type="button" onClick={() => router.push("/dashboard/expenses")} className="ml-auto shrink-0 font-medium underline">Go to expenses</button>
+          )}
         </div>
       )}
       {/* Receipt Scanner Section */}
@@ -284,6 +328,32 @@ function NewExpenseForm() {
           </div>
         </div>
 
+        {/* Receipt file */}
+        <div>
+          <label htmlFor="expense-receipt-file" className="block text-sm font-medium mb-2">Receipt file <span className="text-muted-foreground font-normal">(optional)</span></label>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={receiptFileRef}
+              id="expense-receipt-file"
+              type="file"
+              accept={RECEIPT_ACCEPT}
+              onChange={e => pickReceiptFile(e.target.files?.[0])}
+              className="sr-only"
+            />
+            <button type="button" onClick={() => receiptFileRef.current?.click()} className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50">
+              <Paperclip className="w-4 h-4" aria-hidden="true" /> {receiptFile ? "Choose another file" : "Attach a file"}
+            </button>
+            {receiptFile && (
+              <span className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
+                <span className="truncate">{receiptFile.name}</span>
+                <button type="button" onClick={clearReceiptFile} className="shrink-0 font-medium text-red-600 hover:underline">Remove</button>
+              </span>
+            )}
+          </div>
+          {receiptFileError && <p role="alert" className="mt-2 text-sm text-rose-600">{receiptFileError}</p>}
+          <p className="mt-2 text-xs text-muted-foreground">JPG, PNG, WebP, HEIC or PDF, up to 10 MB. A scanned receipt is attached automatically.</p>
+        </div>
+
         {/* Recurring toggle */}
         <div className="flex items-center gap-3">
           <label className="relative inline-flex items-center cursor-pointer">
@@ -336,7 +406,7 @@ function NewExpenseForm() {
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || expenseSavedNoReceipt}
             className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
             {loading ? "Adding..." : "Add expense"}
