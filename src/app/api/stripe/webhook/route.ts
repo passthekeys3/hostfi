@@ -234,14 +234,19 @@ export async function POST(request: NextRequest) {
 
         // Keep the extra-property line item in step with the property count. This is a no-op when
         // already correct, so the subscription.updated event our own update triggers does nothing.
-        // A failure returns 500 (via the outer catch) so Stripe retries the event.
+        // Events can arrive late or out of order, so reconcile against the subscription as it is now,
+        // not the event's snapshot. A failure returns 500 (via the outer catch) so Stripe retries.
         if (result.updated && result.userId && isLiveSubscriptionStatus(subscription.status)) {
-          const propertyCount = await countProperties(supabase, result.userId);
-          const reconciled = await reconcileExtraProperties(stripe, subscription, state.plan, propertyCount);
-          if (reconciled.action !== 'none') {
-            console.info(
-              `Extra properties ${reconciled.action}: ${reconciled.previousQuantity} -> ${reconciled.quantity} on ${subscriptionId}`
-            );
+          const current = await stripe.subscriptions.retrieve(subscriptionId);
+          if (isLiveSubscriptionStatus(current.status)) {
+            const propertyCount = await countProperties(supabase, result.userId);
+            const currentPlan = mapSubscriptionToProfileState(current).plan;
+            const reconciled = await reconcileExtraProperties(stripe, current, currentPlan, propertyCount);
+            if (reconciled.action !== 'none') {
+              console.info(
+                `Extra properties ${reconciled.action}: ${reconciled.previousQuantity} -> ${reconciled.quantity} on ${subscriptionId}`
+              );
+            }
           }
         }
         break;

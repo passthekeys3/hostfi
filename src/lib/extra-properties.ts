@@ -217,14 +217,17 @@ export interface ReconcileResult {
   previousQuantity: number;
 }
 
-function minuteBucket(): number {
-  return Math.floor(Date.now() / 60_000);
-}
-
 /**
  * Make the subscription's extra-property line match the property count.
  * No-op when it already matches, so it is safe to call from webhooks (updating a
  * subscription fires another subscription.updated event, which then does nothing).
+ * Pass a freshly retrieved subscription, not a webhook snapshot: a stale item list
+ * could try to add a second extra-property line.
+ *
+ * No custom idempotency keys: the outcome is decided by comparing current state, and
+ * the Stripe SDK already adds its own keys when it retries a request. A key tied to
+ * the target quantity would make a later, legitimate change back to that quantity
+ * replay the old response and do nothing.
  */
 export async function reconcileExtraProperties(
   stripe: Stripe,
@@ -243,11 +246,7 @@ export async function reconcileExtraProperties(
 
   if (desired === 0) {
     if (!extraItem) return { action: 'none', quantity: 0, previousQuantity: 0 };
-    await stripe.subscriptionItems.del(
-      extraItem.id,
-      { proration_behavior: 'create_prorations' },
-      { idempotencyKey: `extra-prop:del:${subscription.id}:${extraItem.id}:${minuteBucket()}` }
-    );
+    await stripe.subscriptionItems.del(extraItem.id, { proration_behavior: 'create_prorations' });
     return { action: 'deleted', quantity: 0, previousQuantity };
   }
 
@@ -260,15 +259,12 @@ export async function reconcileExtraProperties(
   const priceId = await ensureExtraPropertyPrice(stripe, plan, interval);
 
   if (!extraItem) {
-    await stripe.subscriptionItems.create(
-      {
-        subscription: subscription.id,
-        price: priceId,
-        quantity: desired,
-        proration_behavior: 'create_prorations',
-      },
-      { idempotencyKey: `extra-prop:create:${subscription.id}:${priceId}:${desired}:${minuteBucket()}` }
-    );
+    await stripe.subscriptionItems.create({
+      subscription: subscription.id,
+      price: priceId,
+      quantity: desired,
+      proration_behavior: 'create_prorations',
+    });
     return { action: 'created', quantity: desired, previousQuantity: 0 };
   }
 
@@ -276,10 +272,10 @@ export async function reconcileExtraProperties(
     return { action: 'none', quantity: desired, previousQuantity };
   }
 
-  await stripe.subscriptionItems.update(
-    extraItem.id,
-    { price: priceId, quantity: desired, proration_behavior: 'create_prorations' },
-    { idempotencyKey: `extra-prop:update:${extraItem.id}:${priceId}:${desired}:${minuteBucket()}` }
-  );
+  await stripe.subscriptionItems.update(extraItem.id, {
+    price: priceId,
+    quantity: desired,
+    proration_behavior: 'create_prorations',
+  });
   return { action: 'updated', quantity: desired, previousQuantity };
 }

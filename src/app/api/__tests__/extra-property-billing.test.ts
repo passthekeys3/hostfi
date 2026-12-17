@@ -266,6 +266,7 @@ describe('POST /api/stripe/webhook (extra properties)', () => {
     const state = freshState({ properties: 13 });
     h.db = makeDb(state);
     const subscription = sub();
+    h.stripe.subscriptions.retrieve.mockResolvedValue(subscription);
     h.stripe.webhooks.constructEvent.mockReturnValue({
       id: 'evt_1',
       type: 'customer.subscription.updated',

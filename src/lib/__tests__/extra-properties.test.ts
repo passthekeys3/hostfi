@@ -163,8 +163,7 @@ describe('reconcileExtraProperties', () => {
     const result = await reconcileExtraProperties(stripe as unknown as Stripe, sub([item('si_b', 'price_b')]), 'pro', 12);
     expect(result).toEqual({ action: 'created', quantity: 2, previousQuantity: 0 });
     expect(stripe.subscriptionItems.create).toHaveBeenCalledWith(
-      { subscription: 'sub_1', price: 'price_hostfi_pro_extra_property_monthly', quantity: 2, proration_behavior: 'create_prorations' },
-      expect.objectContaining({ idempotencyKey: expect.any(String) })
+      { subscription: 'sub_1', price: 'price_hostfi_pro_extra_property_monthly', quantity: 2, proration_behavior: 'create_prorations' }
     );
   });
 
@@ -175,8 +174,7 @@ describe('reconcileExtraProperties', () => {
     expect(result).toEqual({ action: 'updated', quantity: 5, previousQuantity: 2 });
     expect(stripe.subscriptionItems.update).toHaveBeenCalledWith(
       'si_x',
-      { price: 'price_x', quantity: 5, proration_behavior: 'create_prorations' },
-      expect.anything()
+      { price: 'price_x', quantity: 5, proration_behavior: 'create_prorations' }
     );
   });
 
@@ -185,7 +183,7 @@ describe('reconcileExtraProperties', () => {
     const extra = item('si_x', 'price_x', { lookupKey: 'hostfi_pro_extra_property_monthly', quantity: 2 });
     const result = await reconcileExtraProperties(stripe as unknown as Stripe, sub([extra, item('si_b', 'price_b')]), 'pro', 10);
     expect(result).toEqual({ action: 'deleted', quantity: 0, previousQuantity: 2 });
-    expect(stripe.subscriptionItems.del).toHaveBeenCalledWith('si_x', { proration_behavior: 'create_prorations' }, expect.anything());
+    expect(stripe.subscriptionItems.del).toHaveBeenCalledWith('si_x', { proration_behavior: 'create_prorations' });
   });
 
   it('swaps the price when the plan changes (Pro to Business)', async () => {
@@ -193,7 +191,7 @@ describe('reconcileExtraProperties', () => {
     const extra = item('si_x', 'price_pro_x', { lookupKey: 'hostfi_pro_extra_property_monthly', quantity: 15 });
     const result = await reconcileExtraProperties(stripe as unknown as Stripe, sub([item('si_b', 'price_b'), extra]), 'business', 30);
     expect(result.action).toBe('updated');
-    expect(stripe.subscriptionItems.update).toHaveBeenCalledWith('si_x', expect.objectContaining({ price: 'price_biz_x', quantity: 5 }), expect.anything());
+    expect(stripe.subscriptionItems.update).toHaveBeenCalledWith('si_x', expect.objectContaining({ price: 'price_biz_x', quantity: 5 }));
   });
 
   it('swaps the price when the interval changes', async () => {
@@ -206,7 +204,7 @@ describe('reconcileExtraProperties', () => {
       12
     );
     expect(result.action).toBe('updated');
-    expect(stripe.subscriptionItems.update).toHaveBeenCalledWith('si_x', expect.objectContaining({ price: 'price_pro_yr_x', quantity: 2 }), expect.anything());
+    expect(stripe.subscriptionItems.update).toHaveBeenCalledWith('si_x', expect.objectContaining({ price: 'price_pro_yr_x', quantity: 2 }));
   });
 
   it('is a no-op when already correct', async () => {
