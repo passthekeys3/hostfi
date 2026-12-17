@@ -60,7 +60,8 @@ export interface VendorRollup {
   unassignedCount: number;
 }
 
-function vendorKey(name: string): string {
+/** Normalizes a vendor name into the key used by vendor_tax_profiles and vendor_w9_requests. */
+export function normalizeVendorKey(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
@@ -103,7 +104,7 @@ export function rollupVendors(
       unassignedCount += 1;
       continue;
     }
-    const key = vendorKey(raw);
+    const key = normalizeVendorKey(raw);
     let group = groups.get(key);
     if (!group) {
       group = { spellings: new Map(), amount: 0, count: 0, categories: new Set() };
@@ -139,6 +140,14 @@ export function rollupVendors(
   }).sort((a, b) => b.amount - a.amount || a.vendorName.localeCompare(b.vendorName));
 
   return { threshold, rows, unassignedAmount, unassignedCount };
+}
+
+/**
+ * Vendors at or over the reporting threshold with no W-9 on file. Uses the rollup's
+ * own threshold, so a year with no fixed threshold never flags anyone.
+ */
+export function vendorsMissingW9(rollup: VendorRollup): VendorRollupRow[] {
+  return rollup.rows.filter(row => row.atOrOverThreshold === true && !row.w9OnFile);
 }
 
 function csvCell(value: string | number | null): string {

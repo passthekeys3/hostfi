@@ -10,7 +10,7 @@ import { parseReceiptPath } from './receipt-files';
 import type { CpaReceiptInclusion } from './receipt-bundle';
 import { getCategoryConfig } from './expense-categories';
 import { buildOccupancyLedger, occupancyLedgerCsv, type FilingCadence, type OccupancyRate, type OccupancyRemittance } from './occupancy-tax';
-import { rollupVendors, necRollupCsv, type VendorTaxProfile } from './nec-1099';
+import { rollupVendors, necRollupCsv, vendorsMissingW9, type VendorTaxProfile } from './nec-1099';
 import {
   isBankDeposit,
   platformLabel,
@@ -496,7 +496,7 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
   if (rollup.rows.length > 0) {
     files['1099-nec'].push({ rel: `1099-nec/1099-nec-${year}.csv`, content: necRollupCsv(rollup) });
   }
-  const noW9 = rollup.rows.filter(r => r.atOrOverThreshold === true && !r.w9OnFile);
+  const noW9 = vendorsMissingW9(rollup);
   if (noW9.length > 0 && rollup.threshold.amount != null) {
     addItem('1099-nec', 'nec-no-w9', `${plural(noW9.length, 'vendor')} paid ${money(rollup.threshold.amount)} or more in ${year} ${noW9.length === 1 ? 'has' : 'have'} no W-9 on file: ${noW9.map(r => r.vendorName).join(', ')}.`);
   }
