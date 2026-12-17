@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
+import {
+  BILLING_UPDATE_FAILED_MESSAGE,
+  insertPropertyWithBilling,
+  reconcileBillingBestEffort,
+} from '@/lib/property-billing';
 import { getServiceClient } from '@/lib/supabase/service';
 
 const isRateLimited = createRateLimiter('properties', 10, 60_000);
@@ -23,28 +27,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Get user's plan
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('plan')
-      .eq('id', auth.userId)
-      .single();
-    const userPlan = (profile?.plan || 'free') as Plan;
-    const limit = PROPERTY_LIMITS[userPlan];
-
-    // Count existing properties
-    const { count } = await supabase
-      .from('properties')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', auth.userId);
-
-    if ((count ?? 0) >= limit) {
-      return NextResponse.json(
-        { error: `You've reached the ${limit}-property limit on the ${userPlan} plan. Upgrade to add more.` },
-        { status: 403 }
-      );
-    }
-
     const body = await request.json();
     const { name, property_type, address_line1, address_line2, city, state, zip, bedrooms, bathrooms } = body;
 
@@ -52,10 +34,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields: name, property_type, city, state' }, { status: 400 });
     }
 
-    const { data, error } = await supabase
-      .from('properties')
-      .insert({
-        user_id: auth.userId,
+    // Enforces the plan allowance, inserts, then bills any property above the included
+    // count (rolling the insert back if Stripe cannot be updated).
+    const result = await insertPropertyWithBilling(
+      supabase,
+      auth.userId,
+      {
         name,
         property_type,
         address_line1: address_line1 || null,
@@ -65,14 +49,32 @@ export async function POST(request: NextRequest) {
         zip: zip || null,
         bedrooms: bedrooms || null,
         bathrooms: bathrooms || null,
-      })
-      .select()
-      .single();
+      },
+      { rollbackOnBillingFailure: true }
+    );
 
-    if (error) {
-      console.error('Property insert error:', error);
+    if (result.status === 'limit') {
+      const { max, plan, billable } = result.allowance;
+      return NextResponse.json(
+        {
+          error: billable
+            ? `You've reached the ${max}-property maximum. Contact support@hostfi.ai to add more.`
+            : `You've reached the ${max}-property limit on the ${plan} plan. Upgrade to add more.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    if (result.status === 'billing_failed') {
+      return NextResponse.json({ error: BILLING_UPDATE_FAILED_MESSAGE }, { status: 502 });
+    }
+
+    if (result.status === 'error') {
+      console.error('Property insert error:', result.error);
       return NextResponse.json({ error: 'Failed to create property' }, { status: 500 });
     }
+
+    const data = result.property;
 
     return NextResponse.json({ success: true, property: data });
   } catch (error) {
@@ -123,6 +125,9 @@ export async function DELETE(request: NextRequest) {
       console.error('Property delete error:', error);
       return NextResponse.json({ error: 'Failed to delete property' }, { status: 500 });
     }
+
+    // Drop the extra-property charge if this delete brought the account back under its included count.
+    await reconcileBillingBestEffort(supabase, auth.userId);
 
     return NextResponse.json({ success: true });
   } catch (error) {

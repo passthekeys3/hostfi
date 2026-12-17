@@ -161,13 +161,14 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   const handleDelete = async () => {
     setDeleteLoading(true);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) return;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { error } = await supabase.from("properties").delete().eq("id", id).eq("user_id", user.id);
-      if (error) { setEditError(error.message); setDeleteLoading(false); return; }
+      // Delete through the API so extra-property billing is updated server-side.
+      const res = await fetch(`/api/properties?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        setEditError(result.error || "Failed to delete.");
+        setDeleteLoading(false);
+        return;
+      }
       router.push("/dashboard/properties");
     } catch {
       setEditError("Failed to delete.");

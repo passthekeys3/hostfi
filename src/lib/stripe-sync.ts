@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { baseItemOf } from '@/lib/extra-properties';
 import { PLANS, isStripePriceConfigured, type PlanId } from '@/lib/stripe';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'canceled' | 'trialing';
@@ -65,9 +66,12 @@ export function resolvePlanFromPriceId(priceId: string | null | undefined): Paid
  * Price ID takes precedence over metadata so Billing Portal plan changes stay authoritative.
  */
 export function resolvePlanFromSubscription(subscription: Stripe.Subscription): PaidPlanId | null {
-  const firstItemPriceId = subscription.items?.data?.[0]?.price?.id;
-  const fromPrice = resolvePlanFromPriceId(firstItemPriceId);
-  if (fromPrice) return fromPrice;
+  // Subscriptions can carry an extra-property line next to the plan line, in any order.
+  // Extra-property prices never resolve to a base plan, so the first item that does is the plan.
+  for (const item of subscription.items?.data ?? []) {
+    const fromPrice = resolvePlanFromPriceId(item.price?.id);
+    if (fromPrice) return fromPrice;
+  }
 
   return parsePaidPlanId(subscription.metadata?.plan);
 }
@@ -380,4 +384,19 @@ export async function syncSubscriptionToProfile(
   }
 
   return state;
+}
+
+export interface SubscriptionDisplayInfo {
+  /** Unix seconds when the trial ends, only while the subscription is trialing. */
+  trialEnd: number | null;
+  billingInterval: 'month' | 'year' | null;
+}
+
+/** Billing details the billing page needs that are not stored on the profile. */
+export function getSubscriptionDisplayInfo(subscription: Stripe.Subscription): SubscriptionDisplayInfo {
+  const interval = baseItemOf(subscription)?.price?.recurring?.interval;
+  return {
+    trialEnd: subscription.status === 'trialing' ? subscription.trial_end ?? null : null,
+    billingInterval: interval === 'month' || interval === 'year' ? interval : null,
+  };
 }

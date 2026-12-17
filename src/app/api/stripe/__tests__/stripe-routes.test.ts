@@ -451,7 +451,7 @@ describe('Stripe API routes', () => {
       const json = await res.json();
 
       expect(res.status).toBe(200);
-      expect(json).toEqual({ synced: true, plan: 'pro', subscriptionStatus: 'active' });
+      expect(json).toEqual({ trialEnd: null, billingInterval: null, synced: true, plan: 'pro', subscriptionStatus: 'active' });
       expect(updateCalls[0].payload).toMatchObject({
         plan: 'pro',
         stripe_customer_id: 'cus_paid_1',
@@ -508,6 +508,8 @@ describe('Stripe API routes', () => {
 
       expect(res.status).toBe(200);
       expect(json).toEqual({
+        trialEnd: null,
+        billingInterval: null,
         synced: true,
         plan: 'pro',
         subscriptionStatus: 'active',

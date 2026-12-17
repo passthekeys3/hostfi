@@ -7,6 +7,7 @@ import { createAsyncRateLimiter } from '@/lib/rate-limit';
 import {
   extractStripeId,
   findCustomerAndLiveSubscription,
+  getSubscriptionDisplayInfo,
   mapSubscriptionToProfileState,
   parsePaidPlanId,
   syncSubscriptionToProfile,
@@ -101,6 +102,7 @@ export async function POST(request: NextRequest) {
               synced: true,
               plan: state.plan,
               subscriptionStatus: state.subscriptionStatus,
+              ...getSubscriptionDisplayInfo(subscription),
             });
           }
         } else if (sessionCustomerId) {
@@ -147,6 +149,7 @@ export async function POST(request: NextRequest) {
         plan: state.plan,
         subscriptionStatus: state.subscriptionStatus,
         duplicateSubscriptionsFound: lookup.liveSubscriptionCount > 1,
+        ...getSubscriptionDisplayInfo(lookup.liveSubscription),
       });
     }
 
@@ -161,6 +164,7 @@ export async function POST(request: NextRequest) {
             synced: true,
             plan: state.plan,
             subscriptionStatus: state.subscriptionStatus,
+            ...getSubscriptionDisplayInfo(sub),
           });
         }
       } catch {

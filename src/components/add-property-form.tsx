@@ -6,7 +6,14 @@ import Link from "next/link";
 import { Info, AlertCircle, Lock } from "lucide-react";
 import { AddressAutocomplete, type AddressData } from "@/components/address-autocomplete";
 import { createClient } from "@/lib/supabase/client";
-import { PROPERTY_LIMITS, type Plan } from "@/lib/feature-gates";
+import { type Plan } from "@/lib/feature-gates";
+import {
+  formatExtraPropertyPrice,
+  profileHasLiveSubscription,
+  propertyAllowance,
+  type ExtraPropertyInterval,
+  type PaidPlan,
+} from "@/lib/extra-properties";
 
 const PROPERTY_TYPES = [
   { value: "str", label: "Short-term rental" },
@@ -20,7 +27,8 @@ export function AddPropertyForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [atLimit, setAtLimit] = useState(false);
-  const [limitInfo, setLimitInfo] = useState<{ count: number; max: number; plan: string } | null>(null);
+  const [limitInfo, setLimitInfo] = useState<{ count: number; max: number; plan: string; billable: boolean } | null>(null);
+  const [extraNote, setExtraNote] = useState<string | null>(null);
 
   const cityRef = useRef<HTMLInputElement>(null);
   const stateRef = useRef<HTMLInputElement>(null);
@@ -34,13 +42,44 @@ export function AddPropertyForm() {
         if (!supabase) return;
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
-        const { data: profile } = await supabase.from("profiles").select("plan").eq("id", user.id).single();
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("plan, stripe_subscription_id, subscription_status")
+          .eq("id", user.id)
+          .single();
         const plan = (profile?.plan || "free") as Plan;
-        const max = PROPERTY_LIMITS[plan] || 3;
+        const allowance = propertyAllowance({ plan, hasLiveSubscription: profileHasLiveSubscription(profile) });
         const { count } = await supabase.from("properties").select("*", { count: "exact", head: true }).eq("user_id", user.id);
         const current = count || 0;
-        setLimitInfo({ count: current, max, plan });
-        if (current >= max) setAtLimit(true);
+        setLimitInfo({ count: current, max: allowance.max, plan, billable: allowance.billable });
+        if (current >= allowance.max) setAtLimit(true);
+
+        // Subscribed accounts at or above the included count pay for the next property.
+        if (allowance.billable && plan !== "free" && current >= allowance.included) {
+          let interval: ExtraPropertyInterval = "month";
+          let trialing = profile?.subscription_status === "trialing";
+          try {
+            const res = await fetch("/api/stripe/sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({}),
+            });
+            if (res.ok) {
+              const info = await res.json();
+              if (info.billingInterval === "year") interval = "year";
+              if (info.subscriptionStatus === "trialing") trialing = true;
+            }
+          } catch {
+            // Fall back to the monthly price in the note
+          }
+          const price = formatExtraPropertyPrice(plan as PaidPlan, interval);
+          const planName = plan === "business" ? "Business" : "Pro";
+          setExtraNote(
+            trialing
+              ? `Free during your trial, then ${price}.`
+              : `This property adds ${price} to your ${planName} plan.`
+          );
+        }
       } catch (error) {
         console.error("Failed to check property limit:", error);
       }
@@ -113,11 +152,13 @@ export function AddPropertyForm() {
           </div>
           <p className="text-amber-700">
             Your {limitInfo.plan} plan supports up to {limitInfo.max} {limitInfo.max === 1 ? 'property' : 'properties'}.
-            Upgrade to add more.
+            {limitInfo.billable ? ' Contact support@hostfi.ai to add more.' : ' Upgrade to add more.'}
           </p>
+          {!limitInfo.billable && (
           <Link href="/dashboard/billing" className="inline-flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition-colors">
             Upgrade plan
           </Link>
+          )}
         </div>
       )}
       {error && (
@@ -180,6 +221,13 @@ export function AddPropertyForm() {
           <label className="block text-sm font-medium mb-2">Square footage</label>
           <input name="sqft" type="number" min={1} placeholder="Optional" className={inputClass} />
         </div>
+
+        {extraNote && !atLimit && (
+          <p className="flex items-start gap-2 text-sm text-gray-500">
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            {extraNote}
+          </p>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-3 pt-4">
           <button
