@@ -51,7 +51,7 @@ const PLANS: {
     price: 0,
     icon: Building2,
     description: "Up to 3 properties",
-    features: ["AI categorization (50/mo)", "Receipt scanning (10/mo)", "Basic analytics"],
+    features: ["AI categorization (50/mo)", "Receipt scanning (3/mo)", "Basic analytics"],
   },
   {
     id: "pro",

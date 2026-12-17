@@ -10,7 +10,7 @@ const tiers = [
   {
     name: "Free", monthly: 0, yearly: 0, period: "forever",
     desc: "For getting started",
-    features: ["Up to 3 properties", "AI categorization (50/mo)", "Ask AI (10 queries/mo)", "Revenue tracking (CSV)", "Basic analytics"],
+    features: ["Up to 3 properties", "AI categorization (50/mo)", "Receipt scanning (3/mo)", "Revenue tracking (CSV)", "Basic analytics"],
     highlighted: false,
   },
   {
