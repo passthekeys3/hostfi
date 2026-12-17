@@ -9,12 +9,14 @@ import { useDashboardData } from "@/hooks/useDashboardData";
 import { useDepreciationAssets } from "@/hooks/useDepreciationAssets";
 import { useParticipationHours } from "@/hooks/useParticipationHours";
 import { usePlan } from "@/hooks/usePlan";
-import { buildCpaPackage, type SectionStatus } from "@/lib/cpa-package";
+import { buildCpaPackage, cpaPackageFolder, type SectionStatus } from "@/lib/cpa-package";
 import { canAccessFeature } from "@/lib/feature-gates";
 import { isRevenueInYear } from "@/lib/schedule-e";
 import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
-import { createZip } from "@/lib/zip";
+import { createZip, type ZipFile } from "@/lib/zip";
+import { collectReceiptFiles, planReceiptFiles, receiptInclusion, type CpaReceiptInclusion } from "@/lib/receipt-bundle";
+import { fetchReceiptBytes } from "@/lib/receipt-storage";
 import type { FilingCadence, OccupancyRate, OccupancyRemittance } from "@/lib/occupancy-tax";
 import type { UserReconciliationInputs } from "@/lib/payout-reconciliation";
 import type { VendorTaxProfile } from "@/lib/nec-1099";
@@ -65,6 +67,7 @@ function CpaPackageContent() {
   const [reconciliations, setReconciliations] = useState<Record<string, UserReconciliationInputs> | null>(null);
   const [reconciliationYear, setReconciliationYear] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadStatus, setDownloadStatus] = useState<string | null>(null);
 
   const years = useMemo(() => {
     const found = new Set<number>([currentYear]);
@@ -169,9 +172,9 @@ function CpaPackageContent() {
     || (!extra && !extraError) || reconciliationYear !== year;
   const loadError = assetsError || hoursError || extraError;
 
-  const pkg = useMemo(() => {
+  const packageInput = useMemo(() => {
     if (loading || !extra || !reconciliations) return null;
-    return buildCpaPackage({
+    return {
       year,
       properties,
       expenses,
@@ -183,21 +186,45 @@ function CpaPackageContent() {
       occupancyRates: extra.rates,
       occupancyRemittances: extra.remittances,
       occupancyCadence: cadence,
-    });
+    };
   }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, entries, cadence]);
+
+  const pkg = useMemo(() => (packageInput ? buildCpaPackage(packageInput) : null), [packageInput]);
 
   const allowed = canAccessFeature(plan, "cpa-package");
   const canDownload = !!pkg && !loadError && allowed;
 
-  const handleDownload = () => {
-    if (!pkg) return;
+  const handleDownload = async () => {
+    if (!packageInput || downloadStatus) return;
     setDownloadError(null);
     try {
-      const zip = createZip(pkg.files.map(f => ({ path: f.path, content: f.content })), new Date());
-      downloadFile(zip, pkg.zipName, "application/zip");
+      // Receipt files come down through short-lived signed URLs, up to the size cap.
+      const plan = planReceiptFiles(expenses, properties, year);
+      let receiptFiles: ZipFile[] = [];
+      let receipts: CpaReceiptInclusion | undefined;
+      if (plan.length > 0) {
+        const { createClient } = await import("@/lib/supabase/client");
+        const supabase = createClient();
+        if (!supabase) throw new Error("Database not configured.");
+        setDownloadStatus(`Downloading receipts (0 of ${plan.length})…`);
+        const collected = await collectReceiptFiles(plan, {
+          download: path => fetchReceiptBytes(supabase, path),
+          onProgress: (done, total) => setDownloadStatus(`Downloading receipts (${done} of ${total})…`),
+        });
+        receipts = receiptInclusion(collected);
+        receiptFiles = collected.files.map(f => ({ path: `${cpaPackageFolder(year)}/${f.plan.zipPath}`, content: f.data }));
+      }
+      const built = buildCpaPackage({ ...packageInput, receipts });
+      const zip = createZip(
+        [...built.files.map(f => ({ path: f.path, content: f.content })), ...receiptFiles],
+        new Date()
+      );
+      downloadFile(zip, built.zipName, "application/zip");
     } catch (error) {
       console.error("Could not build the CPA package:", error);
       setDownloadError("Could not build the ZIP. Reload the page and try again.");
+    } finally {
+      setDownloadStatus(null);
     }
   };
 
@@ -234,17 +261,17 @@ function CpaPackageContent() {
         <div className="space-y-1 min-w-0">
           <p className="text-sm font-medium text-gray-900">hostfi-cpa-package-{year}.zip</p>
           <p className="text-sm text-gray-500">
-            A cover sheet, Schedule E, depreciation, 1099 worksheets, occupancy tax, STR hours and full expense and revenue ledgers.
+            A cover sheet, Schedule E, depreciation, 1099 worksheets, occupancy tax, STR hours, full expense and revenue ledgers and the receipt files you attached to expenses (up to 200 MB).
           </p>
         </div>
         <button
           type="button"
           onClick={handleDownload}
-          disabled={!canDownload}
+          disabled={!canDownload || !!downloadStatus}
           className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-          {loading ? "Loading your data…" : "Download ZIP"}
+          {loading ? "Loading your data…" : downloadStatus ?? "Download ZIP"}
         </button>
       </div>
       {downloadError && <p role="alert" className="text-sm text-rose-700">{downloadError}</p>}
@@ -306,7 +333,7 @@ function CpaPackageContent() {
           </ul>
         )}
         <p className="text-sm text-gray-500">
-          HostFi does not store receipt files yet. The expense ledger has a Receipt column and flags expenses of $75 or more with none saved. This is guidance, not tax advice. Confirm with your CPA.
+          Receipt files attached to expenses are included in the ZIP, up to 200 MB in total. The expense ledger shows where each one is and flags expenses of $75 or more with no receipt. This is guidance, not tax advice. Confirm with your CPA.
         </p>
       </section>
     </div>

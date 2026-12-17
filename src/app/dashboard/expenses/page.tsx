@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { ExpenseEditCommonFields, ExpenseEditFooter } from "@/components/expense-edit-shared";
+import { ExpenseReceiptField, ReceiptIconButton } from "@/components/expense-receipt";
+import { removeReceiptObject } from "@/lib/receipt-storage";
 
 import { PageHeader } from "@/components/page-header";
 interface EditState {
@@ -67,6 +69,8 @@ export default function ExpensesPage() {
     setShowEditModal(true);
   };
 
+  const editingExpense = editingId ? expenses.find(e => e.id === editingId) : undefined;
+
   const closeEdit = () => {
     setShowEditModal(false);
     setEditingId(null);
@@ -111,8 +115,11 @@ export default function ExpensesPage() {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       if (!supabase) return;
+      const receiptPath = expenses.find(e => e.id === editingId)?.receipt_url;
       const { error } = await supabase.from('expenses').delete().eq('id', editingId);
       if (error) throw error;
+      // The expense is gone; its file is removed on a best-effort basis (failures are logged).
+      await removeReceiptObject(supabase, receiptPath);
       closeEdit();
       if (refresh) refresh();
     } catch (err) {
@@ -120,7 +127,7 @@ export default function ExpensesPage() {
     } finally {
       setSaving(false);
     }
-  }, [editingId, refresh]);
+  }, [editingId, expenses, refresh]);
 
   // Handle column sort click
   const handleSort = (column: SortColumn) => {
@@ -346,6 +353,7 @@ export default function ExpensesPage() {
                             <p className="font-medium text-sm">{expense.vendor || expense.description}</p>
                             <p className="text-xs text-muted-foreground mt-0.5">{catConfig?.label || expense.category}</p>
                           </div>
+                          <ReceiptIconButton path={expense.receipt_url} />
                         </div>
                       </td>
                       <td className="px-5 py-3 text-sm text-muted-foreground">{property?.name || '—'}</td>
@@ -378,6 +386,7 @@ export default function ExpensesPage() {
                       <p className="font-medium text-sm truncate">{expense.vendor || expense.description}</p>
                       <p className="text-xs text-muted-foreground truncate mt-0.5">{property?.name} · {formatDate(expense.date)}</p>
                     </div>
+                    <ReceiptIconButton path={expense.receipt_url} className="shrink-0" />
                     <div className="text-right shrink-0 pl-2">
                       <p className="font-semibold text-sm tabular-nums">{formatCurrency(expense.amount)}</p>
                       <span className={cn("inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full capitalize mt-1", getStatusColor(expense.status))}>{expense.status}</span>
@@ -480,6 +489,7 @@ export default function ExpensesPage() {
                   <option value="overdue">Overdue</option>
                 </select>
               </div>
+              {editingExpense && <ExpenseReceiptField key={editingExpense.id} expense={editingExpense} onChanged={() => refresh && refresh()} />}
             </div>
             <ExpenseEditFooter saving={saving} saveDisabled={!editState.amount || !editState.date} onDelete={deleteExpense} onCancel={closeEdit} onSave={saveEdit} />
           </div>
