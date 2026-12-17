@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { stripe, PLANS, isStripePriceConfigured, type PlanId } from '@/lib/stripe';
+import {
+  TRIAL_DAYS,
+  ensureExtraPropertyPrice,
+  extraPropertyQuantity,
+} from '@/lib/extra-properties';
 import { createClient } from '@/lib/supabase/server';
 import { getServiceClient } from '@/lib/supabase/service';
 import { createAsyncRateLimiter } from '@/lib/rate-limit';
@@ -19,8 +24,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
     }
 
-    const body = (await request.json()) as { plan?: PlanId; billing?: 'monthly' | 'annual' };
+    const body = (await request.json()) as {
+      plan?: PlanId;
+      billing?: 'monthly' | 'annual';
+      trial?: boolean;
+    };
     const plan = body.plan;
+    const wantsTrial = body.trial === true;
     const billing = body.billing === 'annual' ? 'annual' : 'monthly';
 
     if (!plan || !PLANS[plan]) {
@@ -29,6 +39,10 @@ export async function POST(request: NextRequest) {
 
     if (plan === 'free') {
       return NextResponse.json({ error: 'Free plan does not require checkout' }, { status: 400 });
+    }
+
+    if (wantsTrial && plan !== 'pro') {
+      return NextResponse.json({ error: 'The free trial is only available on the Pro plan.' }, { status: 400 });
     }
 
     const planConfig = PLANS[plan];
@@ -71,6 +85,13 @@ export async function POST(request: NextRequest) {
       existingCustomerId: profile?.stripe_customer_id,
       email: user.email,
     });
+
+    if (wantsTrial && lookup.liveSubscription) {
+      return NextResponse.json(
+        { error: 'You already have a subscription, so the free trial is not available.' },
+        { status: 409 }
+      );
+    }
 
     if (lookup.liveSubscription) {
       const syncedState = await syncSubscriptionToProfile(admin, user.id, lookup.liveSubscription);
@@ -120,6 +141,17 @@ export async function POST(request: NextRequest) {
       customerId = createdCustomer.id;
     }
 
+    // The trial is one per customer: refuse if this Stripe customer has ever had a subscription.
+    if (wantsTrial && lookup.customerId) {
+      const history = await stripe.subscriptions.list({ customer: lookup.customerId, status: 'all', limit: 1 });
+      if (history.data.length > 0) {
+        return NextResponse.json(
+          { error: 'The free trial is only available once, and your account has already had a subscription.' },
+          { status: 409 }
+        );
+      }
+    }
+
     if (profile?.stripe_customer_id !== customerId) {
       await admin
         .from('profiles')
@@ -145,6 +177,7 @@ export async function POST(request: NextRequest) {
         openSession.mode === 'subscription' &&
         openSession.metadata?.plan === plan &&
         openSession.metadata?.billing === billing &&
+        (openSession.metadata?.trial === 'true') === wantsTrial &&
         openSession.expires_at > nowSeconds + 300 &&
         Boolean(openSession.url);
 
@@ -163,18 +196,46 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ url: reusableUrl });
     }
 
+    // Accounts that already have more than the included properties pay for the extras from day one
+    // (they cost $0 while a trial runs).
+    const { count: propertyCount } = await admin
+      .from('properties')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id);
+    const extraQuantity = extraPropertyQuantity(plan, propertyCount ?? 0);
+
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{ price: priceId, quantity: 1 }];
+    if (extraQuantity > 0 && (plan === 'pro' || plan === 'business')) {
+      const extraPriceId = await ensureExtraPropertyPrice(
+        stripe,
+        plan,
+        billing === 'annual' ? 'year' : 'month'
+      );
+      lineItems.push({ price: extraPriceId, quantity: extraQuantity });
+    }
+
+    const metadata: Record<string, string> = { plan, billing, userId: user.id };
+    if (wantsTrial) metadata.trial = 'true';
+
     const sessionConfig: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',
       customer: customerId,
       client_reference_id: user.id,
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: lineItems,
       success_url: `${origin}/dashboard/billing?upgrade=success&plan=${plan}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/dashboard/billing?upgrade=cancelled`,
       subscription_data: {
-        metadata: { plan, billing, userId: user.id },
+        metadata,
+        ...(wantsTrial
+          ? {
+              trial_period_days: TRIAL_DAYS,
+              trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
+            }
+          : {}),
       },
-      metadata: { plan, billing, userId: user.id },
+      metadata,
       allow_promotion_codes: true,
+      ...(wantsTrial ? { payment_method_collection: 'if_required' } : {}),
     };
 
     const session = await stripe.checkout.sessions.create(sessionConfig);

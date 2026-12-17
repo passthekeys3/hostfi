@@ -7,7 +7,7 @@ import {
   type OwnerRezProperty,
   type OwnerRezBooking,
 } from '@/lib/integrations/ownerrez';
-import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
+import { insertPropertyWithBilling } from '@/lib/property-billing';
 
 function verifyAuth(request: NextRequest): boolean {
   const expectedUser = process.env.OWNERREZ_WEBHOOK_USER;
@@ -180,22 +180,12 @@ export async function POST(request: NextRequest) {
             .single();
 
           if (!existingProp) {
-            // Check plan limit
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('plan')
-              .eq('id', hostfiUserId)
-              .single();
-            const userPlan = (profile?.plan || 'free') as Plan;
-            const limit = PROPERTY_LIMITS[userPlan];
-            const { count } = await supabase
-              .from('properties')
-              .select('*', { count: 'exact', head: true })
-              .eq('user_id', hostfiUserId);
-
-            if ((count || 0) < limit) {
-              const mapped = mapPropertyToHostFi(property);
-              await supabase.from('properties').insert({ user_id: hostfiUserId, ...mapped });
+            // Enforces the plan allowance and bills any property above the included count.
+            // If the Stripe update fails the property is kept (logged) and billed on the next reconcile.
+            const mapped = mapPropertyToHostFi(property);
+            const inserted = await insertPropertyWithBilling(supabase, hostfiUserId, mapped, { rollbackOnBillingFailure: false });
+            if (inserted.status === 'limit') {
+              console.warn('Skipped auto-import: property limit reached for user', hostfiUserId);
             }
           }
         } else if (action === 'entity_update') {

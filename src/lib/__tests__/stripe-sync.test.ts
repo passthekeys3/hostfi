@@ -60,6 +60,35 @@ describe('stripe-sync helpers', () => {
       expect(resolvePlanFromPriceId('price_unknown')).toBeNull();
     });
 
+    it('resolves the plan when an extra-property item is listed first', () => {
+      const sub = makeSubscription({
+        metadata: {},
+        items: {
+          object: 'list',
+          data: [
+            { id: 'si_extra', price: { id: 'price_extra_pro', lookup_key: 'hostfi_pro_extra_property_monthly' } as Stripe.Price } as Stripe.SubscriptionItem,
+            { id: 'si_base', price: { id: 'price_live_biz_yr' } as Stripe.Price } as Stripe.SubscriptionItem,
+          ],
+          has_more: false,
+          url: '',
+        },
+      });
+      expect(resolvePlanFromSubscription(sub)).toBe('business');
+    });
+
+    it('falls back to metadata when only an extra-property item is present', () => {
+      const sub = makeSubscription({
+        metadata: { plan: 'pro' },
+        items: {
+          object: 'list',
+          data: [{ id: 'si_extra', price: { id: 'price_extra_pro' } as Stripe.Price } as Stripe.SubscriptionItem],
+          has_more: false,
+          url: '',
+        },
+      });
+      expect(resolvePlanFromSubscription(sub)).toBe('pro');
+    });
+
     it('prefers subscription price ID over stale metadata (e.g. after Billing Portal plan switch)', () => {
       const sub = makeSubscription({
         metadata: { plan: 'pro' },

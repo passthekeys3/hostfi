@@ -5,6 +5,13 @@ import { Check, CreditCard, Zap, Crown, Building2, ArrowRight, Shield, AlertCirc
 import { cn } from "@/lib/utils";
 
 import { PageHeader } from "@/components/page-header";
+import {
+  extraPropertyQuantity,
+  formatExtraPropertyPrice,
+  includedProperties,
+  TRIAL_DAYS,
+  type ExtraPropertyInterval,
+} from "@/lib/extra-properties";
 type BillingPeriod = "monthly" | "annual";
 type PlanId = "free" | "pro" | "business";
 type SubscriptionStatus = "active" | "past_due" | "canceled" | "trialing" | null;
@@ -13,6 +20,13 @@ interface UserPlan {
   plan: PlanId;
   subscriptionStatus: SubscriptionStatus;
   stripeConfigured: boolean;
+}
+
+interface BillingDetails {
+  propertyCount: number | null;
+  /** Unix seconds, only while trialing. */
+  trialEnd: number | null;
+  billingInterval: ExtraPropertyInterval | null;
 }
 
 const PLANS = [
@@ -51,11 +65,14 @@ const PLANS = [
     extraPropertyRate: "$2.50/property beyond 10",
     features: [
       "Up to 10 properties",
-      "+$2.50/property beyond 10",
+      "+$2.50/mo per property beyond 10 ($24/yr on yearly)",
       "Unlimited AI features",
       "AI monthly summaries",
       "Full anomaly detection",
       "Schedule E tax export",
+      "Depreciation",
+      "STR tax tracker",
+      "CPA package",
       "Unlimited receipt scanning",
       "Unlimited email parsing",
     ],
@@ -76,7 +93,7 @@ const PLANS = [
     extraPropertyRate: "$2/property beyond 25",
     features: [
       "Up to 25 properties",
-      "+$2/property beyond 25",
+      "+$2/mo per property beyond 25 ($19.20/yr on yearly)",
       "Everything in Pro",
       "Cross-property benchmarking",
       "Slack integration",
@@ -107,6 +124,46 @@ export default function BillingPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [details, setDetails] = useState<BillingDetails>({
+    propertyCount: null,
+    trialEnd: null,
+    billingInterval: null,
+  });
+
+  // Property count (for the extra-property line) and, for paid plans, trial end and billing
+  // interval from Stripe via the sync endpoint.
+  const loadBillingDetails = async (plan: PlanId) => {
+    try {
+      const { createClient } = await import("@/lib/supabase/client");
+      const supabase = createClient();
+      if (!supabase) return;
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { count } = await supabase
+        .from("properties")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id);
+      setDetails((prev) => ({ ...prev, propertyCount: count ?? 0 }));
+
+      if (plan !== "free") {
+        const res = await fetch("/api/stripe/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setDetails((prev) => ({
+            ...prev,
+            trialEnd: typeof data.trialEnd === "number" ? data.trialEnd : null,
+            billingInterval: data.billingInterval === "year" ? "year" : data.billingInterval === "month" ? "month" : null,
+          }));
+        }
+      }
+    } catch (error) {
+      console.error("Failed to load billing details:", error);
+    }
+  };
 
   const loadProfilePlan = async () => {
     const { createClient } = await import("@/lib/supabase/client");
@@ -119,11 +176,13 @@ export default function BillingPage() {
       .select("plan, subscription_status")
       .eq("id", user.id)
       .single();
+    const plan = (profile?.plan as PlanId) || "free";
     setUserPlan({
-      plan: (profile?.plan as PlanId) || "free",
+      plan,
       subscriptionStatus: (profile?.subscription_status as SubscriptionStatus) || null,
       stripeConfigured: true,
     });
+    await loadBillingDetails(plan);
   };
 
   // Single ordered initialization: verify Stripe checkout return before loading profile
@@ -158,7 +217,17 @@ export default function BillingPage() {
                 subscriptionStatus: (data.subscriptionStatus as SubscriptionStatus) || "active",
                 stripeConfigured: true,
               });
-              setSuccessMessage(`Successfully upgraded to ${planLabel}! Your new plan is now active.`);
+              setSuccessMessage(
+                data.subscriptionStatus === "trialing"
+                  ? `Your ${planLabel} trial has started. No card needed for ${TRIAL_DAYS} days.`
+                  : `Successfully upgraded to ${planLabel}! Your new plan is now active.`
+              );
+              setDetails((prev) => ({
+                ...prev,
+                trialEnd: typeof data.trialEnd === "number" ? data.trialEnd : null,
+                billingInterval: data.billingInterval === "year" ? "year" : data.billingInterval === "month" ? "month" : null,
+              }));
+              void loadBillingDetails(data.plan as PlanId);
               if (data.duplicateSubscriptionsFound) {
                 setDuplicateWarning(true);
               }
@@ -247,10 +316,10 @@ export default function BillingPage() {
     }
   };
 
-  const handleUpgrade = async (planId: PlanId) => {
+  const handleUpgrade = async (planId: PlanId, trial = false) => {
     if (planId === "free" || planId === currentPlan || upgrading) return;
 
-    setUpgrading(planId);
+    setUpgrading(trial ? `${planId}-trial` : planId);
     setSuccessMessage(null);
     setErrorMessage(null);
 
@@ -260,7 +329,7 @@ export default function BillingPage() {
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: planId, billing }),
+        body: JSON.stringify(trial ? { plan: planId, billing, trial: true } : { plan: planId, billing }),
       });
 
       const data = await res.json();
@@ -370,6 +439,28 @@ export default function BillingPage() {
   };
 
   const currentPlanConfig = PLANS.find((p) => p.id === currentPlan);
+  const isTrialing = userPlan.subscriptionStatus === "trialing";
+  const trialEndLabel = details.trialEnd
+    ? new Date(details.trialEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : null;
+
+  // "12 properties: 10 included + 2 extra at $2.50/mo"
+  let propertySummary: string | null = null;
+  if (currentPlan !== "free" && details.propertyCount !== null) {
+    const included = includedProperties(currentPlan);
+    const extra = extraPropertyQuantity(currentPlan, details.propertyCount);
+    const noun = details.propertyCount === 1 ? "property" : "properties";
+    if (extra > 0) {
+      const rate = formatExtraPropertyPrice(currentPlan, details.billingInterval ?? "month")
+        .replace("/month", "/mo")
+        .replace("/year", "/yr");
+      propertySummary = `${details.propertyCount} ${noun}: ${included} included + ${extra} extra at ${rate}${
+        isTrialing ? " (free during your trial)" : ""
+      }`;
+    } else {
+      propertySummary = `${details.propertyCount} of ${included} included properties used`;
+    }
+  }
 
   return (
     <div className="space-y-8 pb-24 lg:pb-6">
@@ -433,6 +524,12 @@ export default function BillingPage() {
             <p className="text-sm text-gray-500">
               {currentPlanConfig?.properties}
             </p>
+            {propertySummary && <p className="text-sm text-gray-500 mt-0.5">{propertySummary}</p>}
+            {isTrialing && (
+              <p className="text-sm text-gray-700 mt-1">
+                Pro trial: ends {trialEndLabel ?? `in ${TRIAL_DAYS} days or less`}. You go back to Free unless you add a card.
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span
@@ -449,8 +546,19 @@ export default function BillingPage() {
                 ? "Past due"
                 : userPlan.subscriptionStatus === "canceled"
                 ? "Cancelling"
+                : isTrialing
+                ? "Trial"
                 : "Active"}
             </span>
+            {isTrialing && (
+              <button
+                onClick={handleOpenPortal}
+                disabled={openingPortal}
+                className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-lg transition-colors disabled:opacity-60"
+              >
+                {openingPortal ? "Opening portal..." : "Add a card"}
+              </button>
+            )}
             <button
               onClick={handleSyncBilling}
               disabled={syncing || loading}
@@ -622,6 +730,21 @@ export default function BillingPage() {
                     </>
                   )}
                 </button>
+              )}
+
+              {plan.id === "pro" && currentPlan === "free" && !isCurrent && (
+                <div className="mt-3 text-center">
+                  <button
+                    onClick={() => handleUpgrade("pro", true)}
+                    disabled={!!upgrading || syncing || loading}
+                    className="w-full py-2.5 text-sm font-semibold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg transition-colors disabled:opacity-60"
+                  >
+                    {upgrading === "pro-trial" ? "Redirecting..." : `Start ${TRIAL_DAYS}-day free trial`}
+                  </button>
+                  <p className="text-[11px] text-gray-500 mt-1.5">
+                    No card needed. Back to Free after {TRIAL_DAYS} days unless you add a card.
+                  </p>
+                </div>
               )}
             </div>
           );

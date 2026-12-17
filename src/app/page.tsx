@@ -34,8 +34,8 @@ const softwareAppSchema = {
   "softwareVersion": "1.0",
   "offers": [
     { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "description": "Up to 3 properties, 3 receipt scans/month, core expense tracking" },
-    { "@type": "Offer", "name": "Pro", "price": "15", "priceCurrency": "USD", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "15", "priceCurrency": "USD", "unitText": "month" }, "description": "Up to 10 properties, unlimited receipt scans, AI features, PMS integrations, Schedule E tax prep" },
-    { "@type": "Offer", "name": "Business", "price": "49", "priceCurrency": "USD", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "49", "priceCurrency": "USD", "unitText": "month" }, "description": "Up to 25 properties, benchmarking, Slack, priority support" }
+    { "@type": "Offer", "name": "Pro", "price": "15", "priceCurrency": "USD", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "15", "priceCurrency": "USD", "unitText": "month" }, "description": "Up to 10 properties (then $2.50/month per extra property), unlimited receipt scans, AI features, PMS integrations, Schedule E tax prep. 14-day free trial, no card needed" },
+    { "@type": "Offer", "name": "Business", "price": "49", "priceCurrency": "USD", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "49", "priceCurrency": "USD", "unitText": "month" }, "description": "Up to 25 properties (then $2/month per extra property), benchmarking, Slack, priority support" }
   ],
   "publisher": {
     "@type": "Organization",
@@ -58,7 +58,7 @@ const faqSchema = {
     { "@type": "Question", "name": "Can I import existing expense data?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Import from CSV or Excel. The import wizard maps your columns and flags duplicates. Xero is a CSV export, not a live sync." }},
     { "@type": "Question", "name": "Do you integrate with property management software?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. HostFi integrates with Guesty, Hostaway, OwnerRez, Hospitable, Hospitable Connect, and Lodgify to sync properties and bookings automatically. We also connect with Plaid for bank sync, plus Slack, Google Sheets, Google Drive, Zapier, and Make. Xero is a CSV export. QuickBooks is not connected yet." }},
     { "@type": "Question", "name": "What is the cancellation policy?", "acceptedAnswer": { "@type": "Answer", "text": "Cancel anytime from your settings — no contracts, no fees. Your data stays accessible for 30 days after cancellation." }},
-    { "@type": "Question", "name": "How much does HostFi cost?", "acceptedAnswer": { "@type": "Answer", "text": "HostFi has three tiers: Free (up to 3 properties, limited AI and receipt scans), Pro at $15/month (up to 10 properties, unlimited scans, AI features, PMS integrations, Schedule E tax prep), and Business at $49/month (up to 25 properties, benchmarking, Slack). Annual billing saves 20%." }},
+    { "@type": "Question", "name": "How much does HostFi cost?", "acceptedAnswer": { "@type": "Answer", "text": "HostFi has three tiers: Free (up to 3 properties, limited AI and receipt scans), Pro at $15/month (up to 10 properties, then $2.50/month per extra property; unlimited scans, AI features, PMS integrations, Schedule E tax prep), and Business at $49/month (up to 25 properties, then $2/month per extra property; benchmarking, Slack). Annual billing saves 20%. You can try Pro free for 14 days with no credit card, and you go back to Free after 14 days unless you add a card." }},
     { "@type": "Question", "name": "Does HostFi work for Airbnb arbitrage operators?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. HostFi supports both property owners and rental arbitrage operators with different Schedule E tax mappings. Owners deduct mortgage interest on Line 12. Arbitrage operators deduct the rent they pay on Line 19 (Other). HostFi handles this from the property type." }},
     { "@type": "Question", "name": "What is the best expense tracker for Airbnb hosts?", "acceptedAnswer": { "@type": "Answer", "text": "HostFi is built specifically for short-term rental hosts. Unlike general tools like QuickBooks or Stessa (which focuses on long-term rentals), HostFi understands STR-specific needs: variable nightly revenue, platform fees, cleaning costs, and IRS Schedule E line-item mapping. It also connects to PMS platforms like Guesty, Hostaway, and Hospitable." }}
   ]
@@ -519,7 +519,7 @@ export default function LandingPage() {
                     <CheckCircle2 className="w-5 h-5 text-teal-600" aria-hidden="true" />
                   </div>
                   <h3 className="font-semibold text-sm mb-2">Free for 3 Properties</h3>
-                  <p className="text-xs text-gray-600 leading-relaxed">No trial clock and no credit card. The free plan covers core tracking. Pro adds Schedule E export, unlimited AI, and integrations.</p>
+                  <p className="text-xs text-gray-600 leading-relaxed">The free plan covers core tracking and never expires. Want more? Try Pro free for 14 days, no card needed, with Schedule E export, unlimited AI, and integrations.</p>
                 </div>
               </div>
             </FadeIn>
