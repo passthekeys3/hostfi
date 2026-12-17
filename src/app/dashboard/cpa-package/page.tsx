@@ -21,6 +21,7 @@ import { fetchReceiptBytes } from "@/lib/receipt-storage";
 import type { FilingCadence, OccupancyRate, OccupancyRemittance } from "@/lib/occupancy-tax";
 import type { UserReconciliationInputs } from "@/lib/payout-reconciliation";
 import type { VendorTaxProfile } from "@/lib/nec-1099";
+import { fetchVendorProfiles } from "@/lib/vendor-profiles";
 import { mergeReceivedW9 } from "@/lib/w9";
 import { cn } from "@/lib/utils";
 
@@ -102,7 +103,7 @@ function CpaPackageContent() {
         return;
       }
       const [profileResult, w9Result, rateResult, remittanceResult] = await Promise.all([
-        supabase.from("vendor_tax_profiles").select("vendor_key, w9_on_file, tin_last4"),
+        fetchVendorProfiles(supabase),
         supabase.from("vendor_w9_requests").select("vendor_key, status").eq("status", "received"),
         supabase.from("occupancy_tax_rates").select("property_id, jurisdiction, rate_percent"),
         supabase.from("occupancy_tax_remittances").select("property_id, period_start, cadence, collected_by_platform, remitted_by_platform, remitted_by_host"),
@@ -116,11 +117,7 @@ function CpaPackageContent() {
       }
       setExtra({
         profiles: mergeReceivedW9(
-          (profileResult.data || []).map(row => ({
-            vendorKey: row.vendor_key as string,
-            w9OnFile: Boolean(row.w9_on_file),
-            tinLast4: (row.tin_last4 as string | null) || null,
-          })),
+          profileResult.profiles,
           (w9Result.data || []).map(row => ({ vendor_key: row.vendor_key as string, status: row.status as string }))
         ),
         rates: (rateResult.data || []).map(row => ({

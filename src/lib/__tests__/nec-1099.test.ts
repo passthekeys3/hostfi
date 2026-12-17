@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { necRollupCsv, necThreshold, rollupVendors, tinLast4OrReject } from "../nec-1099";
+import { isNecExemptReason, necRollupCsv, necThreshold, rollupVendors, tinLast4OrReject, vendorsMissingW9 } from "../nec-1099";
 
 const payments = [
   { vendor: "Ada Cleaner", amount: 1500, date: "2026-02-01", status: "paid", category: "cleaning" },
@@ -77,5 +77,56 @@ describe("1099-NEC rollup", () => {
     expect(csv).toContain("\"2000.00\"");
     expect(csv).not.toContain("9000");
     expect(csv).not.toContain("(no vendor");
+  });
+
+  describe("payments that need no 1099-NEC", () => {
+    const mixed = [
+      { vendor: "First Lakes Bank", amount: 12960, date: "2026-03-01", status: "paid", category: "mortgage_interest" },
+      { vendor: "Travis County", amount: 2400, date: "2026-11-01", status: "paid", category: "taxes" },
+      { vendor: "Pier & Deck Co", amount: 6400, date: "2026-08-01", status: "paid", category: "improvement" },
+      // A vendor with both kinds of payment: only the reportable part counts toward the threshold.
+      { vendor: "Lake Mutual", amount: 1500, date: "2026-02-01", status: "paid", category: "insurance" },
+      { vendor: "Lake Mutual", amount: 900, date: "2026-05-01", status: "paid", category: "maintenance" },
+      { vendor: "Acme Rentals", amount: 3000, date: "2026-06-01", status: "paid", category: "supplies" },
+    ];
+
+    it("keeps mortgage interest, taxes and insurance out of the threshold and the W-9 warning", () => {
+      const rollup = rollupVendors(mixed, [], 2026);
+      const byName = Object.fromEntries(rollup.rows.map(row => [row.vendorName, row]));
+      expect(byName["First Lakes Bank"]).toMatchObject({ status: "category_excluded", amount: 0, excludedAmount: 12960, atOrOverThreshold: false, excludedCategories: ["mortgage_interest"] });
+      expect(byName["Travis County"]).toMatchObject({ status: "category_excluded", excludedAmount: 2400 });
+      expect(byName["Lake Mutual"]).toMatchObject({ status: "reportable", amount: 900, excludedAmount: 1500, atOrOverThreshold: false });
+      expect(byName["Pier & Deck Co"]).toMatchObject({ status: "reportable", atOrOverThreshold: true });
+      expect(vendorsMissingW9(rollup).map(row => row.vendorName).sort()).toEqual(["Acme Rentals", "Pier & Deck Co"]);
+    });
+
+    it("drops a vendor marked as needing no 1099-NEC from the W-9 warning but keeps the dollars", () => {
+      const rollup = rollupVendors(mixed, [
+        { vendorKey: "acme rentals", w9OnFile: false, tinLast4: null, exemptReason: "corporation" },
+      ], 2026);
+      const acme = rollup.rows.find(row => row.vendorName === "Acme Rentals");
+      expect(acme).toMatchObject({ status: "marked_exempt", exemptReason: "corporation", amount: 3000, atOrOverThreshold: true });
+      expect(vendorsMissingW9(rollup).map(row => row.vendorName)).toEqual(["Pier & Deck Co"]);
+    });
+
+    it("ignores a stored reason it does not recognize", () => {
+      const rollup = rollupVendors(mixed, [
+        { vendorKey: "acme rentals", w9OnFile: false, tinLast4: null, exemptReason: "because" as never },
+      ], 2026);
+      expect(rollup.rows.find(row => row.vendorName === "Acme Rentals")).toMatchObject({ status: "reportable", exemptReason: null });
+      expect(isNecExemptReason("government")).toBe(true);
+      expect(isNecExemptReason("because")).toBe(false);
+    });
+
+    it("lists the status and reason in the CSV", () => {
+      const csv = necRollupCsv(rollupVendors(mixed, [
+        { vendorKey: "acme rentals", w9OnFile: false, tinLast4: null, exemptReason: "paid_by_card" },
+      ], 2026));
+      expect(csv).toContain("Reporting status");
+      expect(csv).toContain("category not reported on a 1099-NEC");
+      expect(csv).toContain("marked: no 1099-NEC needed");
+      expect(csv).toContain("Paid by card or PayPal");
+      expect(csv).toContain("\"12960.00\"");
+    });
   });
 });

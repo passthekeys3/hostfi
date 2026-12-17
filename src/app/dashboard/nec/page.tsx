@@ -4,16 +4,23 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Copy, FileText, Send } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency } from "@/lib/utils";
+import { UTILITY_LABELS } from "@/lib/types";
 import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
 import { PageHeader } from "@/components/page-header";
 import {
+  NEC_EXEMPT_REASONS,
+  NEC_EXEMPT_REASON_LABELS,
+  isNecExemptReason,
   necRollupCsv,
   rollupVendors,
   tinLast4OrReject,
   vendorsMissingW9,
+  type NecExemptReason,
+  type VendorRollupRow,
   type VendorTaxProfile,
 } from "@/lib/nec-1099";
+import { fetchVendorProfiles } from "@/lib/vendor-profiles";
 import { mergeReceivedW9, summarizeW9ByVendor, type W9RequestRow } from "@/lib/w9";
 
 interface RequestDialog {
@@ -35,6 +42,7 @@ export default function NecPage() {
   const { expenses, loading } = useDashboardData();
   const [year, setYear] = useState(new Date().getFullYear());
   const [profiles, setProfiles] = useState<VendorTaxProfile[]>([]);
+  const [exemptionsAvailable, setExemptionsAvailable] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, { w9: boolean; last4: string }>>({});
   const [note, setNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,19 +63,15 @@ export default function NecPage() {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       if (!supabase) return;
-      const { data, error } = await supabase.from("vendor_tax_profiles").select("vendor_key, w9_on_file, tin_last4");
+      const result = await fetchVendorProfiles(supabase);
       if (cancelled) return;
-      if (error) {
-        console.error("vendor_tax_profiles is missing:", error);
+      if (result.error) {
+        console.error("vendor_tax_profiles is missing:", result.error);
         setNote(FEATURE_UNAVAILABLE);
         return;
       }
-      const next = (data || []).map(row => ({
-        vendorKey: row.vendor_key as string,
-        w9OnFile: Boolean(row.w9_on_file),
-        tinLast4: (row.tin_last4 as string | null) || null,
-      }));
-      setProfiles(next);
+      setProfiles(result.profiles);
+      setExemptionsAvailable(result.exemptionsAvailable);
       setNote(null);
     })();
     return () => { cancelled = true; };
@@ -107,6 +111,8 @@ export default function NecPage() {
     year
   ), [expenses, effectiveProfiles, year]);
   const missingW9 = useMemo(() => vendorsMissingW9(rollup), [rollup]);
+  const reportableRows = useMemo(() => rollup.rows.filter(row => row.status === "reportable"), [rollup]);
+  const notReportableRows = useMemo(() => rollup.rows.filter(row => row.status !== "reportable"), [rollup]);
 
   useEffect(() => {
     // The checkbox edits the hand-kept flag only; uploaded W-9s are shown separately.
@@ -145,13 +151,61 @@ export default function NecPage() {
       setNote(FEATURE_UNAVAILABLE);
     } else {
       setProfiles(prev => {
+        const existing = prev.find(profile => profile.vendorKey === vendorKey);
         const rest = prev.filter(profile => profile.vendorKey !== vendorKey);
-        return [...rest, { vendorKey, w9OnFile: draft.w9, tinLast4: tin.last4 }];
+        return [...rest, { vendorKey, w9OnFile: draft.w9, tinLast4: tin.last4, exemptReason: existing?.exemptReason ?? null }];
       });
       setNote("Saved. Only the last 4 digits were stored.");
     }
     setSaving(false);
   };
+
+  // Marks a vendor as needing no 1099-NEC, or clears the mark when reason is null.
+  // Only exempt_reason is written, so the W-9 flag and TIN digits are left as they are.
+  const saveExemption = async (vendorKey: string, reason: NecExemptReason | null) => {
+    setSaving(true);
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+    const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+    if (!supabase || !user) {
+      setNote("Sign in to save this.");
+      setSaving(false);
+      return;
+    }
+    const { error } = await supabase.from("vendor_tax_profiles").upsert({
+      user_id: user.id,
+      vendor_key: vendorKey,
+      exempt_reason: reason,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id,vendor_key" });
+    if (error) {
+      console.error("Could not save the 1099 exemption:", error);
+      setNote(FEATURE_UNAVAILABLE);
+    } else {
+      setProfiles(prev => {
+        const existing = prev.find(profile => profile.vendorKey === vendorKey);
+        const rest = prev.filter(profile => profile.vendorKey !== vendorKey);
+        return [...rest, { vendorKey, w9OnFile: existing?.w9OnFile ?? false, tinLast4: existing?.tinLast4 ?? null, exemptReason: reason }];
+      });
+      setNote(reason ? "Saved. This vendor is now listed under Not reportable and left out of the W-9 warning." : "Saved. This vendor is back in the reportable list.");
+    }
+    setSaving(false);
+  };
+
+  const exemptSelect = (row: VendorRollupRow) => (
+    <label className="text-xs text-gray-600 block">
+      No 1099-NEC needed because
+      <select
+        value={row.exemptReason ?? ""}
+        disabled={saving || !exemptionsAvailable}
+        onChange={e => saveExemption(row.vendorKey, isNecExemptReason(e.target.value) ? e.target.value : null)}
+        className="mt-1 block w-full sm:w-72 px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+      >
+        <option value="">A 1099-NEC may be needed</option>
+        {NEC_EXEMPT_REASONS.map(reason => <option key={reason} value={reason}>{NEC_EXEMPT_REASON_LABELS[reason]}</option>)}
+      </select>
+    </label>
+  );
 
   const openDialog = (vendorKey: string, vendorName: string) =>
     setDialog({ vendorKey, vendorName, email: "", busy: false, error: null, link: null, emailSent: false, copied: false });
@@ -249,7 +303,7 @@ export default function NecPage() {
       />
 
       <p className="text-sm text-gray-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        {rollup.threshold.source} Backup withholding still requires a form at any amount, and some payees (including many corporations) are exempt. This page only flags the dollar threshold. Enter the last 4 digits of a TIN if you want them on the worksheet. Do not paste a full SSN or EIN.
+        {rollup.threshold.source} Backup withholding still requires a form at any amount. Mortgage interest, taxes, rent, insurance and utilities are kept out of the list below automatically. For a corporation, a vendor you paid by card, or anyone else who needs no 1099-NEC, choose a reason on their card. Confirm with your CPA. Enter the last 4 digits of a TIN if you want them on the worksheet. Do not paste a full SSN or EIN.
       </p>
 
       {missingW9.length > 0 && (
@@ -271,7 +325,12 @@ export default function NecPage() {
         </p>
       ) : (
         <div className="space-y-4">
-          {rollup.rows.map(row => {
+          {reportableRows.length === 0 && (
+            <p className="text-sm text-gray-600 bg-white border border-gray-200 rounded-xl p-6">
+              No vendor needs a 1099-NEC review for {year}. See Not reportable below for what was left out.
+            </p>
+          )}
+          {reportableRows.map(row => {
             const draft = drafts[row.vendorKey] || { w9: false, last4: row.tinLast4 || "" };
             const w9 = w9ByVendor.get(row.vendorKey) || { kind: "none" as const };
             const missing = row.atOrOverThreshold === true && !row.w9OnFile;
@@ -350,9 +409,52 @@ export default function NecPage() {
                     Save
                   </button>
                 </div>
+                {exemptSelect(row)}
               </section>
             );
           })}
+
+          {notReportableRows.length > 0 && (
+            <details className="bg-white border border-gray-200 rounded-xl">
+              <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-gray-900">
+                Not reportable ({notReportableRows.length})
+              </summary>
+              <div className="px-5 pb-5 space-y-4">
+                <p className="text-xs text-gray-600">
+                  These vendors are left out of the W-9 warning and the CPA package open items. They still appear in the CSV with the reason. This is guidance, not tax advice.
+                </p>
+                {!exemptionsAvailable && (
+                  <p className="text-xs text-amber-800">Marking a vendor needs a database update that has not been applied yet.</p>
+                )}
+                <ul className="divide-y divide-gray-100">
+                  {notReportableRows.map(row => (
+                    <li key={row.vendorKey} className="py-3 space-y-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="text-sm font-medium text-gray-900">{row.vendorName}</span>
+                        <span className="text-sm text-gray-600">{formatCurrency(row.status === "category_excluded" ? row.excludedAmount : row.amount + row.excludedAmount)}</span>
+                      </div>
+                      {row.status === "category_excluded" ? (
+                        <p className="text-xs text-gray-600">
+                          {row.excludedCategories.map(category => UTILITY_LABELS[category] ?? category).join(", ")} payments are not nonemployee compensation, so no 1099-NEC.
+                          {row.excludedCategories.includes("mortgage_interest") || row.excludedCategories.includes("mortgage")
+                            ? " Your lender reports mortgage interest to you on Form 1098."
+                            : ""}
+                          {row.excludedCategories.includes("rent")
+                            ? " Rent can need Form 1099-MISC instead. Ask your CPA."
+                            : ""}
+                        </p>
+                      ) : (
+                        <>
+                          <p className="text-xs text-gray-600">Marked: {row.exemptReason ? NEC_EXEMPT_REASON_LABELS[row.exemptReason] : ""}.</p>
+                          {exemptSelect(row)}
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </details>
+          )}
         </div>
       )}
 
