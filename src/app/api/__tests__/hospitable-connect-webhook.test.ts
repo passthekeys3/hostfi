@@ -3,11 +3,12 @@ import { NextRequest } from 'next/server';
 
 const h = vi.hoisted(() => ({
   insert: vi.fn(),
+  reconcile: vi.fn(),
   db: null as unknown,
 }));
 
 vi.mock('@/lib/integrations/pms-route-helpers', () => ({ getServiceClient: () => h.db }));
-vi.mock('@/lib/property-billing', () => ({ insertPropertyWithBilling: h.insert }));
+vi.mock('@/lib/property-billing', () => ({ insertPropertyWithBilling: h.insert, reconcileBillingBestEffort: h.reconcile }));
 
 import { POST } from '../integrations/hospitable-connect/webhook/route';
 
@@ -20,7 +21,7 @@ interface Op {
 
 interface State {
   connection: { user_id: string } | null;
-  property: { id: string } | null;
+  property: { id: string; status?: string } | null;
   revenue: { id: string } | null;
   ops: Op[];
 }
@@ -143,6 +144,22 @@ describe('hospitable-connect webhook: property events', () => {
     expect(update.row).toEqual({ status: 'inactive' });
     expect(update.filters).toContainEqual(['hospitable_connect_listing_id', 'L1']);
     expect(h.insert).not.toHaveBeenCalled();
+    // Inactive properties are not billed, so the extra-property charge is brought back in line.
+    expect(h.reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-bills an inactive property when its listing is live again', async () => {
+    state.property = { id: 'p1', status: 'inactive' };
+    await send('property.updated', LISTING);
+    const [update] = writes(state, 'properties');
+    expect(update.row).toMatchObject({ status: 'active' });
+    expect(h.reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves billing alone when an active property is refreshed', async () => {
+    state.property = { id: 'p1', status: 'active' };
+    await send('property.updated', LISTING);
+    expect(h.reconcile).not.toHaveBeenCalled();
   });
 
   it('skips with a log line when the allowance is reached', async () => {

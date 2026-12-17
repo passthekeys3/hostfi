@@ -49,13 +49,21 @@ export function AddPropertyForm() {
           .single();
         const plan = (profile?.plan || "free") as Plan;
         const allowance = propertyAllowance({ plan, hasLiveSubscription: profileHasLiveSubscription(profile) });
-        const { count } = await supabase.from("properties").select("*", { count: "exact", head: true }).eq("user_id", user.id);
+        // The limit counts every property; billing counts only those not marked inactive.
+        const [{ count }, { count: billedCount }] = await Promise.all([
+          supabase.from("properties").select("id", { count: "exact", head: true }).eq("user_id", user.id),
+          supabase
+            .from("properties")
+            .select("id", { count: "exact", head: true })
+            .eq("user_id", user.id)
+            .or("status.is.null,status.neq.inactive"),
+        ]);
         const current = count || 0;
         setLimitInfo({ count: current, max: allowance.max, plan, billable: allowance.billable });
         if (current >= allowance.max) setAtLimit(true);
 
         // Subscribed accounts at or above the included count pay for the next property.
-        if (allowance.billable && plan !== "free" && current >= allowance.included) {
+        if (allowance.billable && plan !== "free" && (billedCount || 0) >= allowance.included) {
           let interval: ExtraPropertyInterval = "month";
           let trialing = profile?.subscription_status === "trialing";
           try {
@@ -153,6 +161,7 @@ export function AddPropertyForm() {
           <p className="text-amber-700">
             Your {limitInfo.plan} plan supports up to {limitInfo.max} {limitInfo.max === 1 ? 'property' : 'properties'}.
             {limitInfo.billable ? ' Contact support@hostfi.ai to add more.' : ' Upgrade to add more.'}
+            {!limitInfo.billable && ' Inactive properties count toward this limit; delete one you no longer need to free a slot.'}
           </p>
           {!limitInfo.billable && (
           <Link href="/dashboard/billing" className="inline-flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition-colors">

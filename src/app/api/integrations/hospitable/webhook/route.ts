@@ -13,6 +13,7 @@ import {
   type HospitableReservation,
 } from '@/lib/integrations/hospitable';
 import { readCredentials } from '@/lib/crypto';
+import { reconcileBillingBestEffort } from '@/lib/property-billing';
 import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
 
 /**
@@ -155,10 +156,14 @@ export async function POST(request: NextRequest) {
 
       if (hospPropertyId) {
         // Mark property as inactive (don't delete)
-        await supabase
+        const { data: deactivated } = await supabase
           .from('properties')
           .update({ status: 'inactive' })
-          .eq('hospitable_property_id', hospPropertyId);
+          .eq('hospitable_property_id', hospPropertyId)
+          .select('user_id');
+        // Inactive properties are not billed, so the extra-property charge may drop.
+        const owners = new Set(((deactivated as { user_id: string }[] | null) || []).map((row) => row.user_id));
+        for (const ownerId of owners) await reconcileBillingBestEffort(supabase, ownerId);
       }
 
       return NextResponse.json({ received: true });

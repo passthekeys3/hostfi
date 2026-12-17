@@ -18,7 +18,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
-import { insertPropertyWithBilling } from '@/lib/property-billing';
+import { insertPropertyWithBilling, reconcileBillingBestEffort } from '@/lib/property-billing';
 import {
   extractExpenses,
   mapListingToProperty,
@@ -185,6 +185,8 @@ async function handlePropertyEvent(
       .eq('user_id', userId)
       .eq('hospitable_connect_listing_id', String(listingId));
     if (error) console.error('Hospitable Connect webhook: property deactivate failed:', error.message);
+    // Inactive properties are not billed, so the extra-property charge may drop.
+    else await reconcileBillingBestEffort(supabase, userId);
     return;
   }
 
@@ -192,17 +194,21 @@ async function handlePropertyEvent(
 
   const { data: existing } = await supabase
     .from('properties')
-    .select('id')
+    .select('id, status')
     .eq('user_id', userId)
     .eq('hospitable_connect_listing_id', String(listingId))
     .maybeSingle();
 
   if (existing) {
-    // Known property: refresh the fields the sync refreshes (no allowance or billing change),
-    // but only those the payload carries, so a partial event never writes placeholders.
+    // Known property: refresh the fields the sync refreshes (no allowance change), but only
+    // those the payload carries, so a partial event never writes placeholders.
     const update = listingUpdateFields(data, mapped);
     const { error } = await supabase.from('properties').update(update).eq('id', existing.id);
     if (error) console.error('Hospitable Connect webhook: property update failed:', error.message);
+    // A live listing makes an inactive property active again, and active properties are billed.
+    else if (existing.status === 'inactive' && update.status === 'active') {
+      await reconcileBillingBestEffort(supabase, userId);
+    }
     return;
   }
 

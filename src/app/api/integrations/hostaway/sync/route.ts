@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
           else console.error('Hostaway import error:', error.message);
         }
       }
-      await reconcileBillingAfterPmsImport(supabase, userId, allowance, imported);
+      await reconcileBillingAfterPmsImport(supabase, userId, allowance);
       results.listings = { imported, updated, total: listingsToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) results.limitReached = true;
     }

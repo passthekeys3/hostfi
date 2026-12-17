@@ -128,27 +128,33 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
     setEditLoading(true);
     setEditError(null);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) { setEditError("Database not configured."); setEditLoading(false); return; }
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setEditError("Not authenticated."); setEditLoading(false); return; }
+      // Saved through the API so a status change also updates extra-property billing
+      // (inactive properties are not billed).
+      const res = await fetch("/api/properties", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          name: editName,
+          property_type: editType,
+          address_line1: editAddress,
+          address_line2: editAddress2 || null,
+          city: editCity,
+          state: editState,
+          zip: editZip,
+          bedrooms: parseInt(editBedrooms) || 1,
+          bathrooms: parseFloat(editBathrooms) || 1,
+          sqft: editSqft ? parseInt(editSqft) : null,
+          status: editStatus,
+        }),
+      });
 
-      const { error } = await supabase.from("properties").update({
-        name: editName,
-        property_type: editType,
-        address_line1: editAddress,
-        address_line2: editAddress2 || null,
-        city: editCity,
-        state: editState,
-        zip: editZip,
-        bedrooms: parseInt(editBedrooms) || 1,
-        bathrooms: parseFloat(editBathrooms) || 1,
-        sqft: editSqft ? parseInt(editSqft) : null,
-        status: editStatus,
-      }).eq("id", id).eq("user_id", user.id);
-
-      if (error) { setEditError(error.message); setEditLoading(false); return; }
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        setEditError(result.error || "Failed to save.");
+        setEditLoading(false);
+        return;
+      }
       refresh?.();
       setShowEditModal(false);
     } catch {
@@ -471,6 +477,9 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
                 </select>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Inactive properties keep their history and are not billed as extra properties. They still count toward your plan&apos;s property limit.
+                </p>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1.5">Address</label>

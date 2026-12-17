@@ -156,17 +156,19 @@ export async function getUserPropertyAllowance(supabase: ServiceClient, userId: 
 }
 
 /**
- * Call once at the end of a PMS property sync. When properties were inserted and the account
- * is billable, bring the Stripe extra-property line in line with the new count. Best effort:
- * a Stripe failure is logged and never fails the sync (the next subscription event retries it).
+ * Call once at the end of a PMS property sync. When the account is billable, bring the Stripe
+ * extra-property line in line with the billed (not inactive) property count. A sync can add
+ * properties and also switch existing ones between active and inactive, and PMS webhooks change
+ * status between syncs, so this runs after every sync, not only when something was imported; it
+ * changes nothing in Stripe when the quantity is already right. Best effort: a Stripe failure is
+ * logged and never fails the sync (the next sync or subscription event retries it).
  */
 export async function reconcileBillingAfterPmsImport(
   supabase: ServiceClient,
   userId: string,
   allowance: Pick<UserAllowance, 'billable'>,
-  importedCount: number,
 ): Promise<void> {
-  if (importedCount <= 0 || !allowance.billable) return;
+  if (!allowance.billable) return;
   await reconcileBillingBestEffort(supabase, userId);
 }
 

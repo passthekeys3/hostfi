@@ -46,6 +46,11 @@ export async function getUserAllowance(supabase: SupabaseClient, userId: string)
   };
 }
 
+/**
+ * Every property the user has, active or not. The plan's property cap (`allowance.max`, and the
+ * database trigger properties_enforce_allowance) counts these, so marking a property inactive
+ * does not free a slot to add another.
+ */
 export async function countProperties(supabase: SupabaseClient, userId: string): Promise<number> {
   const { count } = await supabase
     .from('properties')
@@ -55,7 +60,22 @@ export async function countProperties(supabase: SupabaseClient, userId: string):
 }
 
 /**
- * Bring the Stripe extra-property line in line with the user's current property count.
+ * Properties that are billed: everything not marked inactive (a missing status counts as
+ * active, like the column default). The Stripe extra-property quantity is based on this count,
+ * so an inactive property is not charged as an extra.
+ */
+export async function countBilledProperties(supabase: SupabaseClient, userId: string): Promise<number> {
+  const { count } = await supabase
+    .from('properties')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .or('status.is.null,status.neq.inactive');
+  return count ?? 0;
+}
+
+/**
+ * Bring the Stripe extra-property line in line with the user's current billed (not inactive)
+ * property count.
  * Throws if Stripe fails; callers decide whether that is fatal.
  */
 export async function reconcileBillingForUser(
@@ -70,7 +90,7 @@ export async function reconcileBillingForUser(
   const subscription = await stripe.subscriptions.retrieve(current.subscriptionId);
   if (!isLiveSubscriptionStatus(subscription.status)) return null;
 
-  const count = await countProperties(supabase, userId);
+  const count = await countBilledProperties(supabase, userId);
   return reconcileExtraProperties(stripe, subscription as Stripe.Subscription, current.plan, count);
 }
 
@@ -109,7 +129,8 @@ export async function insertPropertyWithBilling(
     return isPropertyLimitError(error) ? { status: 'limit', allowance } : { status: 'error', error, allowance };
   }
 
-  if (allowance.billable && before + 1 > allowance.included) {
+  const newRowBilled = (row.status ?? 'active') !== 'inactive';
+  if (allowance.billable && newRowBilled && (await countBilledProperties(supabase, userId)) > allowance.included) {
     try {
       await reconcileBillingForUser(supabase, userId, allowance);
     } catch (billingError) {
@@ -137,4 +158,63 @@ export async function reconcileBillingBestEffort(supabase: SupabaseClient, userI
   } catch (err) {
     console.error('Extra-property billing reconcile failed (will retry on next subscription event):', err);
   }
+}
+
+export type PropertyStatus = 'active' | 'inactive';
+
+export interface StatusChangeResult {
+  status: 'updated' | 'unchanged' | 'not_found' | 'error' | 'billing_failed';
+  error?: unknown;
+}
+
+/**
+ * Mark one of the user's properties active or inactive and keep the extra-property charge in step.
+ * Inactive properties are not billed, so deactivating can lower the charge (best effort, logged) and
+ * reactivating can raise it. When reactivating, a Stripe failure puts the property back to inactive
+ * and returns 'billing_failed', so an unbilled extra never stays active.
+ * The plan's property cap counts every property whatever its status, so no cap check is needed here.
+ */
+export async function setPropertyStatusWithBilling(
+  supabase: SupabaseClient,
+  userId: string,
+  propertyId: string,
+  nextStatus: PropertyStatus
+): Promise<StatusChangeResult> {
+  const { data: existing, error: readError } = await supabase
+    .from('properties')
+    .select('id, status')
+    .eq('id', propertyId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (readError) return { status: 'error', error: readError };
+  if (!existing) return { status: 'not_found' };
+
+  const previous: PropertyStatus = (existing as { status?: string | null }).status === 'inactive' ? 'inactive' : 'active';
+  if (previous === nextStatus) return { status: 'unchanged' };
+
+  const { error: updateError } = await supabase
+    .from('properties')
+    .update({ status: nextStatus })
+    .eq('id', propertyId)
+    .eq('user_id', userId);
+  if (updateError) return { status: 'error', error: updateError };
+
+  if (nextStatus === 'inactive') {
+    await reconcileBillingBestEffort(supabase, userId);
+    return { status: 'updated' };
+  }
+
+  try {
+    await reconcileBillingForUser(supabase, userId);
+  } catch (billingError) {
+    console.error('Extra-property billing update failed on reactivation:', billingError);
+    const { error: revertError } = await supabase
+      .from('properties')
+      .update({ status: 'inactive' })
+      .eq('id', propertyId)
+      .eq('user_id', userId);
+    if (revertError) console.error('Failed to revert unbilled reactivation:', revertError);
+    return { status: 'billing_failed', error: billingError };
+  }
+  return { status: 'updated' };
 }

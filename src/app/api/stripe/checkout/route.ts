@@ -8,6 +8,7 @@ import {
 } from '@/lib/extra-properties';
 import { createClient } from '@/lib/supabase/server';
 import { getServiceClient } from '@/lib/supabase/service';
+import { countBilledProperties } from '@/lib/property-billing';
 import { createAsyncRateLimiter } from '@/lib/rate-limit';
 import {
   findCustomerAndLiveSubscription,
@@ -212,11 +213,9 @@ export async function POST(request: NextRequest) {
 
     // Accounts that already have more than the included properties pay for the extras from day one
     // (they cost $0 while a trial runs).
-    const { count: propertyCount } = await admin
-      .from('properties')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id);
-    const extraQuantity = extraPropertyQuantity(plan, propertyCount ?? 0);
+    // Inactive properties are not billed.
+    const propertyCount = await countBilledProperties(admin, user.id);
+    const extraQuantity = extraPropertyQuantity(plan, propertyCount);
 
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{ price: priceId, quantity: 1 }];
     if (extraQuantity > 0 && (plan === 'pro' || plan === 'business')) {

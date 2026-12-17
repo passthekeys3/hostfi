@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
           else console.error('Lodgify import error:', error.message);
         }
       }
-      await reconcileBillingAfterPmsImport(supabase, userId, allowance, imported);
+      await reconcileBillingAfterPmsImport(supabase, userId, allowance);
       results.listings = { imported, updated, total: propertiesToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) results.limitReached = true;
     }

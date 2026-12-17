@@ -5,6 +5,7 @@ import {
   BILLING_UPDATE_FAILED_MESSAGE,
   insertPropertyWithBilling,
   reconcileBillingBestEffort,
+  setPropertyStatusWithBilling,
 } from '@/lib/property-billing';
 import { getServiceClient } from '@/lib/supabase/service';
 
@@ -156,8 +157,13 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Only allow specific fields to be updated
-    const allowedFields = ['name', 'property_type', 'address_line1', 'address_line2', 'city', 'state', 'zip', 'bedrooms', 'bathrooms'];
+    if ('status' in updates && updates.status !== 'active' && updates.status !== 'inactive') {
+      return NextResponse.json({ error: 'Status must be active or inactive' }, { status: 400 });
+    }
+
+    // Only allow specific fields to be updated. Status is handled separately below because
+    // it changes billing: inactive properties are not charged as extras.
+    const allowedFields = ['name', 'property_type', 'address_line1', 'address_line2', 'city', 'state', 'zip', 'bedrooms', 'bathrooms', 'sqft'];
     const sanitizedUpdates: Record<string, unknown> = {};
     for (const key of allowedFields) {
       if (key in updates) {
@@ -165,17 +171,51 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    const { data, error } = await supabase
+    if (Object.keys(sanitizedUpdates).length > 0) {
+      const { data: updated, error } = await supabase
+        .from('properties')
+        .update(sanitizedUpdates)
+        .eq('id', id)
+        .eq('user_id', auth.userId)
+        .select('id')
+        .maybeSingle();
+
+      if (error) {
+        console.error('Property update error:', error);
+        return NextResponse.json({ error: 'Failed to update property' }, { status: 500 });
+      }
+      if (!updated) {
+        return NextResponse.json({ error: 'Property not found' }, { status: 404 });
+      }
+    }
+
+    if ('status' in updates) {
+      const change = await setPropertyStatusWithBilling(supabase, auth.userId, id, updates.status);
+      if (change.status === 'not_found') {
+        return NextResponse.json({ error: 'Property not found' }, { status: 404 });
+      }
+      if (change.status === 'billing_failed') {
+        return NextResponse.json(
+          { error: "We couldn't update your billing to reactivate this property, so it is still inactive. Try again." },
+          { status: 502 }
+        );
+      }
+      if (change.status === 'error') {
+        console.error('Property status update error:', change.error);
+        return NextResponse.json({ error: 'Failed to update property' }, { status: 500 });
+      }
+    }
+
+    const { data, error: readError } = await supabase
       .from('properties')
-      .update(sanitizedUpdates)
+      .select()
       .eq('id', id)
       .eq('user_id', auth.userId)
-      .select()
-      .single();
+      .maybeSingle();
 
-    if (error) {
-      console.error('Property update error:', error);
-      return NextResponse.json({ error: 'Failed to update property' }, { status: 500 });
+    if (readError || !data) {
+      if (readError) console.error('Property read-back error:', readError);
+      return NextResponse.json({ error: readError ? 'Failed to update property' : 'Property not found' }, { status: readError ? 500 : 404 });
     }
 
     return NextResponse.json({ success: true, property: data });

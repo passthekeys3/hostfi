@@ -145,10 +145,12 @@ export default function BillingPage() {
       if (!supabase) return;
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      // Billed properties only: inactive ones are not charged as extras.
       const { count } = await supabase
         .from("properties")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id);
+        .eq("user_id", user.id)
+        .or("status.is.null,status.neq.inactive");
       setDetails((prev) => ({ ...prev, propertyCount: count ?? 0 }));
 
       if (plan !== "free") {
@@ -540,12 +542,12 @@ export default function BillingPage() {
     ? new Date(details.trialEnd * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : null;
 
-  // "12 properties: 10 included + 2 extra at $2.50/mo"
+  // "12 active properties: 10 included + 2 extra at $2.50/mo" (inactive properties are not billed)
   let propertySummary: string | null = null;
   if (currentPlan !== "free" && details.propertyCount !== null) {
     const included = includedProperties(currentPlan);
     const extra = extraPropertyQuantity(currentPlan, details.propertyCount);
-    const noun = details.propertyCount === 1 ? "property" : "properties";
+    const noun = details.propertyCount === 1 ? "active property" : "active properties";
     if (extra > 0) {
       const rate = formatExtraPropertyPrice(currentPlan, details.billingInterval ?? "month")
         .replace("/month", "/mo")
@@ -554,7 +556,7 @@ export default function BillingPage() {
         isTrialing ? " (free during your trial)" : ""
       }`;
     } else {
-      propertySummary = `${details.propertyCount} of ${included} included properties used`;
+      propertySummary = `${details.propertyCount} of ${included} included properties active`;
     }
   }
 

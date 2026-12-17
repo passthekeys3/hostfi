@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
           }
         }
       }
-      await reconcileBillingAfterPmsImport(supabase, session.userId, allowance, imported);
+      await reconcileBillingAfterPmsImport(supabase, session.userId, allowance);
       results.listings = { imported, updated, total: propertiesToSync.length, skipped: skippedDueToLimit };
       if (skippedDueToLimit > 0) {
         results.limitReached = true;

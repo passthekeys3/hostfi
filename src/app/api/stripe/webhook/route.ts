@@ -3,7 +3,7 @@ import type Stripe from 'stripe';
 import { stripe } from '@/lib/stripe';
 import { getServiceClient } from '@/lib/supabase/service';
 import { reconcileExtraProperties } from '@/lib/extra-properties';
-import { countProperties } from '@/lib/property-billing';
+import { countBilledProperties } from '@/lib/property-billing';
 import {
   extractStripeId,
   isLiveSubscriptionStatus,
@@ -239,7 +239,7 @@ export async function POST(request: NextRequest) {
         if (result.updated && result.userId && isLiveSubscriptionStatus(subscription.status)) {
           const current = await stripe.subscriptions.retrieve(subscriptionId);
           if (isLiveSubscriptionStatus(current.status)) {
-            const propertyCount = await countProperties(supabase, result.userId);
+            const propertyCount = await countBilledProperties(supabase, result.userId);
             const currentPlan = mapSubscriptionToProfileState(current).plan;
             const reconciled = await reconcileExtraProperties(stripe, current, currentPlan, propertyCount);
             if (reconciled.action !== 'none') {
