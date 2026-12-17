@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNecExemptReason, necRollupCsv, necThreshold, rollupVendors, tinLast4OrReject, vendorsMissingW9 } from "../nec-1099";
+import { describeLikelyNonVendor, isNecExemptReason, necRollupCsv, necThreshold, rollupVendors, tinLast4OrReject, vendorsMissingW9 } from "../nec-1099";
 
 const payments = [
   { vendor: "Ada Cleaner", amount: 1500, date: "2026-02-01", status: "paid", category: "cleaning" },
@@ -127,6 +127,32 @@ describe("1099-NEC rollup", () => {
       expect(csv).toContain("marked: no 1099-NEC needed");
       expect(csv).toContain("Paid by card or PayPal");
       expect(csv).toContain("\"12960.00\"");
+    });
+  });
+
+  describe("bank-description vendors", () => {
+    it("says what raw bank descriptions probably are", () => {
+      expect(describeLikelyNonVendor("ACH Electronic CreditGUSTO PAY 123456")?.reason).toBe("payroll");
+      expect(describeLikelyNonVendor("AUTOMATIC PAYMENT - THANK")?.reason).toBe("card_payment_or_transfer");
+      expect(describeLikelyNonVendor("CD DEPOSIT .INITIAL..")?.reason).toBe("card_payment_or_transfer");
+      expect(describeLikelyNonVendor("Online Transfer to Savings")?.reason).toBe("card_payment_or_transfer");
+      // Real vendors, including ones paid through Zelle or Venmo, are left alone.
+      expect(describeLikelyNonVendor("Ada Cleaner")).toBeNull();
+      expect(describeLikelyNonVendor("Zelle payment to Handy Pat")).toBeNull();
+      expect(isNecExemptReason("payroll")).toBe(true);
+      expect(isNecExemptReason("card_payment_or_transfer")).toBe(true);
+    });
+
+    it("keeps each paid expense, newest first, so the host can see what a vendor was paid for", () => {
+      const rollup = rollupVendors([
+        { id: "a", vendor: "CD DEPOSIT .INITIAL..", amount: 2500, date: "2026-03-01", status: "paid", category: "other", description: "Opening deposit", notes: null },
+        { id: "b", vendor: "CD DEPOSIT .INITIAL..", amount: 100, date: "2026-09-01", status: "paid", category: "other", description: null, notes: " memo " },
+        { id: "c", vendor: "CD DEPOSIT .INITIAL..", amount: 999, date: "2026-10-01", status: "pending", category: "other" },
+      ], [], 2026);
+      expect(rollup.rows[0].payments).toEqual([
+        { id: "b", date: "2026-09-01", amount: 100, category: "other", description: null, notes: "memo" },
+        { id: "a", date: "2026-03-01", amount: 2500, category: "other", description: "Opening deposit", notes: null },
+      ]);
     });
   });
 });

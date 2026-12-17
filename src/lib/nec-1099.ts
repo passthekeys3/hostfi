@@ -28,7 +28,7 @@ export function necThreshold(taxYear: number): NecThreshold {
 }
 
 /** Why the host says a vendor needs no 1099-NEC. Stored on vendor_tax_profiles.exempt_reason. */
-export const NEC_EXEMPT_REASONS = ['corporation', 'paid_by_card', 'government', 'rent_or_mortgage', 'other'] as const;
+export const NEC_EXEMPT_REASONS = ['corporation', 'paid_by_card', 'government', 'rent_or_mortgage', 'payroll', 'card_payment_or_transfer', 'other'] as const;
 export type NecExemptReason = (typeof NEC_EXEMPT_REASONS)[number];
 
 export const NEC_EXEMPT_REASON_LABELS: Record<NecExemptReason, string> = {
@@ -36,8 +36,32 @@ export const NEC_EXEMPT_REASON_LABELS: Record<NecExemptReason, string> = {
   paid_by_card: 'Paid by card or PayPal (the processor reports it on a 1099-K)',
   government: 'Government agency (taxes, fees)',
   rent_or_mortgage: 'Rent or mortgage',
+  payroll: 'Payroll or wages (reported on a W-2, not a 1099)',
+  card_payment_or_transfer: 'Credit card payment or bank transfer (not a vendor)',
   other: 'Other reason',
 };
+
+/**
+ * Bank imports often name the vendor with the raw bank description, such as "ACH Electronic Credit
+ * GUSTO PAY 123456" or "AUTOMATIC PAYMENT - THANK". This spots the common non-vendor shapes so the
+ * page can say what the line probably is. It never changes the numbers; the host decides.
+ */
+export function describeLikelyNonVendor(name: string): { reason: NecExemptReason; text: string } | null {
+  // Bank text often runs words together ("CreditGUSTO"), so the long names are matched without word edges.
+  if (/gusto|paychex|payroll|justworks|rippling|\badp\b/i.test(name)) {
+    return {
+      reason: 'payroll',
+      text: 'This looks like a payroll provider. Wages are reported on a W-2, not a 1099-NEC.',
+    };
+  }
+  if (/\b(automatic payment|autopay|payment\s*-?\s*thank|thank you|online payment|online transfer|transfer|deposit)\b/i.test(name)) {
+    return {
+      reason: 'card_payment_or_transfer',
+      text: 'This looks like a credit card payment or a bank transfer, not a payment to a vendor.',
+    };
+  }
+  return null;
+}
 
 export function isNecExemptReason(value: unknown): value is NecExemptReason {
   return typeof value === 'string' && (NEC_EXEMPT_REASONS as readonly string[]).includes(value);
@@ -58,6 +82,9 @@ export function isNonNecCategory(category: string | null | undefined): boolean {
 }
 
 export interface VendorPayment {
+  id?: string;
+  description?: string | null;
+  notes?: string | null;
   vendor: string | null;
   amount: number;
   date: string;
@@ -81,6 +108,16 @@ export interface VendorTaxProfile {
  */
 export type NecReportingStatus = 'reportable' | 'category_excluded' | 'marked_exempt';
 
+/** One paid expense behind a vendor row, so the host can see what the money was for. */
+export interface VendorPaymentDetail {
+  id: string | null;
+  date: string;
+  amount: number;
+  category: string;
+  description: string | null;
+  notes: string | null;
+}
+
 export interface VendorRollupRow {
   vendorKey: string;
   vendorName: string;
@@ -91,6 +128,8 @@ export interface VendorRollupRow {
   /** Paid dollars in categories that are never reported on a 1099-NEC, such as mortgage interest or taxes. */
   excludedAmount: number;
   excludedCategories: string[];
+  /** Every paid expense for this vendor in the tax year, newest first. */
+  payments: VendorPaymentDetail[];
   w9OnFile: boolean;
   tinLast4: string | null;
   exemptReason: NecExemptReason | null;
@@ -143,6 +182,7 @@ export function rollupVendors(
     categories: Set<string>;
     excludedAmount: number;
     excludedCategories: Set<string>;
+    payments: VendorPaymentDetail[];
   }>();
   let unassignedAmount = 0;
   let unassignedCount = 0;
@@ -159,10 +199,18 @@ export function rollupVendors(
     const key = normalizeVendorKey(raw);
     let group = groups.get(key);
     if (!group) {
-      group = { spellings: new Map(), amount: 0, count: 0, categories: new Set(), excludedAmount: 0, excludedCategories: new Set() };
+      group = { spellings: new Map(), amount: 0, count: 0, categories: new Set(), excludedAmount: 0, excludedCategories: new Set(), payments: [] };
       groups.set(key, group);
     }
     group.spellings.set(raw, (group.spellings.get(raw) || 0) + 1);
+    group.payments.push({
+      id: payment.id ?? null,
+      date: payment.date,
+      amount: payment.amount || 0,
+      category: payment.category,
+      description: payment.description?.trim() || null,
+      notes: payment.notes?.trim() || null,
+    });
     if (isNonNecCategory(payment.category)) {
       group.excludedAmount = roundMoney(group.excludedAmount + (payment.amount || 0));
       group.excludedCategories.add(payment.category);
@@ -199,6 +247,7 @@ export function rollupVendors(
       categories: [...group.categories].sort(),
       excludedAmount: group.excludedAmount,
       excludedCategories: [...group.excludedCategories].sort(),
+      payments: group.payments.sort((a, b) => b.date.localeCompare(a.date)),
       w9OnFile: profile?.w9OnFile || false,
       tinLast4: profile?.tinLast4 || null,
       exemptReason,

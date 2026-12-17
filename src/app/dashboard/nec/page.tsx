@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Copy, FileText, Send } from "lucide-react";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency } from "@/lib/utils";
+import Link from "next/link";
 import { UTILITY_LABELS } from "@/lib/types";
 import { downloadFile } from "@/lib/tax-export";
 import { FEATURE_UNAVAILABLE } from "@/lib/user-messages";
@@ -11,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import {
   NEC_EXEMPT_REASONS,
   NEC_EXEMPT_REASON_LABELS,
+  describeLikelyNonVendor,
   isNecExemptReason,
   necRollupCsv,
   rollupVendors,
@@ -100,6 +102,9 @@ export default function NecPage() {
 
   const rollup = useMemo(() => rollupVendors(
     expenses.map(expense => ({
+      id: expense.id,
+      description: expense.description,
+      notes: expense.notes,
       vendor: expense.vendor,
       amount: expense.amount,
       date: expense.date,
@@ -112,6 +117,11 @@ export default function NecPage() {
   ), [expenses, effectiveProfiles, year]);
   const missingW9 = useMemo(() => vendorsMissingW9(rollup), [rollup]);
   const reportableRows = useMemo(() => rollup.rows.filter(row => row.status === "reportable"), [rollup]);
+  // The threshold source holds the IRS wording and a URL; show the wording and make the URL a link.
+  const [thresholdText, thresholdUrl] = useMemo(() => {
+    const match = rollup.threshold.source.match(/^(.*?)\s*(https?:\/\/\S+)\s*$/);
+    return match ? [match[1], match[2]] : [rollup.threshold.source, null];
+  }, [rollup.threshold.source]);
   const notReportableRows = useMemo(() => rollup.rows.filter(row => row.status !== "reportable"), [rollup]);
 
   useEffect(() => {
@@ -190,6 +200,50 @@ export default function NecPage() {
       setNote(reason ? "Saved. This vendor is now listed under Not reportable and left out of the W-9 warning." : "Saved. This vendor is back in the reportable list.");
     }
     setSaving(false);
+  };
+
+  // What was paid to this vendor, so the host can tell who it is and what it was for.
+  const paymentsList = (row: VendorRollupRow) => (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-xs font-medium text-teal-800">
+        See the {row.payments.length} {row.payments.length === 1 ? "payment" : "payments"} ({formatCurrency(row.amount + row.excludedAmount)})
+      </summary>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-xs text-left">
+          <thead>
+            <tr className="text-gray-500">
+              <th className="py-1 pr-3 font-medium">Date</th>
+              <th className="py-1 pr-3 font-medium text-right">Amount</th>
+              <th className="py-1 pr-3 font-medium">Category</th>
+              <th className="py-1 font-medium">Description</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {row.payments.map((payment, index) => (
+              <tr key={payment.id ?? index} className="align-top">
+                <td className="py-1.5 pr-3 whitespace-nowrap">{payment.date.slice(0, 10)}</td>
+                <td className="py-1.5 pr-3 text-right whitespace-nowrap">{formatCurrency(payment.amount)}</td>
+                <td className="py-1.5 pr-3">{UTILITY_LABELS[payment.category] ?? payment.category}</td>
+                <td className="py-1.5 text-gray-700">{[payment.description, payment.notes].filter(Boolean).join(" · ") || "No description"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-gray-500">
+          If a payment is in the wrong place, fix or delete it on the <Link href="/dashboard/expenses" className="underline">Expenses page</Link>.
+        </p>
+      </div>
+    </details>
+  );
+
+  const likelyNonVendor = (row: VendorRollupRow) => {
+    const hint = describeLikelyNonVendor(row.vendorName);
+    if (!hint || row.status === "marked_exempt") return null;
+    return (
+      <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+        {hint.text} Open the payments to check. If that is right, choose “{NEC_EXEMPT_REASON_LABELS[hint.reason]}” below.
+      </p>
+    );
   };
 
   const exemptSelect = (row: VendorRollupRow) => (
@@ -303,14 +357,23 @@ export default function NecPage() {
       />
 
       <p className="text-sm text-gray-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-        {rollup.threshold.source} Backup withholding still requires a form at any amount. Mortgage interest, taxes, rent, insurance and utilities are kept out of the list below automatically. For a corporation, a vendor you paid by card, or anyone else who needs no 1099-NEC, choose a reason on their card. Confirm with your CPA. Enter the last 4 digits of a TIN if you want them on the worksheet. Do not paste a full SSN or EIN.
+        <span className="block">
+          {thresholdText}
+          {thresholdUrl && <> (<a href={thresholdUrl} target="_blank" rel="noopener noreferrer" className="underline">IRS instructions</a>)</>}
+        </span>
+        <span className="block mt-1">
+          Backup withholding still requires a form at any amount. Mortgage interest, taxes, rent, insurance and utilities are kept out of the list below automatically. For a corporation, a vendor you paid by card, or anyone else who needs no 1099-NEC, choose a reason on their card. Confirm with your CPA.
+        </span>
+        <span className="block mt-1">
+          Enter the last 4 digits of a TIN if you want them on the worksheet. Do not paste a full SSN or EIN.
+        </span>
       </p>
 
       {missingW9.length > 0 && (
         <p className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 flex items-start gap-2" role="status">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            {missingW9.length} {missingW9.length === 1 ? "vendor is" : "vendors are"} at or over the reporting threshold with no W-9 on file: {missingW9.map(row => row.vendorName).join(", ")}.
+            {missingW9.length} {missingW9.length === 1 ? "payee was" : "payees were"} paid {formatCurrency(rollup.threshold.amount ?? 0)} or more in {year} and {missingW9.length === 1 ? "has" : "have"} no W-9 on file. Open each one below to see what was paid, then either request a W-9 or choose why no 1099-NEC is needed. Names that look like bank descriptions (ACH, deposit, payment) are usually transfers, not vendors.
           </span>
         </p>
       )}
@@ -377,7 +440,9 @@ export default function NecPage() {
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-gray-500">{row.expenseCount} paid {row.expenseCount === 1 ? "expense" : "expenses"} · {row.categories.join(", ") || "no category"}</p>
+                <p className="text-xs text-gray-500">{row.expenseCount} paid {row.expenseCount === 1 ? "expense" : "expenses"} · {row.categories.map(category => UTILITY_LABELS[category] ?? category).join(", ") || "no category"}</p>
+                {likelyNonVendor(row)}
+                {paymentsList(row)}
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="text-xs text-gray-600 inline-flex items-center gap-2 min-h-11">
                     <input
@@ -446,6 +511,7 @@ export default function NecPage() {
                       ) : (
                         <>
                           <p className="text-xs text-gray-600">Marked: {row.exemptReason ? NEC_EXEMPT_REASON_LABELS[row.exemptReason] : ""}.</p>
+                          {paymentsList(row)}
                           {exemptSelect(row)}
                         </>
                       )}
