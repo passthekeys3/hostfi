@@ -18,6 +18,7 @@ import { createZip } from "@/lib/zip";
 import type { FilingCadence, OccupancyRate, OccupancyRemittance } from "@/lib/occupancy-tax";
 import type { UserReconciliationInputs } from "@/lib/payout-reconciliation";
 import type { VendorTaxProfile } from "@/lib/nec-1099";
+import { mergeReceivedW9 } from "@/lib/w9";
 import { cn } from "@/lib/utils";
 
 const SELECT_CLASS = "px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white min-h-[44px]";
@@ -95,24 +96,28 @@ function CpaPackageContent() {
         if (!cancelled) setExtra({ profiles: [], rates: [], remittances: [] });
         return;
       }
-      const [profileResult, rateResult, remittanceResult] = await Promise.all([
+      const [profileResult, w9Result, rateResult, remittanceResult] = await Promise.all([
         supabase.from("vendor_tax_profiles").select("vendor_key, w9_on_file, tin_last4"),
+        supabase.from("vendor_w9_requests").select("vendor_key, status").eq("status", "received"),
         supabase.from("occupancy_tax_rates").select("property_id, jurisdiction, rate_percent"),
         supabase.from("occupancy_tax_remittances").select("property_id, period_start, cadence, collected_by_platform, remitted_by_platform, remitted_by_host"),
       ]);
       if (cancelled) return;
-      const failed = profileResult.error || rateResult.error || remittanceResult.error;
+      const failed = profileResult.error || w9Result.error || rateResult.error || remittanceResult.error;
       if (failed) {
         console.error("CPA package tables are missing:", failed);
         setExtraError(FEATURE_UNAVAILABLE);
         return;
       }
       setExtra({
-        profiles: (profileResult.data || []).map(row => ({
-          vendorKey: row.vendor_key as string,
-          w9OnFile: Boolean(row.w9_on_file),
-          tinLast4: (row.tin_last4 as string | null) || null,
-        })),
+        profiles: mergeReceivedW9(
+          (profileResult.data || []).map(row => ({
+            vendorKey: row.vendor_key as string,
+            w9OnFile: Boolean(row.w9_on_file),
+            tinLast4: (row.tin_last4 as string | null) || null,
+          })),
+          (w9Result.data || []).map(row => ({ vendor_key: row.vendor_key as string, status: row.status as string }))
+        ),
         rates: (rateResult.data || []).map(row => ({
           propertyId: row.property_id as string,
           jurisdiction: (row.jurisdiction as string) || "",
