@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { findDuplicates, type DuplicateGroup } from "@/lib/duplicate-detection";
 import { useDashboardData } from "@/hooks/useDashboardData";
+import { removeReceiptObject } from "@/lib/receipt-storage";
 
 const STORAGE_KEY = "hostfi_resolved_duplicates";
 
@@ -67,7 +68,8 @@ export function DuplicateAlert({ className }: DuplicateAlertProps) {
         const { createClient } = await import("@/lib/supabase/client");
         const supabase = createClient();
         if (supabase) {
-          await supabase.from('expenses').delete().eq('id', expenseIdToRemove);
+          const { data: removed } = await supabase.from('expenses').delete().eq('id', expenseIdToRemove).select('receipt_url');
+          for (const row of removed ?? []) await removeReceiptObject(supabase, row.receipt_url);
         }
       } catch (error) {
         console.error('Failed to delete duplicate:', error);

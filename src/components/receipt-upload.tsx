@@ -13,7 +13,7 @@ interface ReceiptUploadProps {
     vendor: string;
     date: string;
     category: ExpenseCategory;
-    imageData?: { base64: string; mimeType: string };
+    imageData?: { base64: string; mimeType: string; file?: File };
   }) => void;
 }
 
@@ -22,7 +22,7 @@ type UploadState = "idle" | "preview" | "scanning" | "parsed" | "error";
 export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
   const [state, setState] = useState<UploadState>("idle");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [imageData, setImageData] = useState<{ base64: string; mimeType: string } | null>(null);
+  const [imageData, setImageData] = useState<{ base64: string; mimeType: string; file: File } | null>(null);
   const [parsedData, setParsedData] = useState<ParsedReceipt | null>(null);
   const [showItems, setShowItems] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
       // Extract base64 data (remove data:...;base64, prefix)
       const base64 = result.split(",")[1];
       const mimeType = file.type || "image/jpeg";
-      setImageData({ base64, mimeType });
+      setImageData({ base64, mimeType, file });
       setState("preview");
     };
     reader.readAsDataURL(file);

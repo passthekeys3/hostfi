@@ -5,6 +5,8 @@
  */
 import { depreciationCsv, buildWorksheetLines, csvAmountCell, csvCell, form4562Html } from './depreciation-export';
 import { escapeHtml } from './escape-html';
+import { parseReceiptPath } from './receipt-files';
+import type { CpaReceiptInclusion } from './receipt-bundle';
 import { getCategoryConfig } from './expense-categories';
 import { buildOccupancyLedger, occupancyLedgerCsv, type FilingCadence, type OccupancyRate, type OccupancyRemittance } from './occupancy-tax';
 import { rollupVendors, necRollupCsv, type VendorTaxProfile } from './nec-1099';
@@ -72,6 +74,8 @@ export interface CpaPackageInput {
   occupancyRemittances: OccupancyRemittance[];
   /** The occupancy page defaults to quarterly and does not store the choice. */
   occupancyCadence?: FilingCadence;
+  /** Receipt files fetched for the ZIP. Omit when none were fetched (the ledger then says "not in this ZIP"). */
+  receipts?: CpaReceiptInclusion;
 }
 
 export type SectionId = 'schedule-e' | 'depreciation' | '1099-k' | '1099-nec' | 'occupancy-tax' | 'str-tracker' | 'ledgers';
@@ -147,6 +151,14 @@ export function ledgerScheduleELine(
   return 'Not deducted';
 }
 
+/** The ledger's Receipt cell: the ZIP path when the file is in the package, else what is known about it. */
+export function ledgerReceiptCell(expense: Pick<Expense, 'id' | 'receipt_url'>, zipPaths: Readonly<Record<string, string>>): string {
+  const zipPath = zipPaths[expense.id];
+  if (zipPath) return `attached (${zipPath})`;
+  if (parseReceiptPath(expense.receipt_url)) return 'attached in HostFi (not in this ZIP)';
+  return expense.receipt_url ?? '';
+}
+
 /** True when this expense should have a receipt and has none saved. */
 export function needsReceipt(expense: Pick<Expense, 'amount' | 'receipt_url' | 'category'>, propertyType: Property['property_type'] | null): boolean {
   if (propertyType === 'primary') return false;
@@ -155,7 +167,7 @@ export function needsReceipt(expense: Pick<Expense, 'amount' | 'receipt_url' | '
   return expense.amount >= RECEIPT_REQUIRED_AMOUNT && !expense.receipt_url;
 }
 
-function expensesLedgerCsv(year: number, expenses: Expense[], properties: Property[], linked: ReadonlySet<string>): string {
+function expensesLedgerCsv(year: number, expenses: Expense[], properties: Property[], linked: ReadonlySet<string>, zipPaths: Readonly<Record<string, string>>): string {
   const byId = new Map(properties.map(p => [p.id, p]));
   const rows = expenses
     .filter(e => e.date.startsWith(String(year)))
@@ -174,7 +186,7 @@ function expensesLedgerCsv(year: number, expenses: Expense[], properties: Proper
       csvAmountCell(e.amount),
       csvCell(e.status),
       csvCell(e.source),
-      csvCell(e.receipt_url ?? ''),
+      csvCell(ledgerReceiptCell(e, zipPaths)),
       csvCell(needsReceipt(e, type) ? 'Yes' : ''),
     ].join(',');
   });
@@ -334,8 +346,9 @@ function readmeText(args: {
   folder: string;
   sections: SectionStatus[];
   openItems: OpenItem[];
+  receipts?: CpaReceiptInclusion;
 }): string {
-  const { year, generated, folder, sections, openItems } = args;
+  const { year, generated, folder, sections, openItems, receipts } = args;
   const lines: string[] = [];
   lines.push(`HostFi CPA package: tax year ${year}`);
   lines.push(`Generated ${generated}`);
@@ -360,7 +373,19 @@ function readmeText(args: {
   }
   lines.push('');
   lines.push('RECEIPTS');
-  lines.push(`HostFi does not store receipt files yet. ledgers/expenses-${year}.csv has a Receipt column (blank when none is saved) and flags expenses of ${money(RECEIPT_REQUIRED_AMOUNT)} or more with no receipt.`);
+  const included = receipts ? Object.keys(receipts.zipPaths).length : 0;
+  if (included > 0) {
+    lines.push(`receipts/ holds ${plural(included, 'receipt file')} attached to ${year} expenses, in one folder per property and named <date>_<vendor>_<amount>. ledgers/expenses-${year}.csv shows the path of each one in its Receipt column.`);
+  } else {
+    lines.push(`No receipt files are in this package. Receipt files attached to expenses in HostFi are saved in a receipts/ folder here. ledgers/expenses-${year}.csv has a Receipt column (blank when none is saved).`);
+  }
+  lines.push(`Expenses of ${money(RECEIPT_REQUIRED_AMOUNT)} or more with no receipt are flagged "Yes" in the Receipt missing column.`);
+  if (receipts?.capHit) {
+    lines.push(`SIZE LIMIT REACHED: receipt files in one package are capped at ${Math.round(receipts.capBytes / (1024 * 1024))} MB. ${plural(receipts.skippedForSizeCount, 'receipt')} left out; the ledger marks them "attached in HostFi (not in this ZIP)". Download them from the Expenses page in HostFi or build a package for a shorter period.`);
+  }
+  if (receipts && receipts.failedCount > 0) {
+    lines.push(`${plural(receipts.failedCount, 'receipt file')} could not be downloaded when this package was built and ${receipts.failedCount === 1 ? 'is' : 'are'} marked "attached in HostFi (not in this ZIP)" in the ledger. Build the package again to retry.`);
+  }
   lines.push('');
   lines.push('NOTE');
   lines.push(`${CPA_NOTE} Everything here comes from the data entered in HostFi, including figures typed by the account holder (1099-K gross, occupancy tax rates, W-9 flags). HostFi output is guidance and should be reviewed by your CPA before anything is filed.`);
@@ -540,7 +565,7 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
   const typeOf = new Map(properties.map(p => [p.id, p.property_type]));
   const yearExpenses = expenses.filter(e => e.date.startsWith(yearKey));
   if (yearExpenses.length > 0) {
-    files.ledgers.push({ rel: `ledgers/expenses-${year}.csv`, content: expensesLedgerCsv(year, expenses, properties, linked) });
+    files.ledgers.push({ rel: `ledgers/expenses-${year}.csv`, content: expensesLedgerCsv(year, expenses, properties, linked, input.receipts?.zipPaths ?? {}) });
   }
   if (revenue.some(r => isRevenueInYear(r, year))) {
     files.ledgers.push({ rel: `ledgers/revenue-${year}.csv`, content: revenueLedgerCsv(year, revenue, properties) });
@@ -548,7 +573,12 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
   const missingReceipts = yearExpenses.filter(e => needsReceipt(e, typeOf.get(e.property_id) ?? null));
   if (missingReceipts.length > 0) {
     const total = missingReceipts.reduce((sum, e) => sum + e.amount, 0);
-    addItem('ledgers', 'missing-receipts', `${plural(missingReceipts.length, 'expense')} of ${money(RECEIPT_REQUIRED_AMOUNT)} or more (${money(total)} in total) ${missingReceipts.length === 1 ? 'has' : 'have'} no receipt saved. Keep the paper or email receipts for your CPA.`);
+    addItem('ledgers', 'missing-receipts', `${plural(missingReceipts.length, 'expense')} of ${money(RECEIPT_REQUIRED_AMOUNT)} or more (${money(total)} in total) ${missingReceipts.length === 1 ? 'has' : 'have'} no receipt attached. Attach a photo or PDF on the expense, or keep the paper or email receipt for your CPA.`);
+  }
+  const rc = input.receipts;
+  if (rc && (rc.capHit || rc.failedCount > 0)) {
+    const left = rc.skippedForSizeCount + rc.failedCount;
+    addItem('ledgers', 'receipts-not-in-zip', `${plural(left, 'receipt file')} ${left === 1 ? 'was' : 'were'} not put in the ZIP${rc.capHit ? ` (size limit of ${Math.round(rc.capBytes / (1024 * 1024))} MB reached)` : ''}. The ledger marks ${left === 1 ? 'it' : 'them'} as attached in HostFi only.`, '/dashboard/expenses');
   }
 
   const sections: SectionStatus[] = SECTION_ORDER.map(id => {
@@ -570,7 +600,7 @@ export function buildCpaPackage(input: CpaPackageInput): CpaPackage {
   for (const s of sections) if (s.files.length === 0 && s.openItemCount > 0) s.status = 'open_items';
 
   const out: CpaFile[] = [
-    { path: `${folder}/README.txt`, content: readmeText({ year, generated, folder, sections, openItems }) },
+    { path: `${folder}/README.txt`, content: readmeText({ year, generated, folder, sections, openItems, receipts: input.receipts }) },
     {
       path: `${folder}/summary.html`,
       content: summaryHtml({ year, generated, rows: coverRows(summaries, schedule.revenueByProperty), sections, openItems, folder, mileageLine }),
