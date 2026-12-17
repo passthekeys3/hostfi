@@ -10,6 +10,8 @@
  * After 2026 the IRS adjusts the amount for inflation. This module does not guess it.
  */
 
+import { csvCell } from "./csv-cell";
+
 export interface NecThreshold {
   taxYear: number;
   /** Null when the IRS has not published a fixed dollar amount this module should hardcode. */
@@ -266,11 +268,6 @@ export function rollupVendors(
  */
 export function vendorsMissingW9(rollup: VendorRollup): VendorRollupRow[] {
   return rollup.rows.filter(row => row.status === 'reportable' && row.atOrOverThreshold === true && !row.w9OnFile);
-}
-
-function csvCell(value: string | number | null): string {
-  if (value == null) return "";
-  return `"${String(value).replace(/"/g, '""')}"`;
 }
 
 export function necRollupCsv(rollup: VendorRollup): string {

@@ -9,6 +9,14 @@ const h = vi.hoisted(() => ({
   /** Overrides the count for the AI categorization limit (it also counts receipts and bill parses). */
   categorizeCount: null as number | null,
   usageInsert: vi.fn(),
+  /** Fills a reserved row in: update(details).eq(id).eq(model pending).select() */
+  usageUpdate: vi.fn(),
+  /** Releases a reserved row: delete().eq(id).eq(model pending) */
+  usageDelete: vi.fn(),
+  /** Calls to the claim_ai_usage database function. */
+  rpcCalls: [] as Record<string, unknown>[],
+  /** Error the claim function returns (e.g. PGRST202 when the migration is not applied). */
+  rpcError: null as null | { code: string; message: string },
   anthropicCreate: vi.fn(),
   parseReceipt: vi.fn(),
   parseBillFromText: vi.fn(),
@@ -50,11 +58,27 @@ vi.mock('@/lib/supabase/server', () => ({
 // Service client: usage log reads and writes
 vi.mock('@/lib/supabase/service', () => ({
   getServiceClient: () => ({
+    // claim_ai_usage: reserves row 101 while the count is under the limit, else null.
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name !== 'claim_ai_usage') throw new Error(`unexpected rpc ${name}`);
+      h.rpcCalls.push(args);
+      if (h.rpcError) return { data: null, error: h.rpcError };
+      if (h.usageCount === null) return { data: null, error: { code: 'XX000', message: 'down' } };
+      return { data: h.usageCount >= (args.p_limit as number) ? null : 101, error: null };
+    },
     from: (table: string) => {
       if (table !== 'ai_usage_events') throw new Error(`unexpected service table ${table}`);
       const q: Record<string, unknown> = {};
-      q.select = () => q;
-      q.eq = () => q;
+      const filters: Record<string, unknown> = {};
+      let op: 'select' | 'update' | 'delete' = 'select';
+      let values: unknown = null;
+      q.select = () => (op === 'update' ? h.usageUpdate(values, { ...filters }) : q);
+      q.eq = (col: string, val: unknown) => {
+        filters[col] = val;
+        // delete().eq(id).eq(model) resolves after the second filter
+        if (op === 'delete' && 'id' in filters && 'model' in filters) return h.usageDelete({ ...filters });
+        return q;
+      };
       let features: string[] = [];
       q.in = (_col: string, list: string[]) => ((features = list), q);
       q.gte = async () => {
@@ -62,6 +86,8 @@ vi.mock('@/lib/supabase/service', () => ({
         return count === null ? { count: null, error: { message: 'down' } } : { count, error: null };
       };
       q.insert = (row: unknown) => h.usageInsert(row);
+      q.update = (row: unknown) => ((op = 'update'), (values = row), q);
+      q.delete = () => ((op = 'delete'), q);
       return q;
     },
   }),
@@ -122,11 +148,15 @@ beforeEach(() => {
   h.usageCount = 0;
   h.categorizeCount = null;
   h.parsedEmailRow = null;
+  h.rpcCalls = [];
+  h.rpcError = null;
   for (const fn of [
-    h.usageInsert, h.anthropicCreate, h.parseReceipt, h.parseBillFromText,
+    h.usageInsert, h.usageUpdate, h.usageDelete, h.anthropicCreate, h.parseReceipt, h.parseBillFromText,
     h.parseBillFromAttachment, h.inboundInsert, h.parsedEmailUpdate,
   ]) fn.mockReset();
   h.usageInsert.mockResolvedValue({ error: null });
+  h.usageUpdate.mockResolvedValue({ data: [{ id: 101 }], error: null });
+  h.usageDelete.mockResolvedValue({ error: null });
   h.anthropicCreate.mockResolvedValue({
     content: [{ type: 'text', text: 'You spent $10.' }],
     usage: { input_tokens: 2000, output_tokens: 500 },
@@ -154,18 +184,39 @@ describe('POST /api/ask monthly fair-use cap', () => {
     return POST(json('https://hostfi.ai/api/ask', { question: 'How much did I spend this month?' }));
   }
 
-  it.each([[0], [299]])('Pro at %i questions used can ask, and the call is logged', async (used) => {
+  it.each([[0], [299]])('Pro at %i questions used can ask, and the reserved use is filled in', async (used) => {
     h.plan = 'pro';
     h.usageCount = used;
     const res = await ask();
     expect(res.status).toBe(200);
     expect((await res.json()).answer).toBe('You spent $10.');
-    expect(h.usageInsert).toHaveBeenCalledWith(
+    expect(h.rpcCalls).toEqual([
+      expect.objectContaining({ p_user_id: 'user-1', p_feature: 'ask', p_counted: ['ask'], p_limit: 300 }),
+    ]);
+    expect(h.usageUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        user_id: 'user-1', feature: 'ask', model: 'claude-sonnet-5-5',
+        feature: 'ask', model: 'claude-sonnet-5-5',
         input_tokens: 2000, output_tokens: 500, cost_usd: 0.009,
-      })
+      }),
+      { id: 101, model: 'pending' }
     );
+    expect(h.usageInsert).not.toHaveBeenCalled();
+    expect(h.usageDelete).not.toHaveBeenCalled();
+  });
+
+  it('gives the reserved use back when the AI call fails', async () => {
+    h.plan = 'pro';
+    h.anthropicCreate.mockRejectedValue(new Error('overloaded'));
+    const res = await ask();
+    expect(res.status).toBe(500);
+    expect(h.usageDelete).toHaveBeenCalledWith({ id: 101, model: 'pending' });
+  });
+
+  it('logs a new row if the reservation was already filled in', async () => {
+    h.plan = 'pro';
+    h.usageUpdate.mockResolvedValue({ data: [], error: null });
+    expect((await ask()).status).toBe(200);
+    expect(h.usageInsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'user-1', feature: 'ask' }));
   });
 
   it.each([[300], [301]])('Pro at %i questions used gets the fair-use limit error', async (used) => {
@@ -186,6 +237,8 @@ describe('POST /api/ask monthly fair-use cap', () => {
     const res = await ask();
     expect(res.status).toBe(200);
     expect(h.anthropicCreate).toHaveBeenCalledTimes(1);
+    expect(h.rpcCalls).toHaveLength(0);
+    expect(h.usageInsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'user-1', feature: 'ask' }));
   });
 
   it('Free still gets the existing plan error', async () => {
@@ -197,16 +250,36 @@ describe('POST /api/ask monthly fair-use cap', () => {
 
   it('answers even when logging the usage fails', async () => {
     h.plan = 'pro';
-    h.usageInsert.mockRejectedValue(new Error('db down'));
+    h.usageUpdate.mockRejectedValue(new Error('db down'));
     const res = await ask();
     expect(res.status).toBe(200);
     expect((await res.json()).answer).toBe('You spent $10.');
   });
 
-  it('does not block when the usage count cannot be read', async () => {
+  it('refuses without calling AI when the allowance cannot be checked', async () => {
     h.plan = 'pro';
     h.usageCount = null;
+    const res = await ask();
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toContain('try again');
+    expect(h.anthropicCreate).not.toHaveBeenCalled();
+  });
+
+  it('falls back to counting when the claim function is not deployed yet', async () => {
+    h.plan = 'pro';
+    h.rpcError = { code: 'PGRST202', message: 'Could not find the function' };
+    h.usageCount = 10;
     expect((await ask()).status).toBe(200);
+    h.usageCount = 300;
+    expect((await ask()).status).toBe(429);
+  });
+
+  it('does not use up an allowance on a rejected question', async () => {
+    h.plan = 'pro';
+    const { POST } = await import('../ask/route');
+    const res = await POST(json('https://hostfi.ai/api/ask', { question: '' }));
+    expect(res.status).toBe(400);
+    expect(h.rpcCalls).toHaveLength(0);
   });
 });
 
@@ -277,8 +350,24 @@ describe('POST /api/email/inbound Free email parse limit', () => {
     const res = await inbound();
     expect((await res.json()).status).toBe('processed');
     expect(h.parseBillFromText).toHaveBeenCalledTimes(1);
-    expect(h.parseBillFromText.mock.calls[0][1]).toEqual({ userId: 'user-1', categorize: true });
+    expect(h.parseBillFromText.mock.calls[0][1]).toEqual({ userId: 'user-1', categorize: true, claimId: 101 });
+    expect(h.rpcCalls).toEqual([expect.objectContaining({ p_feature: 'email_parse', p_limit: 5 })]);
     expect(h.inboundInsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'ready', vendor_name: 'SoCalGas' }));
+  });
+
+  it('stores the email unparsed when the allowance cannot be checked', async () => {
+    h.usageCount = null;
+    const res = await inbound();
+    expect(await res.json()).toEqual({ status: 'stored_unparsed', reason: 'limit_check_unavailable' });
+    expect(h.parseBillFromText).not.toHaveBeenCalled();
+    expect(h.inboundInsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'unparsed' }));
+  });
+
+  it('gives the reserved parse back when parsing fails', async () => {
+    h.usageCount = 1;
+    h.parseBillFromText.mockRejectedValue(new Error('AI down'));
+    await inbound();
+    expect(h.usageDelete).toHaveBeenCalledWith({ id: 101, model: 'pending' });
   });
 
   it.each([[5], [6]])('stores the email unparsed at %i parses used, without calling AI', async (used) => {
@@ -308,7 +397,7 @@ describe('POST /api/email/inbound Free email parse limit', () => {
     h.usageCount = 4;
     h.categorizeCount = 50;
     await inbound();
-    expect(h.parseBillFromText.mock.calls[0][1]).toEqual({ userId: 'user-1', categorize: false });
+    expect(h.parseBillFromText.mock.calls[0][1]).toEqual({ userId: 'user-1', categorize: false, claimId: 101 });
   });
 });
 

@@ -16,6 +16,16 @@ import { isLiveSubscriptionStatus } from '@/lib/stripe-sync';
 export const BILLING_UPDATE_FAILED_MESSAGE =
   "We couldn't update your billing for the extra property. Try again.";
 
+/**
+ * True for the database's refusal when a user's property allowance is used up
+ * (trigger properties_enforce_allowance, migration 20261230_property_allowance_guard.sql).
+ * It backs up the app's own count check, which two simultaneous requests could both pass.
+ */
+export function isPropertyLimitError(error: unknown): boolean {
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' && message.includes('hostfi_property_limit');
+}
+
 export interface UserAllowance extends PropertyAllowance {
   plan: Plan;
   subscriptionId: string | null;
@@ -95,7 +105,9 @@ export async function insertPropertyWithBilling(
     .insert({ user_id: userId, ...row })
     .select()
     .single();
-  if (error) return { status: 'error', error, allowance };
+  if (error) {
+    return isPropertyLimitError(error) ? { status: 'limit', allowance } : { status: 'error', error, allowance };
+  }
 
   if (allowance.billable && before + 1 > allowance.included) {
     try {

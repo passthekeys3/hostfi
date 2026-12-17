@@ -5,10 +5,13 @@ import { getServiceClient } from '@/lib/supabase/service';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { parseBillFromText } from '@/lib/email-parser';
 import {
+  AI_LIMIT_UNAVAILABLE_MESSAGE,
   UPGRADE_URL,
   categorizationLimitNotice,
   checkMonthlyLimit,
+  claimMonthlyUse,
   emailParseLimitMessage,
+  releaseAiClaim,
 } from '@/lib/ai-limits';
 import type { Plan } from '@/lib/feature-gates';
 
@@ -61,15 +64,6 @@ export async function POST(request: NextRequest) {
       .single();
     const plan = (profile?.plan || 'free') as Plan;
 
-    const usageDb = getServiceClient();
-    const parseLimit = await checkMonthlyLimit(usageDb, auth.userId, plan, 'email_parse');
-    if (parseLimit.limited) {
-      return NextResponse.json(
-        { error: emailParseLimitMessage(parseLimit.limit), upgrade_url: UPGRADE_URL },
-        { status: 403 }
-      );
-    }
-
     const text = (item.raw_text ?? '').trim();
     if (text.length < 20) {
       return NextResponse.json(
@@ -78,13 +72,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Checked before the parse is reserved: the reservation itself counts as a categorization.
+    const usageDb = getServiceClient();
     const categorizations = await checkMonthlyLimit(usageDb, auth.userId, plan, 'categorize');
     const categorize = !categorizations.limited;
 
-    const parsed = await parseBillFromText(
-      `From: ${item.source_from ?? ''}\nSubject: ${item.source_subject ?? ''}\n\n${text}`,
-      { userId: auth.userId, categorize }
-    );
+    // Reserve one parse so simultaneous requests can't all slip under the Free limit.
+    const claim = await claimMonthlyUse(usageDb, auth.userId, plan, 'email_parse');
+    if (!claim.ok) {
+      return claim.reason === 'limit'
+        ? NextResponse.json({ error: emailParseLimitMessage(claim.limit), upgrade_url: UPGRADE_URL }, { status: 403 })
+        : NextResponse.json({ error: AI_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
+    }
+
+    let parsed;
+    try {
+      parsed = await parseBillFromText(
+        `From: ${item.source_from ?? ''}\nSubject: ${item.source_subject ?? ''}\n\n${text}`,
+        { userId: auth.userId, categorize, claimId: claim.claimId }
+      );
+    } finally {
+      // Removes the reservation only if the parse never recorded its usage.
+      await releaseAiClaim(usageDb, claim.claimId);
+    }
 
     const update = {
       vendor_name: parsed.vendor_name,

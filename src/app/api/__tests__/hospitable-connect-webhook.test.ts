@@ -11,28 +11,42 @@ vi.mock('@/lib/property-billing', () => ({ insertPropertyWithBilling: h.insert }
 
 import { POST } from '../integrations/hospitable-connect/webhook/route';
 
+interface Op {
+  table: string;
+  op: 'select' | 'insert' | 'update' | 'delete';
+  row?: Record<string, unknown>;
+  filters: [string, unknown][];
+}
+
 interface State {
-  existing: { id: string } | null;
-  upserts: Record<string, unknown>[];
+  connection: { user_id: string } | null;
+  property: { id: string } | null;
+  revenue: { id: string } | null;
+  ops: Op[];
 }
 
 function makeDb(state: State) {
   return {
     from(table: string) {
-      const ctx = { op: 'select' };
+      const op: Op = { table, op: 'select', filters: [] };
+      state.ops.push(op);
+      const result = () => {
+        if (op.op !== 'select') return { data: null, error: null };
+        if (table === 'integration_connections') return { data: state.connection, error: null };
+        if (table === 'properties') return { data: state.property, error: null };
+        if (table === 'revenue') return { data: state.revenue, error: null };
+        return { data: null, error: null };
+      };
       const chain: Record<string, unknown> = {
         select: () => chain,
-        upsert: (row: Record<string, unknown>) => {
-          ctx.op = 'upsert';
-          if (table === 'properties') state.upserts.push(row);
-          return chain;
-        },
-        update: () => chain,
-        eq: () => chain,
-        filter: () => chain,
-        single: () => Promise.resolve({ data: { user_id: 'u1' } }),
-        maybeSingle: () => Promise.resolve({ data: table === 'properties' ? state.existing : null }),
-        then: (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(res),
+        insert: (row: Record<string, unknown>) => { op.op = 'insert'; op.row = row; return chain; },
+        update: (row: Record<string, unknown>) => { op.op = 'update'; op.row = row; return chain; },
+        delete: () => { op.op = 'delete'; return chain; },
+        eq: (col: string, val: unknown) => { op.filters.push([col, val]); return chain; },
+        filter: (col: string, _o: string, val: unknown) => { op.filters.push([col, val]); return chain; },
+        single: () => Promise.resolve(result()),
+        maybeSingle: () => Promise.resolve(result()),
+        then: (res: (v: unknown) => unknown) => Promise.resolve(result()).then(res),
       };
       return chain;
     },
@@ -48,6 +62,8 @@ function send(event: string, data: Record<string, unknown>) {
   );
 }
 
+const writes = (s: State, table: string) => s.ops.filter(o => o.table === table && o.op !== 'select');
+
 let state: State;
 
 beforeEach(() => {
@@ -56,46 +72,167 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   delete process.env.HOSPITABLE_CONNECT_WEBHOOK_SECRET;
-  state = { existing: null, upserts: [] };
+  state = { connection: { user_id: 'u1' }, property: null, revenue: null, ops: [] };
   h.db = makeDb(state);
   h.insert.mockResolvedValue({ status: 'inserted', allowance: { max: 10 } });
 });
 
-describe('hospitable-connect webhook: property events', () => {
-  it('updates an existing property without going through allowance or billing', async () => {
-    state.existing = { id: 'p1' };
-    const res = await send('property.updated', { id: 'hp1', name: 'Beach House', address: '1 Main' });
-    expect(res.status).toBe(200);
-    expect(h.insert).not.toHaveBeenCalled();
-    expect(state.upserts).toHaveLength(1);
-    expect(state.upserts[0]).toMatchObject({ user_id: 'u1', hospitable_property_id: 'hp1', name: 'Beach House' });
-  });
+const LISTING = {
+  id: 'L1',
+  public_name: 'Cabin',
+  address: { street: '2 Lake Rd', city: 'Tahoe', state: 'CA', zipcode: '96150' },
+  bedrooms: 2,
+  bathrooms: 1,
+};
 
-  it('inserts a new property through insertPropertyWithBilling without rollback', async () => {
-    const res = await send('property.created', { id: 'hp2', name: 'Cabin', address: '2 Lake' });
+describe('hospitable-connect webhook: property events', () => {
+  it('inserts a new listing with real property columns, through insertPropertyWithBilling', async () => {
+    const res = await send('property.created', LISTING);
     expect(res.status).toBe(200);
-    expect(state.upserts).toHaveLength(0);
     expect(h.insert).toHaveBeenCalledTimes(1);
     const [, userId, row, options] = h.insert.mock.calls[0];
     expect(userId).toBe('u1');
-    expect(row).toMatchObject({
-      hospitable_property_id: 'hp2',
+    expect(row).toEqual({
       name: 'Cabin',
-      address: '2 Lake',
-      source: 'hospitable_connect',
-      active: true,
+      address_line1: '2 Lake Rd',
+      city: 'Tahoe',
+      state: 'CA',
+      zip: '96150',
+      property_type: 'str',
+      bedrooms: 2,
+      bathrooms: 1,
+      status: 'active',
+      hospitable_connect_listing_id: 'L1',
     });
+    expect(row).not.toHaveProperty('address');
+    expect(row).not.toHaveProperty('source');
+    expect(row).not.toHaveProperty('active');
     expect(options).toEqual({ rollbackOnBillingFailure: false });
+  });
+
+  it('matches existing listings on hospitable_connect_listing_id, the column the sync uses', async () => {
+    state.property = { id: 'p1' };
+    await send('property.updated', LISTING);
+    const lookup = state.ops.find(o => o.table === 'properties' && o.op === 'select');
+    expect(lookup?.filters).toContainEqual(['hospitable_connect_listing_id', 'L1']);
+    expect(h.insert).not.toHaveBeenCalled();
+    const [update] = writes(state, 'properties');
+    expect(update.op).toBe('update');
+    expect(update.filters).toEqual([['id', 'p1']]);
+    expect(update.row).toEqual({
+      status: 'active',
+      name: 'Cabin',
+      address_line1: '2 Lake Rd',
+      city: 'Tahoe',
+      state: 'CA',
+      zip: '96150',
+    });
+  });
+
+  it('does not overwrite fields a partial update leaves out', async () => {
+    state.property = { id: 'p1' };
+    await send('property.updated', { id: 'L1', bedrooms: 3 });
+    const [update] = writes(state, 'properties');
+    expect(update.row).toEqual({ status: 'active' });
+  });
+
+  it('marks a deleted listing inactive instead of deleting it', async () => {
+    await send('property.deleted', { id: 'L1' });
+    const [update] = writes(state, 'properties');
+    expect(update.op).toBe('update');
+    expect(update.row).toEqual({ status: 'inactive' });
+    expect(update.filters).toContainEqual(['hospitable_connect_listing_id', 'L1']);
+    expect(h.insert).not.toHaveBeenCalled();
   });
 
   it('skips with a log line when the allowance is reached', async () => {
     h.insert.mockResolvedValue({ status: 'limit', allowance: { max: 3 } });
-    const res = await send('property.created', { id: 'hp3', name: 'Loft' });
+    const res = await send('property.created', { ...LISTING, id: 'L3' });
     expect(res.status).toBe(200);
-    expect(state.upserts).toHaveLength(0);
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining('property limit reached'),
-      expect.objectContaining({ propertyId: 'hp3', max: 3 })
+      expect.objectContaining({ listingId: 'L3', max: 3 })
     );
+  });
+
+  it('does nothing for a customer with no active connection', async () => {
+    state.connection = null;
+    await send('property.created', LISTING);
+    expect(h.insert).not.toHaveBeenCalled();
+    expect(writes(state, 'properties')).toHaveLength(0);
+  });
+});
+
+const RESERVATION = {
+  id: 'R1',
+  platform: 'airbnb',
+  platform_id: 'HM123',
+  arrival_date: '2026-12-20T15:00:00Z',
+  departure_date: '2026-12-23T11:00:00Z',
+  listing_id: 'L1',
+  guest: { platform: 'airbnb', platform_id: 'g', first_name: 'Ana', last_name: 'Diaz' },
+  financials: { host: { payout: { amount: 45000 }, service_fee: { amount: 1350 } } },
+};
+
+describe('hospitable-connect webhook: reservation events', () => {
+  it('inserts revenue with the sync mapping for a new booking on an imported listing', async () => {
+    state.property = { id: 'p1' };
+    await send('reservation.created', RESERVATION);
+    const [insert] = writes(state, 'revenue');
+    expect(insert.op).toBe('insert');
+    expect(insert.row).toMatchObject({
+      user_id: 'u1',
+      property_id: 'p1',
+      platform: 'airbnb',
+      source: 'api_sync',
+      amount: 450,
+      platform_fee: 13.5,
+      check_in: '2026-12-20',
+      check_out: '2026-12-23',
+      nights: 3,
+      guest_name: 'Ana Diaz',
+      confirmation_code: 'HM123',
+      hospitable_connect_reservation_id: 'R1',
+    });
+    expect(insert.row).not.toHaveProperty('booking_id');
+    expect(insert.row).not.toHaveProperty('status');
+  });
+
+  it('updates an existing booking matched on hospitable_connect_reservation_id', async () => {
+    state.property = { id: 'p1' };
+    state.revenue = { id: 'rev1' };
+    await send('reservation.updated', RESERVATION);
+    const [update] = writes(state, 'revenue');
+    expect(update.op).toBe('update');
+    expect(update.filters).toEqual([['id', 'rev1']]);
+    expect(update.row).toMatchObject({ amount: 450, check_in: '2026-12-20', guest_name: 'Ana Diaz' });
+  });
+
+  it('never zeroes the amount when an update has no financials', async () => {
+    state.property = { id: 'p1' };
+    state.revenue = { id: 'rev1' };
+    await send('reservation.updated', { id: 'R1', listing_id: 'L1', arrival_date: '2026-12-21', departure_date: '2026-12-23' });
+    const [update] = writes(state, 'revenue');
+    expect(update.row).not.toHaveProperty('amount');
+    expect(update.row).toMatchObject({ check_in: '2026-12-21' });
+  });
+
+  it('leaves a new booking without payout for the next sync', async () => {
+    state.property = { id: 'p1' };
+    await send('reservation.created', { id: 'R2', listing_id: 'L1', arrival_date: '2026-12-21' });
+    expect(writes(state, 'revenue')).toHaveLength(0);
+  });
+
+  it('removes revenue for a cancelled booking', async () => {
+    await send('reservation.cancelled', { id: 'R1' });
+    const [del] = writes(state, 'revenue');
+    expect(del.op).toBe('delete');
+    expect(del.filters).toContainEqual(['hospitable_connect_reservation_id', 'R1']);
+  });
+
+  it('ignores bookings on listings HostFi has not imported', async () => {
+    state.property = null;
+    await send('reservation.created', RESERVATION);
+    expect(writes(state, 'revenue')).toHaveLength(0);
   });
 });

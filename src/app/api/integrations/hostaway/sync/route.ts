@@ -5,6 +5,7 @@ import {
   loadPmsCredentials,
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
+  isPropertyLimitError,
   markPmsSynced,
   isCredentialRejection,
   markPmsNeedsReconnect,
@@ -103,6 +104,7 @@ export async function POST(request: NextRequest) {
           if (currentCount >= propertyLimit) { skippedDueToLimit++; continue; }
           const { error } = await supabase.from('properties').insert({ user_id: userId, ...mapped });
           if (!error) { imported++; currentCount++; }
+          else if (isPropertyLimitError(error)) skippedDueToLimit++;
           else console.error('Hostaway import error:', error.message);
         }
       }

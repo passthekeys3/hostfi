@@ -104,7 +104,7 @@ describe('upload validation by magic bytes', () => {
     expect(validateW9Upload(new Uint8Array())).toEqual({ ok: false, error: 'The file is empty.' });
     const big = new Uint8Array(W9_MAX_BYTES + 1);
     big.set(ascii('%PDF'));
-    expect(validateW9Upload(big)).toMatchObject({ ok: false, error: expect.stringContaining('10 MB') });
+    expect(validateW9Upload(big)).toMatchObject({ ok: false, error: expect.stringContaining('4 MB') });
     const exact = new Uint8Array(W9_MAX_BYTES);
     exact.set(ascii('%PDF'));
     expect(validateW9Upload(exact).ok).toBe(true);
@@ -238,5 +238,12 @@ describe('names and emails', () => {
     const got = w9ReceivedEmail({ vendorName: evil, dashboardUrl: 'https://hostfi.ai/dashboard/nec' });
     expect(got.html).not.toContain('<img');
     expect(got.subject).not.toMatch(/[\r\n]/);
+  });
+});
+
+describe('W-9 upload size limit', () => {
+  it('keeps the largest accepted upload under the 4.5 MB function body limit', () => {
+    // The route allows 64 KB of multipart overhead on top of the file.
+    expect(W9_MAX_BYTES + 64 * 1024).toBeLessThan(4_500_000);
   });
 });

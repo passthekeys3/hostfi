@@ -9,6 +9,7 @@ import { isCashExpense } from "./expense-categories";
 import { inPnLPeriod, pnlPeriodLabel } from "./property-pnl";
 import { isBankDeposit } from "./payout-reconciliation";
 import { escapeHtml } from "@/lib/escape-html";
+import { csvCell } from "./csv-cell";
 
 export type FeeBasis = "gross" | "after_platform_fees";
 export type FlatCadence = "period" | "booking";
@@ -166,10 +167,6 @@ export function buildOwnerStatements(
       notes,
     }];
   });
-}
-
-function csvCell(value: string | number): string {
-  return `"${String(value).replace(/"/g, '""')}"`;
 }
 
 export function ownerStatementCsv(rows: OwnerStatement[]): string {

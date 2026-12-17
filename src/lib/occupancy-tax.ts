@@ -5,6 +5,7 @@
  */
 
 import { isBankDeposit } from "./payout-reconciliation";
+import { csvCell } from "./csv-cell";
 
 export type FilingCadence = "monthly" | "quarterly";
 
@@ -231,11 +232,6 @@ export function buildOccupancyLedger(
   }
 
   return rows;
-}
-
-function csvCell(value: string | number | null): string {
-  if (value == null) return "";
-  return `"${String(value).replace(/"/g, '""')}"`;
 }
 
 export function occupancyLedgerCsv(rows: OccupancyLedgerRow[]): string {

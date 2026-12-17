@@ -11,6 +11,7 @@ import {
   resolveSyncUserId,
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
+  isPropertyLimitError,
   markPmsSynced,
 } from '@/lib/integrations/pms-route-helpers';
 import {
@@ -167,6 +168,8 @@ export async function POST(request: NextRequest) {
           if (!error) {
             imported++;
             currentCount++;
+          } else if (isPropertyLimitError(error)) {
+            skippedDueToLimit++;
           } else {
             console.error('Hospitable Connect property import error:', error.message);
           }

@@ -3,6 +3,7 @@
  * hand to a preparer, not a filed form.
  */
 import { escapeHtml } from './escape-html';
+import { csvCell } from './csv-cell';
 import {
   ASSET_CLASS_LABELS,
   bonusAvailable,
@@ -57,18 +58,7 @@ export function buildWorksheetLines(
     .sort((a, b) => a.propertyName.localeCompare(b.propertyName) || a.asset.placed_in_service.localeCompare(b.asset.placed_in_service));
 }
 
-/** Quote a CSV value; neutralize leading formula characters in free text. */
-export function csvCell(value: string | number | null): string {
-  if (value == null) return '';
-  let text = String(value);
-  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-/** Quote a number as text with 2 decimals. Not formula-guarded, so negative amounts stay numeric. */
-export function csvAmountCell(value: number | null): string {
-  return value == null ? '""' : `"${value.toFixed(2)}"`;
-}
+export { csvCell, csvAmountCell } from './csv-cell';
 
 const money = (n: number) => n.toFixed(2);
 

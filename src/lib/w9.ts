@@ -7,9 +7,10 @@
 import { createHash, randomBytes } from 'crypto';
 import { escapeHtml } from './escape-html';
 import type { VendorTaxProfile } from './nec-1099';
+import { W9_MAX_BYTES, W9_TOO_LARGE_MESSAGE } from './w9-limits';
 
+export { W9_MAX_BYTES, W9_MAX_SIZE_LABEL, W9_TOO_LARGE_MESSAGE } from './w9-limits';
 export const W9_BUCKET = 'w9-forms';
-export const W9_MAX_BYTES = 10 * 1024 * 1024;
 export const W9_LINK_TTL_DAYS = 30;
 export const W9_SIGNED_URL_SECONDS = 60;
 export const W9_OFFICIAL_FORM_URL = 'https://www.irs.gov/pub/irs-pdf/fw9.pdf';
@@ -117,7 +118,7 @@ export type W9UploadCheck =
 
 export function validateW9Upload(bytes: Uint8Array): W9UploadCheck {
   if (bytes.length === 0) return { ok: false, error: 'The file is empty.' };
-  if (bytes.length > W9_MAX_BYTES) return { ok: false, error: 'The file is larger than 10 MB.' };
+  if (bytes.length > W9_MAX_BYTES) return { ok: false, error: W9_TOO_LARGE_MESSAGE };
   const type = detectW9FileType(bytes);
   if (!type) return { ok: false, error: 'Upload a PDF, JPEG, PNG or HEIC file.' };
   return { ok: true, type };

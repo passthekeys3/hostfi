@@ -5,6 +5,7 @@ import {
   loadPmsCredentials,
   getUserPropertyAllowance,
   reconcileBillingAfterPmsImport,
+  isPropertyLimitError,
   markPmsSynced,
   isCredentialRejection,
   markPmsNeedsReconnect,
@@ -172,6 +173,8 @@ export async function POST(request: NextRequest) {
           if (!error) {
             imported++;
             currentCount++;
+          } else if (isPropertyLimitError(error)) {
+            skippedDueToLimit++;
           } else {
             console.error('Hospitable import error:', error.message);
           }

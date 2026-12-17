@@ -11,6 +11,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { authenticateRequest } from '@/lib/auth';
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import { getUserAllowance, reconcileBillingBestEffort, type UserAllowance } from '@/lib/property-billing';
+
+export { isPropertyLimitError } from '@/lib/property-billing';
 import { encryptCredentials } from '@/lib/crypto';
 
 /** Service-role Supabase client (no extra auth options), or null when env is missing. */
