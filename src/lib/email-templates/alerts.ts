@@ -397,3 +397,53 @@ export function permitExpiringEmail(data: {
     ${FOOTER}`,
   };
 }
+
+/**
+ * Low-balance alert — linked checking and savings balance fell below the host's threshold
+ */
+export function lowBalanceEmail(data: {
+  total: number;
+  threshold: number;
+  accounts: { name: string; mask?: string | null; balance: number }[];
+  asOf: string;
+}): EmailTemplate {
+  const money = (n: number) => `${n < 0 ? '-' : ''}$${fmtUSD(Math.abs(n))}`;
+  const rows = data.accounts
+    .map(account => {
+      const label = escapeHtml(account.name) + (account.mask ? ` ••${escapeHtml(account.mask)}` : '');
+      return `
+          <tr>
+            <td style="font-size:13px;color:#6b7280;padding-bottom:8px;">${label}</td>
+            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${money(account.balance)}</td>
+          </tr>`;
+    })
+    .join('');
+
+  return {
+    subject: `Low balance: ${money(data.total)} across your linked accounts`,
+    html: `${HEADER}
+      <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:20px;margin:0 0 20px;">
+        <p style="font-size:14px;font-weight:600;color:#991b1b;margin:0 0 4px;">Low Balance</p>
+        <p style="font-size:13px;color:#7f1d1d;margin:0;">
+          Your linked checking and savings accounts total ${money(data.total)}, below your ${money(data.threshold)} alert level.
+        </p>
+      </div>
+
+      <div style="background:#f9fafb;border-radius:12px;padding:20px;margin:0 0 20px;">
+        <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">${rows}
+          <tr>
+            <td style="font-size:13px;font-weight:600;color:#111827;border-top:1px solid #e5e7eb;padding-top:8px;">Total</td>
+            <td style="font-size:13px;font-weight:700;color:#111827;text-align:right;border-top:1px solid #e5e7eb;padding-top:8px;">${money(data.total)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <p style="font-size:12px;color:#6b7280;margin:0 0 16px;">
+        Balances are what your banks reported through HostFi on ${escapeHtml(data.asOf)} and can trail your bank app by a day.
+        We email once when the total drops below your alert level, and again only after it has recovered and dropped again.
+      </p>
+
+      ${BUTTON('See your cash flow forecast', 'https://hostfi.ai/dashboard/cash-flow')}
+    ${FOOTER}`,
+  };
+}
