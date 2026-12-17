@@ -313,7 +313,7 @@ describe('Stripe API routes', () => {
       });
     });
 
-    it('routes an active Pro customer upgrading to Business to Billing Portal instead of creating a second subscription', async () => {
+    it('tells an active Pro customer upgrading to Business to use in-app change-plan instead of creating a second subscription', async () => {
       mockGetUser.mockResolvedValue({
         data: { user: { id: 'user_1', email: 'host@example.com' } },
       });
@@ -336,7 +336,6 @@ describe('Stripe API routes', () => {
           },
         ],
       });
-      mockBillingPortalCreate.mockResolvedValue({ url: 'https://billing.stripe.com/session/test' });
 
       const { POST } = await import('../checkout/route');
       const req = new NextRequest('https://hostfi.ai/api/stripe/checkout', {
@@ -347,8 +346,9 @@ describe('Stripe API routes', () => {
       const res = await POST(req);
       const json = await res.json();
 
-      expect(res.status).toBe(200);
-      expect(json).toEqual({ url: 'https://billing.stripe.com/session/test', isPortal: true });
+      expect(res.status).toBe(409);
+      expect(json.changePlan).toBe(true);
+      expect(mockBillingPortalCreate).not.toHaveBeenCalled();
       expect(mockCheckoutSessionsCreate).not.toHaveBeenCalled();
     });
 

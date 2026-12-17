@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { stripe, PLANS, isStripePriceConfigured, type PlanId } from '@/lib/stripe';
+import { stripe, PLANS, type PlanId } from '@/lib/stripe';
 import {
   TRIAL_DAYS,
   ensureExtraPropertyPrice,
@@ -11,6 +11,7 @@ import { getServiceClient } from '@/lib/supabase/service';
 import { createAsyncRateLimiter } from '@/lib/rate-limit';
 import {
   findCustomerAndLiveSubscription,
+  getBasePriceId,
   getPlanRank,
   syncSubscriptionToProfile,
 } from '@/lib/stripe-sync';
@@ -45,9 +46,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'The free trial is only available on the Pro plan.' }, { status: 400 });
     }
 
-    const planConfig = PLANS[plan];
-    const priceId = billing === 'annual' ? planConfig.annualPriceId : planConfig.priceId;
-    if (!priceId || !isStripePriceConfigured(priceId)) {
+    const priceId = getBasePriceId(plan, billing);
+    if (!priceId) {
       return NextResponse.json({ error: 'Stripe not configured' }, { status: 503 });
     }
 
@@ -105,8 +105,22 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      // Already on an active lower paid tier (e.g. Pro -> Business): switch via Billing Portal
-      // instead of creating a second concurrent subscription.
+      // Already on an active lower paid tier (e.g. Pro -> Business): the client switches plans in the
+      // app (POST /api/stripe/change-plan) instead of creating a second concurrent subscription.
+      // A subscription that is set to cancel at period end is not "live" for the profile, so
+      // change-plan would refuse it; send those to the Billing Portal, where it can be resumed.
+      if (!lookup.liveSubscription.cancel_at_period_end) {
+        return NextResponse.json(
+          {
+            changePlan: true,
+            plan,
+            billing,
+            error: 'You already have a subscription. Switch plans from the billing page.',
+          },
+          { status: 409 }
+        );
+      }
+
       if (lookup.customerId) {
         try {
           const portalSession = await stripe.billingPortal.sessions.create({

@@ -5,6 +5,7 @@ import { PLANS, isStripePriceConfigured, type PlanId } from '@/lib/stripe';
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'canceled' | 'trialing';
 export type PaidPlanId = Exclude<PlanId, 'free'>;
+export type BillingCycle = 'monthly' | 'annual';
 
 const PLAN_RANK: Record<PlanId, number> = {
   free: 0,
@@ -74,6 +75,16 @@ export function resolvePlanFromSubscription(subscription: Stripe.Subscription): 
   }
 
   return parsePaidPlanId(subscription.metadata?.plan);
+}
+
+/**
+ * The configured Stripe price ID for a paid plan and billing cycle, or null when it is
+ * missing or still a placeholder default.
+ */
+export function getBasePriceId(plan: Exclude<PlanId, 'free'>, billing: BillingCycle): string | null {
+  const planConfig = PLANS[plan];
+  const priceId = billing === 'annual' ? planConfig.annualPriceId : planConfig.priceId;
+  return priceId && isStripePriceConfigured(priceId) ? priceId : null;
 }
 
 export function isLiveSubscriptionStatus(status: Stripe.Subscription.Status): boolean {

@@ -93,24 +93,3 @@ export function isStripePriceConfigured(priceId: string | null): boolean {
   // Placeholder patterns from defaults
   return !priceId.startsWith('price_pro_') && !priceId.startsWith('price_business_');
 }
-
-export function isFeatureAvailable(plan: PlanId, feature: string): boolean {
-  const planConfig = PLANS[plan];
-  switch (feature) {
-    case 'ach_payments': return false;
-    case 'tax_export': return plan !== 'free';
-    case 'ai_summaries': return plan !== 'free';
-    case 'anomaly_detection': return plan !== 'free';
-    case 'benchmarking': return plan === 'business';
-    case 'team_access': return false;
-    case 'quickbooks': return false;
-    case 'xero': return plan === 'business';
-    case 'api_access': return plan === 'business';
-    default: return true;
-  }
-}
-
-// CC platform fee by plan
-export function getPlatformFeePercent(plan: PlanId): number {
-  return plan === 'free' ? 0.5 : 0.25;
-}
