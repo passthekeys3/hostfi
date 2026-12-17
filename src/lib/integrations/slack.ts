@@ -128,7 +128,8 @@ export async function handleSlackFileUpload(
     channel_id: string;
     ts: string;
     user: string;
-  }
+  },
+  userId: string | null = null
 ): Promise<ParsedReceipt | null> {
   const { file, channel_id, ts } = event;
 
@@ -159,7 +160,7 @@ export async function handleSlackFileUpload(
     const base64 = buffer.toString('base64');
 
     // Parse with our existing receipt parser
-    const parsed = await parseReceipt(base64, mimeType);
+    const parsed = await parseReceipt(base64, mimeType, { userId });
 
     // Remove eyes, add checkmark
     await removeSlackReaction(botToken, channel_id, ts, 'eyes');

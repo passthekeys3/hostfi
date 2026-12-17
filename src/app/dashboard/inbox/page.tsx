@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import Link from "next/link";
 import type { InboxItem } from "@/lib/types";
 import type { Property } from "@/lib/data/data-provider";
 import { ALL_EXPENSE_CATEGORIES, EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
+import { EMAIL_NOT_PARSED_NOTICE } from "@/lib/ai-limit-messages";
 import {
   Flame, Droplets, Zap, Wifi, Trash2, Home, Shield, HelpCircle,
   Check, X, Pencil, ChevronDown, ChevronUp, Mail, Clock, MapPin,
@@ -399,6 +401,87 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
   );
 }
 
+interface ParseNowResult {
+  item: { vendor_name: string; amount: number; due_date: string | null; category: string; confidence: number };
+}
+
+// Inbox item stored without AI parsing because the monthly limit was reached
+function UnparsedCard({ item, onParsed, onReject }: {
+  item: InboxItem;
+  onParsed: (result: ParseNowResult["item"]) => void;
+  onReject: () => void;
+}) {
+  const [parsing, setParsing] = useState(false);
+  const [error, setError] = useState<{ message: string; upgradeUrl?: string } | null>(null);
+
+  const parseNow = async () => {
+    setParsing(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/email/parse-now", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError({ message: data.error || "Failed to parse this email", upgradeUrl: data.upgrade_url });
+      } else {
+        onParsed(data.item);
+      }
+    } catch {
+      setError({ message: "Failed to parse this email" });
+    }
+    setParsing(false);
+  };
+
+  return (
+    <article
+      className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 border-l-[3px] border-l-yellow-400 p-6"
+      aria-labelledby={`inbox-card-${item.id}-title`}
+    >
+      <div className="flex items-start gap-4">
+        <div className="mt-0.5 w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-yellow-600" aria-hidden="true">
+          <Mail className="w-[18px] h-[18px]" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h3 id={`inbox-card-${item.id}-title`} className="font-semibold text-sm truncate">{item.parsed.provider_name}</h3>
+          <p className="text-xs text-muted-foreground mt-0.5 truncate">{item.subject}</p>
+          <p className="text-sm text-yellow-700 mt-3 flex items-center gap-1.5" role="status">
+            <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+            {EMAIL_NOT_PARSED_NOTICE}
+            <Link href="/dashboard/billing" className="font-medium underline">Upgrade to Pro</Link>
+          </p>
+          {error && (
+            <p className="text-xs text-red-600 mt-2" role="alert">
+              {error.message}{" "}
+              {error.upgradeUrl && <Link href={error.upgradeUrl} className="font-medium underline">Upgrade</Link>}
+            </p>
+          )}
+          <div className="flex gap-2 mt-4">
+            <button
+              type="button"
+              onClick={parseNow}
+              disabled={parsing}
+              aria-busy={parsing}
+              className="px-4 py-2 min-h-[44px] bg-teal-600 text-white rounded-xl hover:bg-teal-700 transition-all text-xs font-medium shadow-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2"
+            >
+              {parsing ? "Parsing..." : "Parse now"}
+            </button>
+            <button
+              type="button"
+              onClick={onReject}
+              className="px-4 py-2 min-h-[44px] bg-white text-foreground rounded-xl hover:bg-gray-100 transition-all text-xs font-medium border border-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-400"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 // Type for parsed email rows from Supabase
 interface ParsedEmailRow {
   id: string;
@@ -501,6 +584,7 @@ export default function InboxPage() {
               subject: row.source_subject || "Parsed bill",
               body_preview: "",
               received_at: row.received_at || new Date().toISOString(),
+              unparsed: row.status === "unparsed",
               status: row.status === "approved" ? "confirmed" as const : row.status === "dismissed" ? "rejected" as const : "pending_review" as const,
               parsed: {
                 provider_name: row.vendor_name || "Unknown",
@@ -537,7 +621,7 @@ export default function InboxPage() {
   // Memoized derived data
   const pendingItems = useMemo(() => items.filter((i) => i.status === "pending_review"), [items]);
   const processedItems = useMemo(() => items.filter((i) => i.status !== "pending_review"), [items]);
-  const confirmableItems = useMemo(() => pendingItems.filter(i => i.match.property_id), [pendingItems]);
+  const confirmableItems = useMemo(() => pendingItems.filter(i => i.match.property_id && !i.unparsed), [pendingItems]);
 
   const paginatedPending = useMemo(
     () => pendingItems.slice((pendingPage - 1) * ITEMS_PER_PAGE, pendingPage * ITEMS_PER_PAGE),
@@ -654,6 +738,21 @@ export default function InboxPage() {
     })();
   }, []);
 
+  const handleParsed = useCallback((id: string, result: ParseNowResult["item"]) => {
+    setItems((prev) => prev.map((i) => (i.id === id ? {
+      ...i,
+      unparsed: false,
+      parsed: {
+        ...i.parsed,
+        provider_name: result.vendor_name,
+        utility_type: result.category,
+        amount: result.amount,
+        due_date: result.due_date,
+        confidence: result.confidence,
+      },
+    } : i)));
+  }, []);
+
   const handleBulkConfirm = useCallback(async () => {
     if (confirmableItems.length === 0) return;
     setBulkConfirming(true);
@@ -721,7 +820,14 @@ export default function InboxPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {paginatedPending.map((item) => (
+          {paginatedPending.map((item) => item.unparsed ? (
+            <UnparsedCard
+              key={item.id}
+              item={item}
+              onParsed={(result) => handleParsed(item.id, result)}
+              onReject={() => handleReject(item.id)}
+            />
+          ) : (
             <InboxCard
               key={item.id}
               item={item}

@@ -1,5 +1,6 @@
 import type { ParsedBill } from "@/lib/types";
 import { anthropicText, replyControls, SONNET_MODEL } from "@/lib/ai-models";
+import { recordAiUsage } from "@/lib/ai-usage";
 
 const SYSTEM_PROMPT = `You are a utility bill parser. Extract structured data from bill emails.
 
@@ -28,7 +29,8 @@ export async function parseBillEmail(
   emailBody: string,
   subject: string,
   senderEmail: string,
-  attachmentDescriptions?: string[]
+  attachmentDescriptions?: string[],
+  userId: string | null = null
 ): Promise<ParsedBill> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -70,6 +72,7 @@ export async function parseBillEmail(
   }
 
   const data = await response.json();
+  await recordAiUsage({ userId, feature: "bill_parse" }, SONNET_MODEL, data?.usage);
   const text = anthropicText(data);
 
   // Extract JSON from response

@@ -10,13 +10,13 @@ const tiers = [
   {
     name: "Free", monthly: 0, yearly: 0, period: "forever",
     desc: "For getting started",
-    features: ["Up to 3 properties", "AI categorization (50/mo)", "Ask AI (10 queries/mo)", "Revenue tracking (CSV)", "Basic analytics"],
+    features: ["Up to 3 properties", "AI categorization (50/mo)", "Receipt scanning (3/mo)", "Revenue tracking (CSV)", "Basic analytics"],
     highlighted: false,
   },
   {
     name: "Pro", monthly: 15, yearly: 12, period: "/mo",
     desc: "For growing portfolios",
-    features: ["Up to 10 properties", "+$2.50/mo per property beyond 10 ($24/yr on yearly)", "Unlimited AI features", "Anomaly detection", "Schedule E tax export", "Depreciation", "STR tax tracker", "CPA package", "Receipt scanning", "Email bill parsing"],
+    features: ["Up to 10 properties", "+$2.50/mo per property beyond 10 ($24/yr on yearly)", "Unlimited AI categorization and bill parsing", "Ask AI: 300 questions/month (fair use)", "Anomaly detection", "Schedule E tax export", "Depreciation", "STR tax tracker", "CPA package", "Receipt scanning", "Email bill parsing"],
     highlighted: true,
   },
   {

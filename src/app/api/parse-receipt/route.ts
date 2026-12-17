@@ -4,6 +4,13 @@ import { parseReceipt } from "@/lib/receipt-parser";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { RECEIPT_LIMITS, type Plan } from "@/lib/feature-gates";
+import { getServiceClient } from "@/lib/supabase/service";
+import {
+  UPGRADE_URL,
+  categorizationLimitNotice,
+  checkMonthlyLimit,
+  startOfMonthUtc,
+} from "@/lib/ai-limits";
 
 const isRateLimited = createRateLimiter('parse-receipt', 20, 60_000);
 
@@ -24,6 +31,8 @@ export async function POST(request: NextRequest) {
 
     // Check receipt scanning limits by plan
     const supabase = await createClient();
+    let categorize = true;
+    let categorizationLimit = 0;
     if (supabase) {
       const { data: profile } = await supabase
         .from("profiles")
@@ -35,9 +44,7 @@ export async function POST(request: NextRequest) {
 
       if (limit !== Infinity) {
         // Count scans this month
-        const startOfMonth = new Date();
-        startOfMonth.setDate(1);
-        startOfMonth.setHours(0, 0, 0, 0);
+        const startOfMonth = startOfMonthUtc();
         const { count } = await supabase
           .from("expenses")
           .select("id", { count: "exact", head: true })
@@ -52,6 +59,12 @@ export async function POST(request: NextRequest) {
           );
         }
       }
+
+      // Free's monthly AI categorizations: past the limit the receipt is still
+      // read, but the category is left for the user to pick.
+      const categorizations = await checkMonthlyLimit(getServiceClient(), auth.userId, userPlan, "categorize");
+      categorize = !categorizations.limited;
+      categorizationLimit = categorizations.limit;
     }
 
     // Payload size check
@@ -83,7 +96,14 @@ export async function POST(request: NextRequest) {
     const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
     const validatedMimeType = allowedMimeTypes.includes(mimeType) ? mimeType : 'image/jpeg';
 
-    const result = await parseReceipt(imageBase64, validatedMimeType);
+    const result = await parseReceipt(imageBase64, validatedMimeType, { userId: auth.userId, categorize });
+    if (!categorize) {
+      return NextResponse.json({
+        ...result,
+        notice: categorizationLimitNotice(categorizationLimit),
+        upgrade_url: UPGRADE_URL,
+      });
+    }
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof NextResponse) return error;

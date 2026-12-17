@@ -6,6 +6,9 @@ import { createRateLimiter, createAsyncRateLimiter } from '@/lib/rate-limit';
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import { createClient } from '@/lib/supabase/server';
 import { replyControls, SONNET_MODEL } from '@/lib/ai-models';
+import { recordAiUsage } from '@/lib/ai-usage';
+import { askLimitMessage, checkMonthlyLimit } from '@/lib/ai-limits';
+import { getServiceClient } from '@/lib/supabase/service';
 
 const client = new Anthropic();
 
@@ -72,6 +75,15 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         );
       }
+
+      // Monthly fair-use cap (Pro 300, Business unlimited), counted from the AI usage log
+      const monthly = await checkMonthlyLimit(getServiceClient(), auth.userId, userPlan, 'ask');
+      if (monthly.limited) {
+        return NextResponse.json(
+          { error: askLimitMessage(userPlan, monthly.limit) },
+          { status: 429 }
+        );
+      }
     }
 
     const body = await request.json();
@@ -127,6 +139,8 @@ USER'S FINANCIAL DATA:
 ${context}`,
       messages: [{ role: 'user', content: question }],
     });
+
+    await recordAiUsage({ userId: auth.userId, feature: 'ask' }, SONNET_MODEL, message.usage);
 
     const textBlock = message.content.find(b => b.type === 'text');
     const answer = textBlock ? textBlock.text : 'Unable to generate a response.';
