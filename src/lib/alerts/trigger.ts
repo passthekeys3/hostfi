@@ -25,8 +25,8 @@ export async function triggerAlert(
     sendAlertEmail(userId, alertType, data).catch(err => {
       console.error('[triggerAlert] Failed to send email alert:', err);
     }),
-    // 2. Send Slack alert (Slack has no permit notification setting, so permit reminders are email only)
-    (alertType === 'permit_expiring' ? Promise.resolve() : sendSlackAlert(userId, alertType, data)).catch(err => {
+    // 2. Send Slack alert (Slack has no permit or low-balance notification setting, so those are email only)
+    (alertType === 'permit_expiring' || alertType === 'low_balance' ? Promise.resolve() : sendSlackAlert(userId, alertType, data)).catch(err => {
       console.error('[triggerAlert] Failed to send Slack alert:', err);
     }),
   ]);
@@ -135,4 +135,20 @@ export function triggerPermitExpiringAlert(
   }
 ): Promise<SendAlertResult> {
   return sendAlertEmail(userId, 'permit_expiring', data);
+}
+
+/**
+ * Trigger a low-balance alert (email only). Returns the email result so the caller can
+ * tell a delivered alert from a failed one and retry the failed one.
+ */
+export function triggerLowBalanceAlert(
+  userId: string,
+  data: {
+    total: number;
+    threshold: number;
+    accounts: { name: string; mask: string | null; balance: number }[];
+    asOf: string;
+  }
+): Promise<SendAlertResult> {
+  return sendAlertEmail(userId, 'low_balance', data);
 }

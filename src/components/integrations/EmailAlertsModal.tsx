@@ -11,6 +11,8 @@ interface AlertTypeConfig {
   frequency?: string;
   day?: string;
   time?: string;
+  /** Low-balance alert level in dollars. */
+  threshold?: number;
 }
 
 interface AlertPreferences {
@@ -29,7 +31,14 @@ const DEFAULT_ALERT_TYPES: Record<string, AlertTypeConfig> = {
   bill_overdue: { enabled: true, frequency: "immediately" },
   weekly_digest: { enabled: true, day: "monday", time: "09:00" },
   monthly_report: { enabled: false, day: "1", time: "09:00" },
+  low_balance: { enabled: false, threshold: 1000 },
 };
+
+/** Whole or decimal dollars above zero, e.g. "1500" or "1,250.50". */
+function parseThreshold(text: string): number | null {
+  const n = Number(text.replace(/[$,\s]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
 
 const ALERT_TYPE_CONFIG = [
   { key: "anomaly", label: "Anomaly alerts", desc: "Unusual charges, spending spikes, possible issues" },
@@ -37,6 +46,7 @@ const ALERT_TYPE_CONFIG = [
   { key: "bill_overdue", label: "Overdue alerts", desc: "Bills past their due date" },
   { key: "weekly_digest", label: "Weekly digest", desc: "Spending summary every Monday at 9 AM" },
   { key: "monthly_report", label: "Monthly report", desc: "Full P&L summary on the 1st of each month" },
+  { key: "low_balance", label: "Low balance", desc: "Linked checking and savings total drops below an amount you choose, checked daily" },
 ];
 
 const FREQUENCY_OPTIONS: Record<string, { label: string; options: { value: string; label: string }[] }> = {
@@ -89,7 +99,9 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
   const [alertTypes, setAlertTypes] = useState<Record<string, AlertTypeConfig>>(DEFAULT_ALERT_TYPES);
   const [existingPrefs, setExistingPrefs] = useState<AlertPreferences | null>(null);
   const [error, setError] = useState<string | null>(null);
-  
+  const [thresholdText, setThresholdText] = useState("1000");
+  const [bankLinked, setBankLinked] = useState<boolean | null>(null);
+
   const titleId = useId();
   const modalRef = useFocusTrap<HTMLDivElement>(true, { onEscape: onClose });
 
@@ -106,6 +118,8 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
         setExistingPrefs(data.preferences);
         setEmails(data.preferences.recipients.length > 0 ? data.preferences.recipients : [""]);
         setAlertTypes({ ...DEFAULT_ALERT_TYPES, ...data.preferences.alert_types });
+        const savedThreshold = data.preferences.alert_types?.low_balance?.threshold;
+        if (typeof savedThreshold === "number") setThresholdText(String(savedThreshold));
         setStep("connected");
       } else {
         setStep("recipients");
@@ -120,6 +134,20 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
     loadPreferences();
   }, [loadPreferences]);
 
+  // The low-balance alert reads linked bank balances, so say so when no bank is linked.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/integrations/plaid/accounts")
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (cancelled) return;
+        const items: { status?: string }[] = data?.items ?? [];
+        setBankLinked(data ? items.some(item => item.status === "active") : null);
+      })
+      .catch(() => { if (!cancelled) setBankLinked(null); });
+    return () => { cancelled = true; };
+  }, []);
+
   const handleSave = async () => {
     setSyncing(true);
     setError(null);
@@ -133,7 +161,10 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recipients: validEmails,
-          alert_types: alertTypes,
+          alert_types: {
+            ...alertTypes,
+            low_balance: { enabled: Boolean(alertTypes.low_balance?.enabled), threshold: parseThreshold(thresholdText) ?? undefined },
+          },
           active: true,
         }),
       });
@@ -204,6 +235,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
   const currentStepIndex = stepKeys.indexOf(step as typeof stepKeys[number]);
 
   const enabledAlertCount = Object.values(alertTypes).filter(a => a.enabled).length;
+  const lowBalanceInvalid = Boolean(alertTypes.low_balance?.enabled) && parseThreshold(thresholdText) === null;
   const validEmailCount = emails.filter(e => e.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim())).length;
 
   return (
@@ -370,25 +402,55 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
               </div>
               <div className="space-y-3">
                 {ALERT_TYPE_CONFIG.map((alert) => (
-                  <label key={alert.key} className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={alertTypes[alert.key]?.enabled ?? false}
-                      onChange={() => toggleAlertType(alert.key)}
-                      className="accent-[#EA4335]"
-                    />
-                    <div>
-                      <p className="text-xs font-medium text-gray-900">{alert.label}</p>
-                      <p className="text-[11px] text-gray-500">{alert.desc}</p>
-                    </div>
-                  </label>
+                  <div key={alert.key}>
+                    <label className="flex items-center gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={alertTypes[alert.key]?.enabled ?? false}
+                        onChange={() => toggleAlertType(alert.key)}
+                        className="accent-[#EA4335]"
+                      />
+                      <div>
+                        <p className="text-xs font-medium text-gray-900">{alert.label}</p>
+                        <p className="text-[11px] text-gray-500">{alert.desc}</p>
+                      </div>
+                    </label>
+                    {alert.key === "low_balance" && alertTypes.low_balance?.enabled && (
+                      <div className="mt-2 ml-7 space-y-2">
+                        <label className="block text-xs font-medium text-gray-700" htmlFor="low-balance-threshold">
+                          Email me when the total falls below
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <span className="text-sm text-gray-500" aria-hidden="true">$</span>
+                          <input
+                            id="low-balance-threshold"
+                            type="text"
+                            inputMode="decimal"
+                            value={thresholdText}
+                            onChange={(e) => setThresholdText(e.target.value)}
+                            aria-invalid={lowBalanceInvalid}
+                            className="w-32 px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none"
+                          />
+                        </div>
+                        {lowBalanceInvalid && <p className="text-[11px] text-red-600">Enter an amount greater than $0.</p>}
+                        <p className="text-[11px] text-gray-500">
+                          Adds up your linked checking and savings accounts. You get one email when it dips below this amount, and another only after it has recovered and dipped again.
+                        </p>
+                        {bankLinked === false && (
+                          <p className="text-[11px] text-amber-700">
+                            No bank is linked yet. Connect one with Plaid on the Integrations page, or this alert has nothing to check.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
               <div className="flex gap-3">
                 <button onClick={() => setStep("recipients")} className="flex-1 py-3 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">
                   Back
                 </button>
-                <button onClick={() => setStep("frequency")} disabled={enabledAlertCount === 0} className="flex-1 py-3 text-sm font-semibold text-white bg-[#EA4335] hover:bg-[#D93025] disabled:bg-gray-200 disabled:text-gray-400 rounded-xl transition-colors">
+                <button onClick={() => setStep("frequency")} disabled={enabledAlertCount === 0 || lowBalanceInvalid} className="flex-1 py-3 text-sm font-semibold text-white bg-[#EA4335] hover:bg-[#D93025] disabled:bg-gray-200 disabled:text-gray-400 rounded-xl transition-colors">
                   Next
                 </button>
               </div>

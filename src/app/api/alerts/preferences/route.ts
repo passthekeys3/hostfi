@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
+import { normalizeThreshold } from '@/lib/low-balance';
+
+interface AlertTypeSetting {
+  enabled: boolean;
+  frequency?: string;
+  day?: string;
+  time?: string;
+  threshold?: number;
+  alerted_at?: string | null;
+}
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -77,13 +87,60 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'alert_types must be an object' }, { status: 400 });
     }
 
-    // Only allow known alert type keys with boolean values
-    const VALID_ALERT_TYPES = ['overdue', 'due_soon', 'missing_bill', 'anomaly', 'new_parsed', 'weekly_digest', 'monthly_report'];
-    const sanitizedAlertTypes: Record<string, boolean> = {};
+    // Only allow known alert type keys. A value is a boolean or a { enabled, frequency?, day?, time? }
+    // object, which is what the settings screen sends. (Coercing objects with Boolean() turned
+    // { enabled: false } into true and dropped the frequency, and the sender ignores plain booleans.)
+    const VALID_ALERT_TYPES = [
+      'overdue', 'due_soon', 'missing_bill', 'anomaly', 'new_parsed',
+      'bill_due', 'bill_overdue', 'weekly_digest', 'monthly_report',
+    ];
+    const sanitizedAlertTypes: Record<string, boolean | AlertTypeSetting> = {};
     for (const key of VALID_ALERT_TYPES) {
-      if (key in alert_types) {
-        sanitizedAlertTypes[key] = Boolean(alert_types[key as keyof typeof alert_types]);
+      if (!(key in alert_types)) continue;
+      const value = alert_types[key];
+      if (typeof value === 'boolean') {
+        sanitizedAlertTypes[key] = value;
+      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const setting = value as Record<string, unknown>;
+        const clean: AlertTypeSetting = { enabled: setting.enabled === true };
+        for (const field of ['frequency', 'day', 'time'] as const) {
+          const text = setting[field];
+          if (typeof text === 'string' && text.length > 0 && text.length <= 40) clean[field] = text;
+        }
+        sanitizedAlertTypes[key] = clean;
       }
+    }
+
+    // Low-balance alert: { enabled, threshold }. alerted_at is set by the daily job, never by
+    // the client; it is kept only while the host leaves the same alert level switched on.
+    if ('low_balance' in alert_types) {
+      const raw = alert_types.low_balance;
+      const setting = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      const enabled = setting.enabled === true;
+      const threshold = normalizeThreshold(setting.threshold);
+      if (enabled && threshold === null) {
+        return NextResponse.json({ error: 'Enter a low-balance amount greater than $0' }, { status: 400 });
+      }
+
+      let alertedAt: string | null = null;
+      if (enabled) {
+        const { data: existing } = await supabase
+          .from('alert_preferences')
+          .select('alert_types')
+          .eq('user_id', auth.userId)
+          .maybeSingle();
+        const previous = (existing?.alert_types as Record<string, unknown> | null | undefined)?.low_balance as
+          | Record<string, unknown>
+          | undefined;
+        if (previous?.enabled === true && previous.threshold === threshold && typeof previous.alerted_at === 'string') {
+          alertedAt = previous.alerted_at;
+        }
+      }
+      sanitizedAlertTypes.low_balance = {
+        enabled,
+        ...(threshold !== null ? { threshold } : {}),
+        alerted_at: alertedAt,
+      };
     }
 
     // Validate email formats

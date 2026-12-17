@@ -6,9 +6,10 @@ import {
   weeklyDigestEmail,
   monthlyReportEmail,
   permitExpiringEmail,
+  lowBalanceEmail,
 } from '@/lib/email-templates/alerts';
 
-export type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'monthly_report' | 'permit_expiring';
+export type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'monthly_report' | 'permit_expiring' | 'low_balance';
 
 export const ALERT_TYPES: readonly AlertType[] = [
   'anomaly',
@@ -17,6 +18,7 @@ export const ALERT_TYPES: readonly AlertType[] = [
   'weekly_digest',
   'monthly_report',
   'permit_expiring',
+  'low_balance',
 ];
 
 interface AlertTypeConfig {
@@ -149,6 +151,9 @@ export async function sendAlertEmail(
       break;
     case 'permit_expiring':
       emailContent = permitExpiringEmail(data as Parameters<typeof permitExpiringEmail>[0]);
+      break;
+    case 'low_balance':
+      emailContent = lowBalanceEmail(data as Parameters<typeof lowBalanceEmail>[0]);
       break;
     default:
       return { sent: false, error: `Unknown alert type: ${alertType}` };
