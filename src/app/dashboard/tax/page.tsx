@@ -267,7 +267,7 @@ function PropertyTaxCard({ summary }: { summary: PropertyTaxSummary }) {
 
 export default function TaxPage() {
   const { properties: realProperties, expenses: realExpenses, revenue: realRevenue, loading: dataLoading } = useDashboardData();
-  const { assets: depreciationAssets, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
+  const { assets: depreciationAssets, conventions, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
   const loading = dataLoading || assetsLoading;
   const [selectedYear, setSelectedYear] = useState(AVAILABLE_TAX_YEARS[0].key);
   const [showCPAModal, setShowCPAModal] = useState(false);
@@ -299,6 +299,7 @@ export default function TaxPage() {
     expenses: realExpenses,
     revenue: realRevenue,
     assets: depreciationAssets,
+    conventions,
     year: selectedYear,
   });
 

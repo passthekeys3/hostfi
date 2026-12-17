@@ -1,5 +1,5 @@
 import { isBankDeposit } from './payout-reconciliation';
-import { depreciationForYear, type DepreciationYearResult } from './depreciation';
+import { depreciationForYear, type ConventionElections, type DepreciationYearResult } from './depreciation';
 import {
   generatePropertyTaxSummary,
   generateTaxInsights,
@@ -104,6 +104,8 @@ export function buildScheduleESummaries(input: {
   expenses: Expense[];
   revenue: ScheduleERevenueRow[];
   assets: DepreciationAsset[];
+  /** Per-year convention elections (mid-quarter). Missing years use half-year. */
+  conventions?: ConventionElections;
   year: string | number;
 }): ScheduleEResult {
   const yearKey = String(input.year);
@@ -115,7 +117,7 @@ export function buildScheduleESummaries(input: {
   }
 
   // Line 18 is the year's depreciation from the schedules. Expenses linked to an asset are covered by it.
-  const depreciationYear = depreciationForYear(input.assets, Number(yearKey));
+  const depreciationYear = depreciationForYear(input.assets, Number(yearKey), input.conventions);
   const linkedExpenseIds = new Set(
     input.assets.map(a => a.expense_id).filter((id): id is string => !!id)
   );

@@ -27,7 +27,7 @@ import type { DepreciationAsset } from "@/lib/types";
 import { PageHeader } from "@/components/page-header";
 function DepreciationContent() {
   const { properties, expenses, revenue, loading: dataLoading } = useDashboardData();
-  const { assets, loading: assetsLoading, error: assetsError, refresh } = useDepreciationAssets();
+  const { assets, conventions, loading: assetsLoading, error: assetsError, refresh } = useDepreciationAssets();
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromExpense = searchParams.get("fromExpense");
@@ -37,6 +37,7 @@ function DepreciationContent() {
   const [form, setForm] = useState<AssetFormValues | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [conventionSaving, setConventionSaving] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const handledExpense = useRef<string | null>(null);
@@ -70,7 +71,7 @@ function DepreciationContent() {
     [stayByProperty]
   );
 
-  const yearResult = useMemo(() => depreciationForYear(assets as ScheduleAsset[], year), [assets, year]);
+  const yearResult = useMemo(() => depreciationForYear(assets as ScheduleAsset[], year, conventions), [assets, year, conventions]);
   const propertyNames = useMemo(() => Object.fromEntries(properties.map(p => [p.id, p.name])), [properties]);
 
   // "Add as asset" from the tax page: /dashboard/depreciation?fromExpense=<id>
@@ -155,6 +156,27 @@ function DepreciationContent() {
     }
   };
 
+  const setConvention = async (taxYear: number, convention: "half_year" | "mid_quarter") => {
+    setConventionSaving(taxYear);
+    try {
+      const res = await fetch("/api/depreciation/conventions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tax_year: taxYear, convention }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNote(typeof body.error === "string" ? body.error : "Could not save the convention.");
+      } else {
+        await refresh();
+        setNote(convention === "mid_quarter" ? `Using the mid-quarter convention for ${taxYear}.` : `Back to the half-year convention for ${taxYear}.`);
+      }
+    } catch {
+      setNote("Could not save the convention. Check your connection and try again.");
+    }
+    setConventionSaving(null);
+  };
+
   const toggle = (id: string) =>
     setExpanded(prev => {
       const next = new Set(prev);
@@ -169,7 +191,7 @@ function DepreciationContent() {
       setNote("Allow pop-ups to print the worksheet.");
       return;
     }
-    popup.document.write(form4562Html(assets, propertyNames, year, yearResult.warnings));
+    popup.document.write(form4562Html(assets, propertyNames, year, yearResult.warnings, conventions));
     popup.document.close();
     popup.onload = () => popup.print();
   };
@@ -197,7 +219,7 @@ function DepreciationContent() {
           </select>
           <button
             type="button"
-            onClick={() => downloadFile(depreciationCsv(assets, propertyNames, year), `hostfi-depreciation-${year}.csv`, "text/csv")}
+            onClick={() => downloadFile(depreciationCsv(assets, propertyNames, year, conventions), `hostfi-depreciation-${year}.csv`, "text/csv")}
             disabled={assets.length === 0}
             className="px-3 py-2 text-sm font-medium border border-gray-200 rounded-lg disabled:opacity-40"
           >
@@ -216,8 +238,21 @@ function DepreciationContent() {
 
       {assetsError && <p role="alert" className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{assetsError}</p>}
       {note && <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">{note}</p>}
-      {yearResult.warnings.map(w => (
-        <p key={w} className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{w}</p>
+      {yearResult.midQuarterYears.map(w => (
+        <div key={w.year} className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 space-y-2">
+          <p>{w.message}</p>
+          <p className="text-xs text-amber-900">
+            The 40% test counts all of your business property, not only what is in HostFi, so confirm with a CPA.
+          </p>
+          <button
+            type="button"
+            onClick={() => setConvention(w.year, w.elected ? "half_year" : "mid_quarter")}
+            disabled={conventionSaving === w.year}
+            className="px-3 py-1.5 text-xs font-medium border border-amber-300 bg-white rounded-lg text-amber-900 disabled:opacity-40"
+          >
+            {w.elected ? `Switch back to half-year for ${w.year}` : `Use mid-quarter convention for ${w.year}`}
+          </button>
+        </div>
       ))}
 
       {form && (
@@ -295,7 +330,7 @@ function DepreciationContent() {
                     </thead>
                     <tbody>
                       {propertyAssets.map(asset => {
-                        const schedule = scheduleForAsset(asset as ScheduleAsset);
+                        const schedule = scheduleForAsset(asset as ScheduleAsset, conventions);
                         const row = yearResult.byAsset[asset.id];
                         const accumulated = schedule.filter(r => r.year <= year).pop()?.accumulated ?? 0;
                         const isOpen = expanded.has(asset.id);
@@ -313,7 +348,7 @@ function DepreciationContent() {
                               <td className="py-2 pr-3">{ASSET_CLASS_LABELS[asset.asset_class]}</td>
                               <td className="py-2 pr-3 whitespace-nowrap">{asset.placed_in_service}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{formatCurrency(depreciableBasis(asset))}</td>
-                              <td className="py-2 pr-3 text-right">{asset.recovery_years} yrs <span className="text-xs text-gray-500">{conventionFor(asset.recovery_years)} {methodFor(asset.recovery_years)}</span></td>
+                              <td className="py-2 pr-3 text-right">{asset.recovery_years} yrs <span className="text-xs text-gray-500">{conventionFor(asset.recovery_years, asset.placed_in_service, conventions)} {methodFor(asset.recovery_years)}</span></td>
                               <td className="py-2 pr-3">{asset.bonus ? "Yes" : "No"}</td>
                               <td className="py-2 pr-3 text-right tabular-nums font-medium">{formatCurrency(row?.total ?? 0)}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{formatCurrency(accumulated)}</td>
@@ -358,6 +393,11 @@ function DepreciationContent() {
                     </tbody>
                   </table>
                 </div>
+              )}
+              {propertyAssets.some(a => conventionFor(a.recovery_years, a.placed_in_service, conventions) === "MQ") && (
+                <p className="text-xs text-gray-500">
+                  MQ = mid-quarter convention, elected for the year the asset was placed in service. The first-year deduction depends on the quarter placed in service. HY = half-year, MM = mid-month.
+                </p>
               )}
 
               <button type="button" onClick={() => startAdd(property.id)} className="px-3 py-2 text-sm font-medium text-white bg-gray-900 rounded-lg">

@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import type { createClient } from '@/lib/supabase/server';
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
-import { validateAssetInput, type AssetInput, type NormalizedAsset } from '@/lib/depreciation';
+import {
+  DEPRECIATION_CONVENTIONS,
+  validateAssetInput,
+  type AssetInput,
+  type DepreciationConvention,
+  type NormalizedAsset,
+} from '@/lib/depreciation';
 
 export type ServerClient = NonNullable<Awaited<ReturnType<typeof createClient>>>;
 
@@ -55,4 +61,43 @@ export async function validateForUser(
     }
   }
   return { value: result.value };
+}
+
+export interface ConventionInput {
+  tax_year?: unknown;
+  convention?: unknown;
+}
+
+/** Validate a per-year convention election. */
+export function validateConventionInput(
+  input: ConventionInput
+): { ok: true; value: { tax_year: number; convention: DepreciationConvention } } | { ok: false; error: string } {
+  const year = input.tax_year;
+  if (typeof year !== 'number' || !Number.isInteger(year) || year < 1900 || year > 2100) {
+    return { ok: false, error: 'Tax year must be a whole year between 1900 and 2100.' };
+  }
+  if (typeof input.convention !== 'string' || !(DEPRECIATION_CONVENTIONS as readonly string[]).includes(input.convention)) {
+    return { ok: false, error: 'Convention must be half_year or mid_quarter.' };
+  }
+  return { ok: true, value: { tax_year: year, convention: input.convention as DepreciationConvention } };
+}
+
+/**
+ * The user's convention elections. A failed read (for example the table is not
+ * migrated yet) is logged and treated as no elections, so schedules still load.
+ */
+export async function loadConventionRows(
+  supabase: ServerClient,
+  userId: string
+): Promise<Array<{ tax_year: number; convention: DepreciationConvention }>> {
+  const { data, error } = await supabase
+    .from('depreciation_conventions')
+    .select('tax_year, convention')
+    .eq('user_id', userId)
+    .order('tax_year', { ascending: true });
+  if (error) {
+    console.error('Depreciation conventions read error:', error);
+    return [];
+  }
+  return (data ?? []) as Array<{ tax_year: number; convention: DepreciationConvention }>;
 }

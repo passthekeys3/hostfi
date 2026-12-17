@@ -53,7 +53,7 @@ function StatusBadge({ section }: { section: SectionStatus }) {
 
 function CpaPackageContent() {
   const { properties, expenses, revenue, loading: dataLoading } = useDashboardData();
-  const { assets, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
+  const { assets, conventions, loading: assetsLoading, error: assetsError } = useDepreciationAssets();
   const { entries, loading: hoursLoading, error: hoursError } = useParticipationHours();
   const { plan, loading: planLoading } = usePlan();
 
@@ -177,6 +177,7 @@ function CpaPackageContent() {
       expenses,
       revenue,
       assets,
+      conventions,
       participation: entries,
       reconciliations,
       vendorProfiles: extra.profiles,
@@ -184,7 +185,7 @@ function CpaPackageContent() {
       occupancyRemittances: extra.remittances,
       occupancyCadence: cadence,
     });
-  }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, entries, cadence]);
+  }, [loading, extra, reconciliations, year, properties, expenses, revenue, assets, conventions, entries, cadence]);
 
   const allowed = canAccessFeature(plan, "cpa-package");
   const canDownload = !!pkg && !loadError && allowed;
