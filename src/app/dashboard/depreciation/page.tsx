@@ -303,7 +303,6 @@ function DepreciationContent() {
                 <div className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 space-y-1">
                   <p>
                     <span className="font-medium">Suggested building life: {suggestion.years} years.</span>{" "}
-                    {suggestion.average !== null && <>Average stay {suggestion.average.toFixed(1)} nights. </>}
                     {suggestion.reason}
                   </p>
                   <p className="text-xs text-gray-500">You can override this on each asset. Confirm with your CPA.</p>
@@ -413,7 +412,7 @@ function DepreciationContent() {
 
 export default function DepreciationPage() {
   return (
-    <UpgradeGate feature="tax-prep">
+    <UpgradeGate feature="tax-prep" label="Depreciation schedules">
       <Suspense fallback={<p className="text-sm text-gray-500 p-6">Loading…</p>}>
         <DepreciationContent />
       </Suspense>

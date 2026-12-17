@@ -7,10 +7,12 @@ import { usePlan } from "@/hooks/usePlan";
 
 interface UpgradeGateProps {
   feature: string;
+  /** Overrides the feature name in the upgrade message when several pages share one gate. */
+  label?: string;
   children: React.ReactNode;
 }
 
-export function UpgradeGate({ feature, children }: UpgradeGateProps) {
+export function UpgradeGate({ feature, label, children }: UpgradeGateProps) {
   const { plan, loading } = usePlan();
 
   if (loading) return <>{children}</>;
@@ -36,7 +38,7 @@ export function UpgradeGate({ feature, children }: UpgradeGateProps) {
             Upgrade to {requiredLabel}
           </h3>
           <p className="text-sm text-gray-500 mb-6">
-            {config?.label || 'This feature'} is available on the {requiredLabel} plan and above.
+            {label || config?.label || 'This feature'} is available on the {requiredLabel} plan and above.
           </p>
           <Link
             href="/dashboard/billing"
