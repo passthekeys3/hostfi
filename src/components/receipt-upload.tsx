@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
+import Link from "next/link";
 import type { ParsedReceipt } from "@/lib/receipt-parser";
 import type { ExpenseCategory } from "@/lib/expense-categories";
 import { EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses } from "@/lib/expense-categories";
@@ -12,9 +13,25 @@ interface ReceiptUploadProps {
     amount: number;
     vendor: string;
     date: string;
-    category: ExpenseCategory;
+    /** null when AI categorization was skipped (monthly limit): the user picks. */
+    category: ExpenseCategory | null;
     imageData?: { base64: string; mimeType: string; file?: File };
   }) => void;
+}
+
+/** parse-receipt reply when Free has used its monthly AI categorizations. */
+type ScanResponse = ParsedReceipt & { notice?: string; upgrade_url?: string };
+
+/** The notice is shown once per calendar month (UTC) per browser. */
+function shouldShowLimitNotice(): boolean {
+  const key = `hostfi:categorization-limit-notice:${new Date().toISOString().slice(0, 7)}`;
+  try {
+    if (localStorage.getItem(key)) return false;
+    localStorage.setItem(key, "1");
+  } catch {
+    // Storage blocked: show it
+  }
+  return true;
 }
 
 type UploadState = "idle" | "preview" | "scanning" | "parsed" | "error";
@@ -27,6 +44,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
   const [showItems, setShowItems] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [limitNotice, setLimitNotice] = useState<{ text: string; upgradeUrl: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,7 +103,12 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
         throw new Error(err.error || "Failed to parse receipt");
       }
 
-      const data: ParsedReceipt = await response.json();
+      const data: ScanResponse = await response.json();
+      setLimitNotice(
+        data.notice && shouldShowLimitNotice()
+          ? { text: data.notice, upgradeUrl: data.upgrade_url || "/dashboard/billing" }
+          : null
+      );
       setParsedData(data);
       setState("parsed");
     } catch (err) {
@@ -100,7 +123,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
       amount: parsedData.amount,
       vendor: parsedData.vendor_name,
       date: parsedData.date || todayDateInput(),
-      category: parsedData.category_suggestion,
+      category: parsedData.category_skipped ? null : parsedData.category_suggestion,
       imageData: imageData || undefined,
     });
   };
@@ -110,6 +133,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
     setPreviewUrl(null);
     setImageData(null);
     setParsedData(null);
+    setLimitNotice(null);
     setError(null);
     setShowItems(false);
   };
@@ -309,17 +333,33 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
                   <span className="text-xs">{parsedData.payment_method}</span>
                 )}
               </div>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium border",
-                  catColors.bg,
-                  catColors.border
-                )}
-              >
-                <catConfig.icon className="w-3 h-3" /> {catConfig.label}
-              </span>
+              {parsedData.category_skipped ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium border border-gray-200 text-muted-foreground">
+                  Pick a category
+                </span>
+              ) : (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium border",
+                    catColors.bg,
+                    catColors.border
+                  )}
+                >
+                  <catConfig.icon className="w-3 h-3" /> {catConfig.label}
+                </span>
+              )}
             </div>
           </div>
+
+          {limitNotice && (
+            <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {limitNotice.text}.{" "}
+              <Link href={limitNotice.upgradeUrl} className="font-medium underline">
+                Upgrade to Pro
+              </Link>{" "}
+              for unlimited categorization.
+            </div>
+          )}
 
           {/* Line items (collapsible) */}
           {parsedData.items.length > 0 && (

@@ -3,6 +3,12 @@ import { parseBillFromText, parseBillFromAttachment } from '@/lib/email-parser';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { fireWebhookEvent } from '@/lib/integrations/webhooks';
 import { verifyPostmarkRequest } from '@/lib/postmark-auth';
+import { checkMonthlyLimit } from '@/lib/ai-limits';
+import { getServiceClient } from '@/lib/supabase/service';
+import type { Plan } from '@/lib/feature-gates';
+
+// Longest email body kept for "Parse now" on unparsed inbox items
+const MAX_STORED_BODY_CHARS = 20_000;
 
 const isRateLimited = createRateLimiter('email-inbound', 60, 60_000); // 60 emails per minute
 
@@ -33,7 +39,7 @@ function extractInboundAddress(to: string): string | null {
   return match?.[1]?.toLowerCase() ?? null;
 }
 
-async function lookupUserByInboundAddress(addressPrefix: string): Promise<{ userId: string; email: string } | null> {
+async function lookupUserByInboundAddress(addressPrefix: string): Promise<{ userId: string; email: string; plan: Plan } | null> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) return null;
@@ -43,12 +49,12 @@ async function lookupUserByInboundAddress(addressPrefix: string): Promise<{ user
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, email')
+    .select('id, email, plan')
     .eq('inbound_email_prefix', addressPrefix)
     .single();
 
   if (error || !data) return null;
-  return { userId: data.id, email: data.email };
+  return { userId: data.id, email: data.email, plan: (data.plan || 'free') as Plan };
 }
 
 async function saveToInbox(
@@ -64,7 +70,8 @@ async function saveToInbox(
     from: string;
     subject: string;
     receivedAt: string;
-  }
+  },
+  options: { status?: 'unparsed'; rawText?: string } = {}
 ) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -82,7 +89,8 @@ async function saveToInbox(
     confidence: parsed.confidence,
     source_from: source.from,
     source_subject: source.subject,
-    status: parsed.confidence >= 0.8 ? 'ready' : 'needs_review',
+    status: options.status ?? (parsed.confidence >= 0.8 ? 'ready' : 'needs_review'),
+    ...(options.rawText !== undefined ? { raw_text: options.rawText } : {}),
     received_at: source.receivedAt,
   });
 }
@@ -133,6 +141,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: 'no_user_found' }, { status: 200 });
     }
 
+    // Free plan: monthly email parse limit. Over it, the email is still stored in
+    // the inbox but not sent to AI; the user can parse it later from the inbox.
+    const usageDb = getServiceClient();
+    const parseLimit = await checkMonthlyLimit(usageDb, user.userId, user.plan, 'email_parse');
+    if (parseLimit.limited) {
+      const body = payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '';
+      await saveToInbox(
+        user.userId,
+        {
+          vendor_name: payload.FromName || payload.From || 'Unknown sender',
+          amount: 0,
+          due_date: null,
+          category_suggestion: 'other',
+          confidence: 0,
+        },
+        {
+          from: payload.From,
+          subject: payload.Subject,
+          receivedAt: payload.Date || new Date().toISOString(),
+        },
+        { status: 'unparsed', rawText: body.trim().slice(0, MAX_STORED_BODY_CHARS) }
+      );
+      return NextResponse.json({ status: 'stored_unparsed', reason: 'monthly_limit_reached' });
+    }
+
+    // AI categorization limit: past it the bill is still parsed, but the category is left as "other"
+    const categorizations = await checkMonthlyLimit(usageDb, user.userId, user.plan, 'categorize');
+    const parseOptions = { userId: user.userId, categorize: !categorizations.limited };
+
     // Parse the bill - try attachments first (PDFs/images are more reliable)
     let parsed = null;
 
@@ -146,7 +183,7 @@ export async function POST(req: NextRequest) {
       // Use the first supported attachment
       const attachment = supportedAttachments[0];
       try {
-        parsed = await parseBillFromAttachment(attachment.Content, attachment.ContentType);
+        parsed = await parseBillFromAttachment(attachment.Content, attachment.ContentType, parseOptions);
       } catch (err) {
         console.error('Attachment parsing failed, falling back to text:', err);
       }
@@ -160,7 +197,7 @@ export async function POST(req: NextRequest) {
       }
 
       const fullText = `From: ${payload.From}\nSubject: ${payload.Subject}\n\n${bodyText}`;
-      parsed = await parseBillFromText(fullText);
+      parsed = await parseBillFromText(fullText, parseOptions);
     }
 
     // Save to inbox for user review
