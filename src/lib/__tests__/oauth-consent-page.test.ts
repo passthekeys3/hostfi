@@ -28,6 +28,22 @@ describe('approval page for connected apps', () => {
   });
 });
 
+describe('warning for apps we do not recognise', () => {
+  const page = read('src/app/oauth/consent/page.tsx');
+  const form = read('src/app/oauth/consent/consent-form.tsx');
+
+  it('judges the app by its redirect address and shows the result', () => {
+    expect(page).toContain('assessApp(appName, data.redirect_uri)');
+    expect(form).toContain("We don&apos;t recognise this app");
+    expect(form).toContain('Be careful');
+  });
+
+  it('only warns: approval stays available', () => {
+    expect(form).toMatch(/disabled=\{busy !== null \|\| !allowed\}/);
+    expect(form).not.toMatch(/trust !== 'known'[^\n]*disabled/);
+  });
+});
+
 describe('login return path', () => {
   const login = read('src/app/login/page.tsx');
   const callback = read('src/app/auth/callback/route.ts');
