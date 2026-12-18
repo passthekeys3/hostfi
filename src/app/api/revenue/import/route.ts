@@ -3,6 +3,7 @@ import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
 import type { RevenueEntry } from '@/lib/types';
 import { checkPropertiesForNewEntries } from '@/lib/property-status';
+import { isCalendarDate } from '@/lib/utils';
 
 const isRateLimited = createRateLimiter('revenue-import', 5, 60_000);
 
@@ -17,6 +18,16 @@ interface ImportResult {
   errors: string[];
   /** Plain-language reasons whole groups of rows were skipped (shown to the user). */
   notices: string[];
+}
+
+const PLATFORMS = ['airbnb', 'vrbo', 'booking_com', 'direct', 'other'] as const;
+type ImportPlatform = (typeof PLATFORMS)[number];
+
+function importPlatform(entry: { platform?: unknown; source?: unknown }): ImportPlatform {
+  for (const value of [entry.platform, entry.source]) {
+    if (typeof value === 'string' && (PLATFORMS as readonly string[]).includes(value)) return value as ImportPlatform;
+  }
+  return 'other';
 }
 
 function isDuplicate(entry: Partial<RevenueEntry>, existing: Partial<RevenueEntry>[]): boolean {
@@ -108,7 +119,10 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      if (!/^\d{4}-\d{2}-\d{2}/.test(entry.check_in) || !/^\d{4}-\d{2}-\d{2}/.test(entry.check_out)) {
+      if (
+        !isCalendarDate(entry.check_in) || !isCalendarDate(entry.check_out) ||
+        (entry.payout_date && !isCalendarDate(entry.payout_date))
+      ) {
         result.skipped++;
         result.errors.push('Skipped: Invalid date format');
         continue;
@@ -144,7 +158,8 @@ export async function POST(request: NextRequest) {
         id: entry.id || `import-${Date.now()}-${result.imported}`,
         user_id: auth.userId,
         property_id: entry.property_id,
-        platform: (['airbnb', 'vrbo', 'booking_com', 'direct', 'other'].includes(entry.source || '') ? entry.source : 'other') as 'airbnb' | 'vrbo' | 'booking_com' | 'direct' | 'other',
+        // The parser sends the booking platform as `platform` (`source` is 'csv_import'); older callers sent it as `source`.
+        platform: importPlatform(entry),
         source: 'csv_import' as const,
         date: entry.check_in,
         description: (entry.description || 'CSV Import').slice(0, 1000),

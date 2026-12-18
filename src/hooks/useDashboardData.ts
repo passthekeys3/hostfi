@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { Property, Expense, RecurringExpense, RevenueEntry } from "@/lib/data/data-provider";
 import type { Alert } from "@/lib/alerts";
 import type { AnomalyResult } from "@/lib/anomaly-detection";
-import { todayDateInput } from "@/lib/utils";
+import { daysBetweenDates, todayDateInput } from "@/lib/utils";
 import { isCashExpense } from "@/lib/expense-categories";
 
 interface DashboardData {
@@ -22,13 +22,13 @@ interface DashboardData {
 /**
  * Generate real-time alerts from expense data
  */
-function generateAlertsFromExpenses(
+export function generateAlertsFromExpenses(
   expenses: Expense[],
   properties: Property[],
-  recurringExpenses: RecurringExpense[]
+  recurringExpenses: RecurringExpense[],
+  now: Date = new Date()
 ): Alert[] {
   const alerts: Alert[] = [];
-  const now = new Date();
   const today = todayDateInput(now);
   const weekAhead = new Date(now);
   weekAhead.setDate(weekAhead.getDate() + 7);
@@ -43,7 +43,7 @@ function generateAlertsFromExpenses(
 
     // Overdue: due_date < today AND status is pending
     if (dueDate < today && expense.status === 'pending') {
-      const daysOverdue = Math.floor((now.getTime() - new Date(dueDate).getTime()) / (1000 * 60 * 60 * 24));
+      const daysOverdue = daysBetweenDates(dueDate, today) ?? 0;
       alerts.push({
         id: `overdue-${expense.id}`,
         type: 'overdue',
@@ -58,7 +58,7 @@ function generateAlertsFromExpenses(
     }
     // Due soon: due_date within 7 days AND status is pending
     else if (dueDate >= today && dueDate <= sevenDaysFromNow && expense.status === 'pending') {
-      const daysUntilDue = Math.ceil((new Date(dueDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      const daysUntilDue = daysBetweenDates(today, dueDate) ?? 0;
       alerts.push({
         id: `due_soon-${expense.id}`,
         type: 'due_soon',
@@ -80,24 +80,20 @@ function generateAlertsFromExpenses(
     
     const property = properties.find(p => p.id === recurring.property_id);
     const propertyName = property?.name || 'Unknown Property';
-    const nextDueDate = new Date(recurring.next_due);
-    
-    // Add a grace period of 3 days
-    const gracePeriod = 3 * 24 * 60 * 60 * 1000;
-    const overdueThreshold = new Date(nextDueDate.getTime() + gracePeriod);
-    
-    // If we're past the next_due date + grace period, check if there's a recent matching expense
-    if (now > overdueThreshold) {
-      // Look for expenses after the next_due date for this category + property
+    const nextDue = recurring.next_due.slice(0, 10);
+    const daysMissing = daysBetweenDates(nextDue, today);
+
+    // Past the next_due date plus a 3-day grace period: check for a matching expense
+    if (daysMissing !== null && daysMissing > 3) {
+      // Look for expenses on or after the next_due date for this category + property
       const hasRecentExpense = expenses.some(
-        e => e.property_id === recurring.property_id && 
+        e => e.property_id === recurring.property_id &&
              e.category === recurring.category &&
-             new Date(e.date) >= nextDueDate
+             (e.date ?? '').slice(0, 10) >= nextDue
       );
-      
+
       // If no matching expense found, generate missing_bill alert
       if (!hasRecentExpense) {
-        const daysMissing = Math.floor((now.getTime() - nextDueDate.getTime()) / (1000 * 60 * 60 * 24));
         alerts.push({
           id: `missing_bill-${recurring.id}`,
           type: 'missing_bill',

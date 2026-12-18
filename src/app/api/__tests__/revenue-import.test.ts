@@ -247,3 +247,20 @@ describe('POST /api/revenue/import', () => {
     });
   });
 });
+
+describe('POST /api/revenue/import platform', () => {
+  beforeEach(() => {
+    vi.mocked(authenticateRequest).mockResolvedValue({ authenticated: true, userId: 'test-user-456', email: 'test@example.com' });
+  });
+
+  it('keeps the booking platform the CSV parser detected', async () => {
+    const res = await POST(createMockRequest({
+      entries: [
+        { property_id: 'prop-1', check_in: '2026-01-10', check_out: '2026-01-14', amount: 980, platform: 'airbnb', source: 'csv_import' },
+        { property_id: 'prop-1', check_in: '2026-02-10', check_out: '2026-02-12', amount: 400, platform: 'not-a-platform', source: 'csv_import' },
+      ],
+    }));
+    const body = await res.json();
+    expect(body.entries.map((e: { platform: string }) => e.platform)).toEqual(['airbnb', 'other']);
+  });
+});
