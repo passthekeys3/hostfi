@@ -18,6 +18,7 @@ export const FEATURES: Record<string, FeatureConfig> = {
   'pnl-pdf':          { requiredPlan: 'pro', label: 'P&L PDF export' },
   'benchmarking':     { requiredPlan: 'business', label: 'Benchmarking' },
   'slack':            { requiredPlan: 'business', label: 'Slack two-way sync' },
+  'mcp-connector':    { requiredPlan: 'pro', label: 'AI assistant connector' },
 };
 
 const PLAN_HIERARCHY: Record<Plan, number> = {
