@@ -15,7 +15,7 @@ const CAN = [
 ];
 
 const CANNOT = [
-  'Add, change or delete anything in HostFi',
+  'Add, change or delete your HostFi data (properties, bookings, expenses and so on)',
   'See your bank, Plaid or booking-system connections or their credentials',
   'See W-9 forms, receipts or other files',
   'See your emails',
@@ -128,6 +128,10 @@ export function ConsentForm({
             ))}
           </ul>
         </div>
+
+        <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+          HostFi limits apps to reading your HostFi data. Your sign-in details (email and password) are handled by our sign-in provider, which treats an approved app like a signed-in session for your account. Only approve apps you trust.
+        </p>
 
         <p className="text-xs text-gray-500">
           You can remove this app any time in HostFi under Settings, Connected apps. What the app reads may be kept by the app and its AI provider under their own terms.

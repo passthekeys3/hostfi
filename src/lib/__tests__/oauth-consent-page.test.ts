@@ -16,7 +16,8 @@ describe('approval page for connected apps', () => {
   it('shows who is asking and what they would see before approving', () => {
     expect(page).toContain('getAuthorizationDetails');
     expect(form).toContain('appHost');
-    expect(form).toContain('Add, change or delete anything in HostFi');
+    expect(form).toContain('Add, change or delete your HostFi data');
+    expect(form).toContain('Your sign-in details (email and password)');
     expect(form).toContain('credentials');
   });
 
