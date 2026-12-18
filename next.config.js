@@ -26,6 +26,15 @@ const nextConfig = {
         ],
       },
       {
+        // Approval page for connected apps: not indexed, never cached, and the sign-in request id stays out of Referer headers.
+        source: '/oauth/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+      {
         source: '/api/w9/:path*',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },

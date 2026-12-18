@@ -7,6 +7,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { MONTHLY_PNL_PREF, canUseReports } from "@/lib/report-email";
 
 import { PageHeader } from "@/components/page-header";
+import { ConnectedApps } from "@/components/connected-apps";
 export default function SettingsPage() {
   const { plan, loading: planLoading } = usePlan();
   const pnlLocked = !planLoading && !canUseReports(plan);
@@ -277,6 +278,9 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* AI assistants */}
+      <ConnectedApps />
 
       {/* Setup Wizard */}
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-7 space-y-4">

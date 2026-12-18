@@ -1,16 +1,13 @@
 import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { sendOnboardingEmail } from '@/lib/onboarding-email';
+import { safeNextPath } from '@/lib/safe-next';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
-  let next = searchParams.get('next') ?? '/dashboard';
-
-  // Prevent open redirect — only allow relative paths starting with /
-  if (!next.startsWith('/') || next.startsWith('//')) {
-    next = '/dashboard';
-  }
+  // Prevent open redirect: only a path on this site is allowed.
+  const next = safeNextPath(searchParams.get('next'));
 
   if (code) {
     const supabase = await createClient();
