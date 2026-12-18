@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import { loginUrlFor } from '@/lib/safe-next';
+import { assessApp } from '@/lib/known-apps';
 import { ConsentForm } from './consent-form';
 
 /**
@@ -45,14 +46,16 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   const { data: profile } = await supabase.from('profiles').select('plan').eq('id', user.id).maybeSingle();
   const plan = ((profile?.plan as Plan | undefined) ?? 'free') as Plan;
 
-  let appHost = data.redirect_uri;
-  try { appHost = new URL(data.redirect_uri).host; } catch { /* show it as given */ }
+  const appName = data.client.name || 'An app';
+  const assessment = assessApp(appName, data.redirect_uri);
 
   return (
     <ConsentForm
       authorizationId={data.authorization_id}
-      appName={data.client.name || 'An app'}
-      appHost={appHost}
+      appName={appName}
+      appHost={assessment.host}
+      trust={assessment.trust}
+      brand={assessment.brand}
       email={data.user.email || user.email || ''}
       allowed={canAccessFeature(plan, 'mcp-connector')}
     />

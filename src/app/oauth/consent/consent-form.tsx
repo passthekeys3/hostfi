@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, X, Loader2 } from 'lucide-react';
+import { Check, X, Loader2, TriangleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import type { AppTrust } from '@/lib/known-apps';
 
 const CAN = [
   'Your properties and their names, locations and status',
@@ -20,16 +21,54 @@ const CANNOT = [
   'See your emails',
 ];
 
+function AppNotice({ trust, brand, appName, appHost }: { trust: AppTrust; brand?: string; appName: string; appHost: string }) {
+  if (trust === 'known') {
+    return (
+      <p className="text-sm text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3 py-2">
+        This is the {brand} assistant. Approval returns you to {appHost}.
+      </p>
+    );
+  }
+  if (trust === 'local') {
+    return (
+      <p className="text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+        This is an app running on your own computer ({appHost}). Only continue if you just started this from a tool you installed.
+      </p>
+    );
+  }
+  const lookalike = trust === 'lookalike';
+  return (
+    <div role="alert" className="flex gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
+      <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" />
+      <p>
+        {lookalike ? (
+          <>
+            <strong>Be careful.</strong> This app calls itself {appName}, but approval sends you to {appHost}, which is not {brand}&apos;s website. Cancel unless you are certain you started this.
+          </>
+        ) : (
+          <>
+            <strong>We don&apos;t recognise this app.</strong> Approval sends you to {appHost}. Only continue if you started this connection from an app you trust.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function ConsentForm({
   authorizationId,
   appName,
   appHost,
+  trust,
+  brand,
   email,
   allowed,
 }: {
   authorizationId: string;
   appName: string;
   appHost: string;
+  trust: AppTrust;
+  brand?: string;
   email: string;
   allowed: boolean;
 }) {
@@ -69,6 +108,8 @@ export function ConsentForm({
           </p>
           <p className="text-xs text-gray-500 mt-2">Signed in as {email}</p>
         </div>
+
+        <AppNotice trust={trust} brand={brand} appName={appName} appHost={appHost} />
 
         <div>
           <h2 className="text-sm font-semibold text-gray-900 mb-2">It will be able to read</h2>
