@@ -155,3 +155,23 @@ describe('revenue CSV parsing', () => {
     expect(entry.nights).toBe(1);
   });
 });
+
+import { buildScheduleESummaries } from '@/lib/schedule-e';
+
+describe('Schedule E with rents but no expenses', () => {
+  it('keeps the property in the summaries so line 3 reaches the exports', () => {
+    const result = buildScheduleESummaries({
+      properties: [
+        { id: 'p1', name: 'Cabin', property_type: 'str' },
+        { id: 'p2', name: 'Idle Condo', property_type: 'str' },
+      ] as never,
+      expenses: [],
+      assets: [],
+      year: 2026,
+      revenue: [{ property_id: 'p1', amount: 10000, payout_amount: 9000, check_in: '2026-05-01' }] as never,
+    });
+    expect(result.propertySummaries.map(s => s.property.id)).toEqual(['p1']);
+    expect(result.propertySummaries[0].lineItems.find(l => l.line === 3)?.amount).toBe(9000);
+    expect(result.emptyProperties.map(s => s.property.id)).toEqual(['p2']);
+  });
+});
