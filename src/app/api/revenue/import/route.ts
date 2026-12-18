@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
 import type { RevenueEntry } from '@/lib/types';
+import { checkPropertiesForNewEntries } from '@/lib/property-status';
 
 const isRateLimited = createRateLimiter('revenue-import', 5, 60_000);
 
@@ -14,6 +15,8 @@ interface ImportResult {
   duplicates: number;
   entries: RevenueEntry[];
   errors: string[];
+  /** Plain-language reasons whole groups of rows were skipped (shown to the user). */
+  notices: string[];
 }
 
 function isDuplicate(entry: Partial<RevenueEntry>, existing: Partial<RevenueEntry>[]): boolean {
@@ -71,9 +74,26 @@ export async function POST(request: NextRequest) {
       duplicates: 0,
       entries: [],
       errors: [],
+      notices: [],
     };
 
     const importedForDuplicateCheck: Partial<RevenueEntry>[] = [...existingEntries];
+
+    // Rows may only go on the user's own properties, and not on inactive ones. This route writes
+    // with the service role, so the database's own rule for browser sessions doesn't apply here.
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const admin = supabaseUrl && serviceKey
+      ? (await import('@supabase/supabase-js')).createClient(supabaseUrl, serviceKey)
+      : null;
+    const propertyChecks = admin
+      ? await checkPropertiesForNewEntries(
+          admin,
+          auth.userId,
+          entries.map(e => (typeof e?.property_id === 'string' ? e.property_id : ''))
+        )
+      : null;
+    const inactiveSkips = new Map<string, number>();
 
     for (const entry of entries) {
       if (!entry.property_id) {
@@ -98,6 +118,21 @@ export async function POST(request: NextRequest) {
         result.skipped++;
         result.errors.push('Skipped: Invalid amount');
         continue;
+      }
+
+      if (propertyChecks) {
+        const check = propertyChecks.get(entry.property_id);
+        if (!check || check.state === 'not_found') {
+          result.skipped++;
+          result.errors.push('Skipped: Could not match to a property');
+          continue;
+        }
+        if (check.state === 'inactive') {
+          result.skipped++;
+          const name = check.name || 'This property';
+          inactiveSkips.set(name, (inactiveSkips.get(name) ?? 0) + 1);
+          continue;
+        }
       }
 
       if (isDuplicate(entry, importedForDuplicateCheck)) {
@@ -132,14 +167,15 @@ export async function POST(request: NextRequest) {
       result.imported++;
     }
 
+    for (const [name, count] of inactiveSkips) {
+      result.notices.push(
+        `${count} entr${count === 1 ? 'y' : 'ies'} for "${name}" ${count === 1 ? 'was' : 'were'} skipped because the property is inactive. Reactivate it on its property page to import ${count === 1 ? 'it' : 'them'}.`
+      );
+    }
+
     // Save to Supabase
     if (result.entries.length > 0) {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-      if (supabaseUrl && serviceKey) {
-        const { createClient: createAdminClient } = await import('@supabase/supabase-js');
-        const admin = createAdminClient(supabaseUrl, serviceKey);
-
+      if (admin) {
         // Strip client-generated IDs, let Supabase generate UUIDs
         const rows = result.entries.map(({ id: _id, ...rest }) => rest);
         const { data, error } = await admin.from('revenue').insert(rows).select();

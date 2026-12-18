@@ -40,7 +40,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // The column is numeric, so it can come back as a string.
     if (!('miles' in body)) merged.miles = Number(existing.miles);
 
-    const checked = await validateForUser(supabase, auth.userId, merged as MileageInput);
+    const checked = await validateForUser(supabase, auth.userId, merged as MileageInput, existing.property_id);
     if ('response' in checked) return checked.response;
 
     const { data, error } = await supabase

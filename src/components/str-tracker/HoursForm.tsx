@@ -9,6 +9,7 @@ import {
   PERSON_LABELS,
 } from "@/lib/str-loophole";
 import type { ParticipationCategory, ParticipationEntry, ParticipationPerson, Property } from "@/lib/types";
+import { selectableProperties } from "@/lib/property-status";
 
 export interface HoursFormValues {
   id?: string;
@@ -80,7 +81,7 @@ export function HoursForm({ initial, properties, maxDate, saving, error, onSubmi
         <label className="text-xs text-gray-600 block">
           Property
           <select value={values.property_id} onChange={e => set("property_id", e.target.value)} className={inputClass} required>
-            {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {selectableProperties(properties, initial.id ? initial.property_id : null).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <label className="text-xs text-gray-600 block">

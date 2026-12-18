@@ -4,6 +4,7 @@ import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { createClient } from '@supabase/supabase-js';
 import type { Expense } from '@/lib/types';
+import { checkPropertiesForNewEntries } from '@/lib/property-status';
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -39,6 +40,8 @@ interface ImportResult {
   duplicates: number;
   expenses: Expense[];
   errors: string[];
+  /** Plain-language reasons whole groups of rows were skipped (shown to the user). */
+  notices: string[];
 }
 
 function isDuplicate(expense: ImportedExpense, existing: ImportedExpense[]): boolean {
@@ -93,9 +96,18 @@ export async function POST(request: NextRequest) {
       duplicates: 0,
       expenses: [],
       errors: [],
+      notices: [],
     };
 
     const importedForDuplicateCheck: ImportedExpense[] = [...existingExpenses];
+
+    // Rows may only go on the user's own properties, and not on inactive ones. This route writes
+    // with the service role, so the database's own rule for browser sessions doesn't apply here.
+    const supabase = getServiceClient();
+    const propertyChecks = supabase
+      ? await checkPropertiesForNewEntries(supabase, auth.userId, expenses.map(e => sanitize(e?.property_id)))
+      : null;
+    const inactiveSkips = new Map<string, number>();
 
     for (const expense of expenses) {
       if (!expense.date || !expense.amount || !expense.description || !expense.property) {
@@ -114,6 +126,21 @@ export async function POST(request: NextRequest) {
         result.skipped++;
         result.errors.push(`Skipped row: invalid amount for "${sanitize(expense.description, 50)}"`);
         continue;
+      }
+
+      if (propertyChecks) {
+        const check = propertyChecks.get(sanitize(expense.property_id));
+        if (!check || check.state === 'not_found') {
+          result.skipped++;
+          result.errors.push(`Skipped row: could not match "${sanitize(expense.property, 50)}" to one of your properties`);
+          continue;
+        }
+        if (check.state === 'inactive') {
+          result.skipped++;
+          const name = check.name || 'This property';
+          inactiveSkips.set(name, (inactiveSkips.get(name) ?? 0) + 1);
+          continue;
+        }
       }
 
       if (isDuplicate(expense, importedForDuplicateCheck)) {
@@ -154,9 +181,14 @@ export async function POST(request: NextRequest) {
       result.imported++;
     }
 
+    for (const [name, count] of inactiveSkips) {
+      result.notices.push(
+        `${count} row${count === 1 ? '' : 's'} for "${name}" ${count === 1 ? 'was' : 'were'} skipped because the property is inactive. Reactivate it on its property page to import ${count === 1 ? 'it' : 'them'}.`
+      );
+    }
+
     // Persist to Supabase
     if (result.expenses.length > 0) {
-      const supabase = getServiceClient();
       if (supabase) {
         const rows = result.expenses.map(e => ({
           user_id: e.user_id,

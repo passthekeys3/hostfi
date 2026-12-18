@@ -1,5 +1,6 @@
 "use client";
 
+import { entryErrorMessage } from "@/lib/property-status";
 import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import type { RecurringExpense } from "@/lib/types";
@@ -138,7 +139,7 @@ export default function RecurringExpensesPage() {
       if (refresh) refresh();
     } catch (err) {
       console.error('Failed to update recurring expense:', err);
-      alert('Failed to save. Please try again.');
+      alert(entryErrorMessage(err, 'Failed to save. Please try again.'));
     } finally {
       setSaving(false);
     }

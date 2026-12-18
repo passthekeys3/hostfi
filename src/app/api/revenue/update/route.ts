@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
+import { INACTIVE_PROPERTY_MESSAGE, checkPropertiesForNewEntries } from '@/lib/property-status';
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -48,6 +49,29 @@ export async function PUT(request: NextRequest) {
           return NextResponse.json({ error: 'Nights must be between 0 and 3650' }, { status: 400 });
         }
         updates[field] = val;
+      }
+    }
+
+    // Moving an entry to another property: the target must be one of the user's own and active.
+    // (An entry may stay on its property even if that property is inactive.) This route writes with
+    // the service role, so the database's own rule for browser sessions doesn't apply here.
+    if ('property_id' in updates) {
+      const target = typeof updates.property_id === 'string' ? updates.property_id : '';
+      const { data: current } = await supabase
+        .from('revenue')
+        .select('property_id')
+        .eq('id', id)
+        .eq('user_id', session.userId)
+        .maybeSingle();
+      if (!current) return NextResponse.json({ error: 'Revenue entry not found' }, { status: 404 });
+      if (target !== current.property_id) {
+        const check = (await checkPropertiesForNewEntries(supabase, session.userId, [target])).get(target);
+        if (!check || check.state === 'not_found') {
+          return NextResponse.json({ error: 'Property not found' }, { status: 400 });
+        }
+        if (check.state === 'inactive') {
+          return NextResponse.json({ error: INACTIVE_PROPERTY_MESSAGE }, { status: 400 });
+        }
       }
     }
 

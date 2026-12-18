@@ -1,5 +1,6 @@
 "use client";
 
+import { entryErrorMessage } from "@/lib/property-status";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses, ALL_EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/expense-categories";
 import { formatCurrency, formatDate, cn, getStatusColor } from "@/lib/utils";
@@ -101,7 +102,7 @@ export default function ExpensesPage() {
       if (refresh) refresh();
     } catch (err) {
       console.error('Failed to update expense:', err);
-      alert('Failed to save. Please try again.');
+      alert(entryErrorMessage(err, 'Failed to save. Please try again.'));
     } finally {
       setSaving(false);
     }

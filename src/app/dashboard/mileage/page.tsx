@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { TripForm, emptyTripForm, formFromTrip, type TripFormValues } from "@/components/mileage/TripForm";
+import { selectableProperties } from "@/lib/property-status";
 import { PageHeader } from "@/components/page-header";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useMileageTrips } from "@/hooks/useMileageTrips";
@@ -131,7 +132,7 @@ export default function MileagePage() {
       <TripForm
         // Remount once properties load so the Property select defaults to the first one.
         key={editing ? `edit-${editing.id}-${formKey}` : `new-${formKey}-${dataLoading ? "loading" : "ready"}`}
-        initial={editing ?? emptyTripForm(taxProperties[0]?.id ?? "", today)}
+        initial={editing ?? emptyTripForm(selectableProperties(taxProperties)[0]?.id ?? "", today)}
         properties={taxProperties}
         maxDate={maxDate}
         saving={saving}
