@@ -9,6 +9,7 @@ import { Check, Camera, Info, Paperclip } from "lucide-react";
 import { RECEIPT_ACCEPT, validateReceiptFile } from "@/lib/receipt-files";
 import { attachReceipt } from "@/lib/receipt-storage";
 import ReceiptUpload from "@/components/receipt-upload";
+import { entryErrorMessage, selectableProperties } from "@/lib/property-status";
 
 import { PageHeader } from "@/components/page-header";
 function NewExpenseForm() {
@@ -129,7 +130,7 @@ function NewExpenseForm() {
         source: receiptApplied ? "receipt_scan" : "manual",
       }).select("id").single();
 
-      if (insertError) { setError(insertError.message); setLoading(false); return; }
+      if (insertError) { setError(entryErrorMessage(insertError, insertError.message)); setLoading(false); return; }
 
       // Save the receipt file with the expense. Straight to Storage with the user's session.
       if (receiptFile && insertedExpense?.id) {
@@ -295,10 +296,13 @@ function NewExpenseForm() {
           <label className="block text-sm font-medium mb-2">Property</label>
           <select name="property" className={inputClass} required>
             <option value="">Select property...</option>
-            {properties.map((p) => (
+            {selectableProperties(properties).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
+          {properties.some((p) => p.status === "inactive") && (
+            <p className="mt-1.5 text-xs text-muted-foreground">Inactive properties aren&apos;t listed. Reactivate one on its property page to add entries to it.</p>
+          )}
         </div>
 
         <div>

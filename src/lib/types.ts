@@ -459,6 +459,8 @@ export interface MatchResult {
   match_type: 'exact_mapping' | 'address' | 'account_number' | 'none';
   confidence: number;
   candidates: Array<{ property_id: string; score: number; reason: string }>;
+  /** The bill matched a property that is inactive, so it is left unassigned (new entries can't go on inactive properties). */
+  inactive_property_matched?: boolean;
 }
 
 export interface InboxItem {

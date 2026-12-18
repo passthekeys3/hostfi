@@ -8,6 +8,7 @@ import {
   type DepreciationConvention,
   type NormalizedAsset,
 } from '@/lib/depreciation';
+import { INACTIVE_PROPERTY_MESSAGE, isInactiveProperty } from '@/lib/property-status';
 
 export type ServerClient = NonNullable<Awaited<ReturnType<typeof createClient>>>;
 
@@ -24,21 +25,27 @@ export async function requireTaxPlan(supabase: ServerClient, userId: string): Pr
 /**
  * Validates an asset against the user's own property and expense.
  * Returns the normalized row, or an error response to send back.
+ * `currentPropertyId` is the property an existing asset is already on (editing): it may stay on an
+ * inactive property, but a new asset, or one moved there, may not.
  */
 export async function validateForUser(
   supabase: ServerClient,
   userId: string,
-  input: AssetInput
+  input: AssetInput,
+  currentPropertyId?: string | null
 ): Promise<{ value: NormalizedAsset } | { response: NextResponse }> {
   let propertyType: 'str' | 'ltr' | 'primary' | 'arbitrage' | null = null;
   if (typeof input.property_id === 'string') {
     const { data: property } = await supabase
       .from('properties')
-      .select('id, property_type')
+      .select('id, property_type, status')
       .eq('id', input.property_id)
       .eq('user_id', userId)
       .maybeSingle();
     propertyType = (property?.property_type as typeof propertyType) ?? null;
+    if (isInactiveProperty(property) && input.property_id !== currentPropertyId) {
+      return { response: NextResponse.json({ error: INACTIVE_PROPERTY_MESSAGE }, { status: 400 }) };
+    }
   }
 
   const result = validateAssetInput(input, propertyType);

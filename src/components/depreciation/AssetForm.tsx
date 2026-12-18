@@ -12,6 +12,7 @@ import {
   type AssetClass,
 } from "@/lib/depreciation";
 import type { DepreciationAsset, Property } from "@/lib/types";
+import { selectableProperties } from "@/lib/property-status";
 
 export interface AssetFormValues {
   id?: string;
@@ -139,7 +140,7 @@ export function AssetForm({ initial, properties, buildingLife, saving, error, on
         <label className="text-xs text-gray-600 block">
           Property
           <select value={values.property_id} onChange={e => changeProperty(e.target.value)} className={inputClass} required disabled={Boolean(values.expense_id)}>
-            {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {selectableProperties(properties, initial.id || initial.expense_id ? initial.property_id : null).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <label className="text-xs text-gray-600 block">

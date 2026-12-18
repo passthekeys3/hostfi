@@ -44,7 +44,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     // Switching away from "someone else" drops the stored worker name.
     if ('person' in body && body.person !== 'other' && !('worker_name' in body)) merged.worker_name = null;
 
-    const checked = await validateForUser(supabase, auth.userId, merged as ParticipationInput);
+    const checked = await validateForUser(supabase, auth.userId, merged as ParticipationInput, existing.property_id);
     if ('response' in checked) return checked.response;
 
     const { data, error } = await supabase

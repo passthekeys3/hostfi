@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {  } from "lucide-react";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { HoursForm, emptyHoursForm, formFromEntry, type HoursFormValues } from "@/components/str-tracker/HoursForm";
+import { selectableProperties } from "@/lib/property-status";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useParticipationHours } from "@/hooks/useParticipationHours";
 import { downloadFile } from "@/lib/tax-export";
@@ -180,7 +181,7 @@ function StrTrackerContent() {
 
   const loading = dataLoading || hoursLoading;
   const startAdd = (propertyId?: string) => {
-    setForm(emptyHoursForm(propertyId ?? taxProperties[0]?.id ?? "", today));
+    setForm(emptyHoursForm(propertyId ?? selectableProperties(taxProperties)[0]?.id ?? "", today));
     setFormKey(k => k + 1);
     setFormError(null);
   };

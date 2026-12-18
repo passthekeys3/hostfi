@@ -44,7 +44,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const merged: Record<string, unknown> = {};
     for (const key of EDITABLE) merged[key] = key in body ? body[key] : existing[key];
 
-    const checked = await validateForUser(supabase, auth.userId, merged as AssetInput);
+    const checked = await validateForUser(supabase, auth.userId, merged as AssetInput, existing.property_id);
     if ('response' in checked) return checked.response;
 
     const { data, error } = await supabase

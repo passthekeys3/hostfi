@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import { PERMIT_TYPES, permitTypeLabel } from "@/lib/permits";
 import type { PermitType, Property, PropertyPermit } from "@/lib/types";
+import { selectableProperties } from "@/lib/property-status";
 
 export interface PermitFormValues {
   id?: string;
@@ -105,7 +106,7 @@ export function PermitForm({ initial, properties, saving, error, onSubmit, onDel
             <label htmlFor="permit-property" className={labelClass}>Property</label>
             <select id="permit-property" value={values.property_id} onChange={e => set("property_id", e.target.value)} className={inputClass} required>
               <option value="">Select property...</option>
-              {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {selectableProperties(properties, initial.id ? initial.property_id : null).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
           <div className="grid sm:grid-cols-2 gap-3">

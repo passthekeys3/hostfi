@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MAX_LOCATION_LENGTH, MAX_PURPOSE_LENGTH, MAX_TRIP_MILES } from "@/lib/mileage";
 import type { MileageTrip, Property } from "@/lib/types";
+import { selectableProperties } from "@/lib/property-status";
 
 export interface TripFormValues {
   id?: string;
@@ -77,7 +78,7 @@ export function TripForm({ initial, properties, maxDate, saving, error, onSubmit
           Property
           <select value={values.property_id} onChange={e => set("property_id", e.target.value)} className={inputClass}>
             <option value="">No property (not deducted)</option>
-            {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {selectableProperties(properties, initial.id ? initial.property_id : null).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <label className="text-xs text-gray-600 block">

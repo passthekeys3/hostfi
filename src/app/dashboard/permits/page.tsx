@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { PermitForm, emptyPermitForm, formFromPermit, type PermitFormValues } from "@/components/permits/PermitForm";
+import { selectableProperties } from "@/lib/property-status";
 import { PermitStatusBadge } from "@/components/permits/PermitStatusBadge";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { usePermits } from "@/hooks/usePermits";
@@ -36,7 +37,7 @@ export default function PermitsPage() {
   };
 
   const startAdd = (propertyId?: string) => {
-    setForm(emptyPermitForm(propertyId ?? properties[0]?.id ?? ""));
+    setForm(emptyPermitForm(propertyId ?? selectableProperties(properties)[0]?.id ?? ""));
     setFormKey(k => k + 1);
     setFormError(null);
   };

@@ -20,6 +20,7 @@ import { buildPropertyPnL, pnlPeriodLabel } from "@/lib/property-pnl";
 import { usePlan } from "@/hooks/usePlan";
 import { canAccessFeature } from "@/lib/feature-gates";
 import Link from "next/link";
+import { entryErrorMessage, selectableProperties } from "@/lib/property-status";
 
 import { PageHeader } from "@/components/page-header";
 type ModalView = null | 'add' | 'csv' | 'edit';
@@ -32,6 +33,7 @@ interface ImportApiResult {
   imported: number;
   skipped: number;
   duplicates: number;
+  notices: string[];
 }
 
 export default function RevenuePage() {
@@ -142,7 +144,13 @@ export default function RevenuePage() {
           nights: Math.max(1, Math.round((new Date(editForm.check_out).getTime() - new Date(editForm.check_in).getTime()) / 86400000)),
         }),
       });
-      if (res.ok && refresh) refresh();
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        alert(body?.error || 'Failed to save changes. Please try again.');
+        setEditSaving(false);
+        return;
+      }
+      if (refresh) refresh();
     } catch (error) {
       console.error('Failed to save revenue edit:', error);
       alert('Failed to save changes. Please try again.');
@@ -446,8 +454,11 @@ export default function RevenuePage() {
             payout_date: form.payout_date || checkOut,
             confirmation_code: form.confirmation_code || null,
           });
-          if (error) { console.error("Revenue insert error:", error.message); }
-          else if (refresh) { refresh(); setModal(null); setForm({ property_id: '', source: 'airbnb', guest_name: '', amount: '', platform_fee: '', check_in: '', check_out: '', confirmation_code: '', payout_date: '' }); return; }
+          if (error) {
+            console.error("Revenue insert error:", error.message);
+            alert(entryErrorMessage(error, 'Failed to add revenue. Please try again.'));
+            return;
+          } else if (refresh) { refresh(); setModal(null); setForm({ property_id: '', source: 'airbnb', guest_name: '', amount: '', platform_fee: '', check_in: '', check_out: '', confirmation_code: '', payout_date: '' }); return; }
         }
       }
     } catch (error) {
@@ -501,6 +512,7 @@ export default function RevenuePage() {
           imported: result.imported,
           skipped: result.skipped,
           duplicates: result.duplicates,
+          notices: Array.isArray(result.notices) ? result.notices : [],
         });
       } else {
         throw new Error(result.error || 'Import failed');
@@ -970,7 +982,7 @@ export default function RevenuePage() {
                 <label className="block text-xs font-medium text-gray-700 mb-1.5">Property</label>
                 <select value={form.property_id} onChange={e => setForm(f => ({ ...f, property_id: e.target.value }))} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none bg-white">
                   <option value="">Select property...</option>
-                  {allProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {selectableProperties(allProperties).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -1039,7 +1051,7 @@ export default function RevenuePage() {
                 <label className="block text-xs font-medium text-gray-700 mb-1.5">Property</label>
                 <select value={editForm.property_id} onChange={e => setEditForm(f => ({ ...f, property_id: e.target.value }))} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none bg-white">
                   <option value="">Select property...</option>
-                  {allProperties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {selectableProperties(allProperties, editForm.property_id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -1123,6 +1135,9 @@ export default function RevenuePage() {
                   <p className="text-gray-600 mb-1">
                     {importResult.imported} revenue {importResult.imported === 1 ? 'entry' : 'entries'} imported successfully
                   </p>
+                  {importResult.notices.map((n, i) => (
+                    <p key={i} className="text-sm text-amber-700 mb-1">{n}</p>
+                  ))}
                   {(importResult.skipped > 0 || importResult.duplicates > 0) && (
                     <p className="text-sm text-gray-500">
                       {importResult.skipped > 0 && `${importResult.skipped} skipped`}

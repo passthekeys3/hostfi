@@ -9,6 +9,7 @@ import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { EMAIL_NOT_PARSED_NOTICE } from "@/lib/ai-limit-messages";
+import { isInactiveProperty, selectableProperties } from "@/lib/property-status";
 import {
   Flame, Droplets, Zap, Wifi, Trash2, Home, Shield, HelpCircle,
   Check, X, Pencil, ChevronDown, ChevronUp, Mail, Clock, MapPin,
@@ -190,10 +191,13 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
                     className="text-xs bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                   >
                     <option value="">Assign property...</option>
-                    {properties.map((p) => (
+                    {selectableProperties(properties).map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
                     ))}
                   </select>
+                  {item.match.inactive_property_matched && (
+                    <span className="text-xs text-amber-600">Matched an inactive property. Assign another, or reactivate it first.</span>
+                  )}
                 </div>
               )}
 
@@ -283,7 +287,7 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
                   className="w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
                 >
                   <option value="">Unassigned</option>
-                  {properties.map((p) => (
+                  {selectableProperties(properties).map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
                 </select>
@@ -578,6 +582,14 @@ export default function InboxPage() {
               }
             }
 
+            // New entries can't go on an inactive property, so leave such a bill unassigned.
+            const matchedInactive = isInactiveProperty(allProperties.find((p) => p.id === matchedPropertyId));
+            if (matchedInactive) {
+              matchedPropertyId = null;
+              matchType = "none";
+              matchConfidence = 0;
+            }
+
             return {
               id: row.id,
               sender_email: row.source_from || "Unknown",
@@ -604,6 +616,7 @@ export default function InboxPage() {
                 match_type: matchType,
                 confidence: matchConfidence,
                 candidates: [],
+                ...(matchedInactive ? { inactive_property_matched: true } : {}),
               },
             };
           });

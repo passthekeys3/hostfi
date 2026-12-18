@@ -123,11 +123,13 @@ export async function POST(request: NextRequest) {
         if (supabaseUrl && serviceKey) {
           const supabase = createClient(supabaseUrl, serviceKey);
           
-          // Get user's first property as default
+          // Get user's first active property as default (new entries can't go on inactive ones)
           const { data: properties } = await supabase
             .from('properties')
             .select('id')
             .eq('user_id', connection.userId)
+            .or('status.is.null,status.neq.inactive')
+            .order('created_at', { ascending: true })
             .limit(1);
           
           if (properties && properties.length > 0) {
@@ -199,11 +201,11 @@ export async function POST(request: NextRequest) {
               message.ts
             );
           } else {
-            // No properties — can't save
+            // No active properties — can't save
             await sendSlackMessage(
               connection.token,
               channel.id,
-              `⚠️ No properties found. Please add a property in HostFi first, then try again.`,
+              `⚠️ No active properties found. Please add a property, or reactivate one, in HostFi first, then try again.`,
               [
                 {
                   type: 'actions',

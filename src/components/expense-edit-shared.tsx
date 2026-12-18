@@ -2,6 +2,7 @@
 
 import { EXPENSE_CATEGORY_CONFIG, ALL_EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/expense-categories";
 import { Loader2 } from "lucide-react";
+import { selectableProperties } from "@/lib/property-status";
 
 interface CommonEditState {
   vendor: string;
@@ -20,7 +21,7 @@ export function ExpenseEditCommonFields<T extends CommonEditState>({
 }: {
   editState: T;
   setEditState: (state: T) => void;
-  properties: { id: string; name: string }[];
+  properties: { id: string; name: string; status?: string | null }[];
   vendorPlaceholder: string;
   descriptionPlaceholder: string;
 }) {
@@ -44,7 +45,7 @@ export function ExpenseEditCommonFields<T extends CommonEditState>({
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1.5">Property</label>
           <select value={editState.property_id} onChange={e => setEditState({ ...editState, property_id: e.target.value })} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none bg-white">
-            {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {selectableProperties(properties, editState.property_id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
       </div>

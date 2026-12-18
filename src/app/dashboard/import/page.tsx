@@ -25,6 +25,7 @@ interface ImportResult {
   imported: number;
   skipped: number;
   duplicates: number;
+  notices: string[];
 }
 
 export default function ImportPage() {
@@ -161,6 +162,7 @@ export default function ImportPage() {
           imported: result.imported,
           skipped: result.skipped,
           duplicates: result.duplicates,
+          notices: Array.isArray(result.notices) ? result.notices : [],
         });
         setStep('success');
       } else {
@@ -499,6 +501,9 @@ export default function ImportPage() {
           <p className="text-muted-foreground mb-2">
             {importResult.imported} expense{importResult.imported !== 1 ? 's' : ''} have been added to HostFi
           </p>
+          {importResult.notices.map((n, i) => (
+            <p key={i} className="text-sm text-amber-700 mb-1">{n}</p>
+          ))}
           {(importResult.skipped > 0 || importResult.duplicates > 0) && (
             <p className="text-sm text-muted-foreground">
               {importResult.skipped > 0 && `${importResult.skipped} skipped`}
