@@ -6,9 +6,12 @@ import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loginErrorMessage, signupOutcome } from "@/lib/signup-flow";
+import { safeNextPath } from "@/lib/safe-next";
 import { ArrowRight } from "lucide-react";
 
-export function LoginForm({ initialMode = "login", urlError = null }: { initialMode?: "login" | "signup"; urlError?: string | null }) {
+export function LoginForm({ initialMode = "login", urlError = null, next = null }: { initialMode?: "login" | "signup"; urlError?: string | null; next?: string | null }) {
+  // Where to go after signing in. Only a path on this site; a connected app's approval page uses it.
+  const afterSignIn = safeNextPath(next);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -27,9 +30,9 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) router.replace("/dashboard");
+      if (session) router.replace(afterSignIn);
     });
-  }, [supabase, router]);
+  }, [supabase, router, afterSignIn]);
 
   const handleGoogleSignIn = async () => {
     if (!supabase) {
@@ -50,7 +53,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(afterSignIn)}` : ""}`,
       },
     });
 
@@ -87,14 +90,14 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
         return;
       }
       sessionStorage.setItem("hostfi_tab_alive", "1");
-      router.push("/dashboard");
+      router.push(afterSignIn);
       return;
     }
 
     const result = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(afterSignIn)}` : ""}` },
     });
     const outcome = signupOutcome({
       errorMessage: result.error?.message,
@@ -133,7 +136,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
       }).catch(() => {});
     }
     sessionStorage.setItem("hostfi_tab_alive", "1");
-    router.push("/dashboard");
+    router.push(afterSignIn);
   };
 
   const handleForgotPassword = () => {
@@ -305,7 +308,7 @@ export function LoginForm({ initialMode = "login", urlError = null }: { initialM
 
 function LoginFromQuery() {
   const params = useSearchParams();
-  return <LoginForm initialMode={params.get("mode") === "signup" ? "signup" : "login"} urlError={params.get("error")} />;
+  return <LoginForm initialMode={params.get("mode") === "signup" ? "signup" : "login"} urlError={params.get("error")} next={params.get("next")} />;
 }
 
 export default function LoginPage() {
