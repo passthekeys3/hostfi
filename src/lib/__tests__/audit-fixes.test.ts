@@ -221,3 +221,15 @@ describe('toParsedBill checks the model JSON', () => {
     expect(jsonNumber('42')).toBe(42);
   });
 });
+
+describe('displayBillStatus', () => {
+  it('shows a pending bill past its due date as overdue', async () => {
+    const { displayBillStatus } = await import('../utils');
+    expect(displayBillStatus({ status: 'pending', due_date: '2026-12-01' }, '2026-12-19')).toBe('overdue');
+    expect(displayBillStatus({ status: 'pending', due_date: '2026-12-19' }, '2026-12-19')).toBe('pending');
+    expect(displayBillStatus({ status: 'pending', due_date: null }, '2026-12-19')).toBe('pending');
+    expect(displayBillStatus({ status: 'paid', due_date: '2026-12-01' }, '2026-12-19')).toBe('paid');
+    // Before today is known on the client, keep the stored status.
+    expect(displayBillStatus({ status: 'pending', due_date: '2026-12-01' }, '')).toBe('pending');
+  });
+});

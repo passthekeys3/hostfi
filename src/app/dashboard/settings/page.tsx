@@ -111,15 +111,21 @@ export default function SettingsPage() {
       const supabase = createClient();
       if (!supabase) return;
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      await supabase.from("profiles").update({ full_name: newName, updated_at: new Date().toISOString() }).eq("id", user.id);
+      if (!user) {
+        alert("You are signed out. Sign in again to save your name.");
+        return;
+      }
+      const { error } = await supabase.from("profiles").update({ full_name: newName, updated_at: new Date().toISOString() }).eq("id", user.id);
+      if (error) throw error;
       setUserName(newName);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (error) {
       console.error("Failed to save profile:", error);
+      alert("Could not save your name. Please try again.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const inputClass = "w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 text-sm transition-all";

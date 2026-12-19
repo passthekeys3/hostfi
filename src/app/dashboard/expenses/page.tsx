@@ -3,7 +3,7 @@
 import { entryErrorMessage } from "@/lib/property-status";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses, ALL_EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/expense-categories";
-import { formatCurrency, formatDate, cn, getStatusColor } from "@/lib/utils";
+import { formatCurrency, formatDate, cn, getStatusColor, displayBillStatus, todayDateInput } from "@/lib/utils";
 import { Receipt, Plus, X, Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -35,6 +35,8 @@ export default function ExpensesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedProperty, setSelectedProperty] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
+  // Read once; a pending bill past its due date shows as overdue.
+  const [today] = useState(() => todayDateInput());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -147,7 +149,7 @@ export default function ExpensesPage() {
     let result = expenses.filter((exp) => {
       if (selectedCategory !== "all" && exp.category !== selectedCategory) return false;
       if (selectedProperty !== "all" && exp.property_id !== selectedProperty) return false;
-      if (selectedStatus !== "all" && exp.status !== selectedStatus) return false;
+      if (selectedStatus !== "all" && displayBillStatus(exp, today) !== selectedStatus) return false;
       return true;
     });
 
@@ -192,7 +194,7 @@ export default function ExpensesPage() {
     const paginatedExpenses = result.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
     return { paginatedExpenses, totalFilteredCount, totalPages };
-  }, [expenses, selectedCategory, selectedProperty, selectedStatus, searchQuery, sortColumn, sortDirection, currentPage]);
+  }, [expenses, selectedCategory, selectedProperty, selectedStatus, today, searchQuery, sortColumn, sortDirection, currentPage]);
 
   // Sort indicator component
   const renderSortIndicator = (column: SortColumn) => {
@@ -362,7 +364,7 @@ export default function ExpensesPage() {
                       <td className="px-5 py-3 text-right font-semibold text-sm tabular-nums">{formatCurrency(expense.amount)}</td>
                       <td className="px-5 py-3 text-sm text-muted-foreground">{formatDate(expense.date)}</td>
                       <td className="px-5 py-3">
-                        <span className={cn("inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-full capitalize", getStatusColor(expense.status))}>{expense.status}</span>
+                        <span className={cn("inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-full capitalize", getStatusColor(displayBillStatus(expense, today)))}>{displayBillStatus(expense, today)}</span>
                       </td>
                     </tr>
                   );
@@ -391,7 +393,7 @@ export default function ExpensesPage() {
                     <ReceiptIconButton path={expense.receipt_url} className="shrink-0" />
                     <div className="text-right shrink-0 pl-2">
                       <p className="font-semibold text-sm tabular-nums">{formatCurrency(expense.amount)}</p>
-                      <span className={cn("inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full capitalize mt-1", getStatusColor(expense.status))}>{expense.status}</span>
+                      <span className={cn("inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full capitalize mt-1", getStatusColor(displayBillStatus(expense, today)))}>{displayBillStatus(expense, today)}</span>
                     </div>
                   </div>
                 </div>

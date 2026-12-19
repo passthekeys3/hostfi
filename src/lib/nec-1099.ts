@@ -76,7 +76,9 @@ export function isNecExemptReason(value: unknown): value is NecExemptReason {
  * Rent can still need Form 1099-MISC, so the page says so; this module only keeps it out of the NEC list.
  */
 export const NON_NEC_CATEGORIES: readonly string[] = [
-  'mortgage', 'mortgage_interest', 'taxes', 'rent', 'insurance', 'electric', 'gas', 'water', 'internet', 'trash',
+  'mortgage', 'mortgage_interest', 'taxes', 'rent', 'insurance', 'utility',
+  // Older bill types, kept so rows saved with them are still left out.
+  'electric', 'gas', 'water', 'internet', 'trash',
 ];
 
 export function isNonNecCategory(category: string | null | undefined): boolean {

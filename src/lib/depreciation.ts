@@ -257,6 +257,16 @@ function regularAmounts(life: number, placed: YMD, baseCents: number, midQuarter
   return out;
 }
 
+/** Share of a full year that the last row of a schedule covers (for example 0.5 under the half-year convention). */
+function lastRowShare(life: number, placed: YMD, rows: number, midQuarter: boolean): number {
+  if (isRealPropertyLife(life)) {
+    const firstHalfMonths = 25 - 2 * placed.month;
+    return (life * 24 - firstHalfMonths - (rows - 2) * 24) / 24;
+  }
+  const firstYear = midQuarter ? midQuarterFirstYearFraction(quarterOfMonth(placed.month)) : 0.5;
+  return life - firstYear - (rows - 2);
+}
+
 export function scheduleForAsset(asset: ScheduleAsset, elections?: ConventionElections): ScheduleRow[] {
   const placed = parseYMD(asset.placed_in_service);
   if (!placed) return [];
@@ -285,15 +295,16 @@ export function scheduleForAsset(asset: ScheduleAsset, elections?: ConventionEle
       if (index === 1) {
         reg = 0;
         bonusAmt = 0;
-      } else if (isRealPropertyLife(life)) {
-        // mid-month in the disposal month
-        reg = Math.round((reg * (2 * (disposed as YMD).month - 1)) / 24);
-      } else if (midQuarter) {
-        // mid-quarter convention in the disposal year: half of the quarter's share of the year
-        reg = Math.round((reg * (2 * quarterOfMonth((disposed as YMD).month) - 1)) / 8);
       } else {
-        // half-year convention in the disposal year
-        reg = Math.round(reg / 2);
+        // Share of a full year allowed in the disposal year: mid-month, mid-quarter or half-year.
+        const month = (disposed as YMD).month;
+        const allowed = isRealPropertyLife(life)
+          ? (2 * month - 1) / 24
+          : midQuarter ? (2 * quarterOfMonth(month) - 1) / 8 : 0.5;
+        // The last schedule year is already a partial year, so scale from a full year's amount
+        // and never allow more than what is left.
+        const rowShare = index === regular.length ? lastRowShare(life, placed, regular.length, midQuarter) : 1;
+        reg = Math.min(reg, Math.round((reg / rowShare) * allowed));
       }
     }
     const total = reg + bonusAmt;

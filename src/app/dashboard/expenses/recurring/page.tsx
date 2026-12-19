@@ -165,6 +165,7 @@ export default function RecurringExpensesPage() {
       if (refresh) refresh();
     } catch (err) {
       console.error('Failed to delete recurring expense:', err);
+      alert(entryErrorMessage(err, 'Could not delete this recurring expense. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -182,11 +183,18 @@ export default function RecurringExpensesPage() {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       if (supabase) {
-        await supabase.from('recurring_expenses').update({ is_active: newIsActive }).eq('id', editingId);
+        const { error } = await supabase.from('recurring_expenses').update({ is_active: newIsActive }).eq('id', editingId);
+        if (error) throw error;
         if (refresh) refresh();
       }
     } catch (err) {
       console.error('Failed to toggle pause:', err);
+      // Put the switch back so the page matches what is saved.
+      setEditState(prev => (prev ? { ...prev, is_active: !newIsActive } : prev));
+      setRecurringExpenses(prev => prev.map(e =>
+        e.id === editingId ? { ...e, is_active: !newIsActive } : e
+      ));
+      alert(entryErrorMessage(err, newIsActive ? 'Could not resume this recurring expense. Please try again.' : 'Could not pause this recurring expense. Please try again.'));
     }
   }, [editState, editingId, refresh]);
 
