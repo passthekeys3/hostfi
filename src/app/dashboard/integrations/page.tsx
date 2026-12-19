@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Zap, ExternalLink, RefreshCw, Check } from "lucide-react";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { PageHeader } from "@/components/page-header";
+import { OwnAiCallout } from "@/components/own-ai";
 import {
   IntegrationCard,
   type Integration,
@@ -282,6 +283,8 @@ function IntegrationsPageContent() {
     <div className="space-y-8 pb-24 lg:pb-6">
       {/* Header */}
       <PageHeader title="Integrations" subtitle="Connect your tools to automate your workflow" />
+
+      <OwnAiCallout />
 
       {/* OAuth error banner */}
       {oauthError && (

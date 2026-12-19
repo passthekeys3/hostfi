@@ -1,8 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { OWN_AI_GUIDE_PATH } from '@/lib/ai-assistant-guide';
+import { CopyConnectorAddress } from '@/components/own-ai';
 
 interface Grant {
   clientId: string;
@@ -11,14 +14,11 @@ interface Grant {
   grantedAt: string;
 }
 
-const MCP_URL = 'https://hostfi.ai/api/mcp';
-
 /** Settings card: how to connect an AI assistant, and the apps that already have read access. */
 export function ConnectedApps() {
   const [grants, setGrants] = useState<Grant[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -53,30 +53,18 @@ export function ConnectedApps() {
     setGrants(prev => (prev ?? []).filter(g => g.clientId !== grant.clientId));
   };
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(MCP_URL);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* the address is shown, so it can be copied by hand */
-    }
-  };
-
   return (
-    <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-7 space-y-4">
+    <div id="ai-assistants" className="scroll-mt-24 bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-200/60 p-7 space-y-4">
       <h2 className="text-base font-semibold uppercase tracking-wide text-muted-foreground">AI assistants</h2>
       <p className="text-sm text-muted-foreground leading-relaxed">
-        Let an AI assistant that supports connectors, such as Claude, read your HostFi numbers to answer questions about your properties, income, expenses and taxes. It can only read, never change anything. Part of the Pro plan.
+        Let an AI assistant that supports connectors, such as Claude or ChatGPT, read your HostFi numbers to answer questions about your properties, income, expenses and taxes. Questions you ask there don&apos;t count toward your monthly Ask AI limit. It can only read, never change anything. Part of the Pro plan.
       </p>
+      <Link href={OWN_AI_GUIDE_PATH} className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:underline">
+        Step-by-step guide for Claude, ChatGPT, Gemini and Grok <ArrowRight className="w-4 h-4" aria-hidden="true" />
+      </Link>
       <div>
         <label className="block text-sm font-medium mb-2">Connector address</label>
-        <div className="flex items-center gap-2 max-w-xl">
-          <code className="flex-1 px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm break-all">{MCP_URL}</code>
-          <button type="button" onClick={copy} className="px-3 py-2.5 text-sm font-medium border border-gray-200 rounded-lg hover:bg-gray-50 flex items-center gap-1.5">
-            {copied ? <><Check className="w-4 h-4 text-teal-600" /> Copied</> : <><Copy className="w-4 h-4" /> Copy</>}
-          </button>
-        </div>
+        <CopyConnectorAddress />
         <p className="text-xs text-muted-foreground mt-2">In your assistant, add a custom connector with this address, then sign in to HostFi and approve it.</p>
       </div>
 

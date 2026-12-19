@@ -3,7 +3,10 @@
 import { useState, useRef, useEffect } from "react";
 import { Send, Sparkles, Loader2, User, Bot, AlertCircle } from "lucide-react";
 import { EXAMPLE_QUESTIONS } from "@/lib/example-questions";
+import Link from "next/link";
 import { UpgradeGate } from "@/components/upgrade-gate";
+import { OwnAiCallout } from "@/components/own-ai";
+import { OWN_AI_GUIDE_PATH } from "@/lib/ai-assistant-guide";
 
 import { PageHeader } from "@/components/page-header";
 interface Message {
@@ -12,6 +15,8 @@ interface Message {
   content: string;
   timestamp: Date;
   error?: boolean;
+  /** The monthly Ask AI limit was reached: offer the own-AI guide. */
+  limitReached?: boolean;
 }
 
 export default function AskPage() {
@@ -60,6 +65,7 @@ export default function AskPage() {
         content: data.answer || data.error || "Something went wrong.",
         timestamp: new Date(),
         error: !!data.error,
+        limitReached: data.code === "limit_reached",
       };
 
       setMessages((prev) => [...prev, assistantMsg].slice(-MAX_MESSAGES));
@@ -93,6 +99,7 @@ export default function AskPage() {
       {/* Header */}
       <div className="shrink-0 mb-4">
         <PageHeader title="Ask AI" subtitle="Ask anything about your properties and expenses" />
+        <OwnAiCallout className="mt-4" compact={messages.length > 0} />
       </div>
 
       {/* Messages area */}
@@ -152,6 +159,11 @@ export default function AskPage() {
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{msg.content}</div>
+                  {msg.limitReached && (
+                    <Link href={OWN_AI_GUIDE_PATH} className="inline-block mt-2 font-medium text-teal-700 underline">
+                      Connect your own AI
+                    </Link>
+                  )}
                   <div
                     className={`text-[10px] mt-2 ${
                       msg.role === "user"

@@ -1,5 +1,6 @@
 export default {
   index: 'Overview',
+  'ai-assistants': 'Your Own AI Assistant',
   hospitable: 'Hospitable',
   ownerrez: 'OwnerRez',
   hostaway: 'Hostaway',

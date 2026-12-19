@@ -1,0 +1,102 @@
+# Use Your Own AI Assistant
+
+Connect Claude, ChatGPT, Gemini, Grok or another AI assistant to HostFi, then ask about your properties, income, expenses and taxes right in the assistant you already use.
+
+> **Pro feature** — The AI assistant connector is available on Pro and Business plans.
+
+## Why Connect Your Own AI
+
+- **It doesn't use your Ask AI questions.** Your assistant does the work on the plan you already pay for, so questions you ask there never count toward your monthly [Ask AI](/docs/features/ask-ai) limit (300 questions on Pro).
+- **Longer, richer conversations.** Ask follow-ups, make charts and tables, and combine your HostFi numbers with your other files and notes.
+- **Read-only.** The assistant can read your data but can never add, change or delete anything. You can remove it at any time.
+
+## Step 1: Copy the Connector Address
+
+```
+https://hostfi.ai/api/mcp
+```
+
+You can also copy it from **Use your own AI** in the HostFi sidebar, or from **Settings → AI assistants**.
+
+## Step 2: Add It in Your Assistant
+
+Assistant menus change often, so look for an option called **custom connector**, **MCP server** or **remote MCP**. HostFi registers the app for you, so there's no client ID or secret to enter.
+
+### Claude
+
+1. Open Claude on the web or the desktop app.
+2. Go to **Settings → Connectors** (**Customize → Connectors** in some versions).
+3. Choose **Add**, then **Add custom connector**.
+4. Name it **HostFi** and paste the connector address.
+5. Choose **Connect**, then sign in to HostFi and approve.
+
+Custom connectors work on every Claude plan; the free plan allows one. On Team and Enterprise, an owner adds the connector first, then each person connects. See [Claude's guide to custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+### ChatGPT
+
+1. Open ChatGPT on the web.
+2. In **Settings**, find **Apps** or **Plugins** (the name depends on your version).
+3. Choose to add a custom MCP server or connector. Some plans ask you to turn on **Developer mode** first.
+4. Name it **HostFi** and paste the connector address.
+5. Sign in to HostFi and approve.
+
+Custom connectors are only available on some paid ChatGPT plans. See [OpenAI's help page](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt) if you don't see the option.
+
+### Gemini
+
+1. Open [gemini.google.com](https://gemini.google.com) in a web browser.
+2. In **Settings**, find **Connected apps** or **Connectors**.
+3. Choose to add a custom app and paste the connector address.
+4. Sign in to HostFi and approve.
+
+Adding a custom connector is done on the web, and Google may not offer it on every account yet.
+
+### Grok
+
+1. Open [grok.com](https://grok.com) and go to **Connectors**.
+2. Choose **New connector**, then **Custom**.
+3. Paste the connector address.
+4. Sign in to HostFi and approve.
+
+Custom connectors need a paid Grok plan. On Business and Enterprise, an admin adds the connector first.
+
+### Other Assistants and Developer Tools
+
+Any assistant or tool that supports remote MCP connectors with sign-in can connect, including Claude Code, Cursor and VS Code. Paste the connector address where the tool asks for a remote MCP server URL.
+
+## Step 3: Sign In and Approve
+
+Your assistant opens a HostFi page that shows which app is asking for access. If HostFi doesn't recognize the app, the page shows a warning. Only approve an app you just added yourself.
+
+## Step 4: Ask Away
+
+Mention HostFi in your question so the assistant knows to use it:
+
+- "Using HostFi, what was my profit by property last year?"
+- "Compare my cleaning costs this year with last year, month by month."
+- "Which vendors did I pay enough to need a 1099-NEC, and who is missing a W-9?"
+- "Summarize my Schedule E numbers for my CPA."
+- "Make a chart of my monthly revenue and expenses for the last 12 months."
+
+## What the Assistant Can See
+
+The connector can read:
+
+- Your properties
+- Profit and loss by property
+- Expenses and revenue
+- Your Schedule E tax summary
+- 1099-NEC vendor totals and W-9 status
+- An account summary
+
+It can't read bank or app login details, and it can't make changes. It only sees your own account.
+
+## Remove an Assistant
+
+Go to **Settings → AI assistants** in HostFi and choose **Remove** next to the app. It stops being able to read your data right away. You can also remove the connector in the assistant's own settings.
+
+## Troubleshooting
+
+- **"Upgrade required"**: the connector is part of Pro and Business. Upgrade in **Billing**, then try again.
+- **"Too many requests"**: wait a minute and try again.
+- **Can't find the connector option**: search your assistant's help for "custom connector" or "MCP". Some assistants only offer it on paid plans or on the web.

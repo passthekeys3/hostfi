@@ -16,7 +16,7 @@ export const EMAIL_NOT_PARSED_NOTICE = "Not parsed: monthly limit reached";
 /** Error for Ask AI when a plan's monthly question allowance is used up. */
 export function askLimitMessage(plan: Plan, limit: number): string {
   if (plan === "pro") {
-    return `You've reached Pro's fair-use cap of ${limit} Ask AI questions per month. Upgrade to Business for unlimited questions, or try again next month.`;
+    return `You've reached Pro's fair-use cap of ${limit} Ask AI questions per month. You can keep asking from your own AI assistant (Claude, ChatGPT and others) connected to HostFi, which doesn't count toward this limit. Or upgrade to Business for unlimited questions.`;
   }
   return `You've reached this month's limit of ${limit} Ask AI questions. Upgrade your plan for more, or try again next month.`;
 }
