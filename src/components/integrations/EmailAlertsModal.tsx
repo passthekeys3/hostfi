@@ -131,6 +131,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads saved preferences when the modal mounts
     loadPreferences();
   }, [loadPreferences]);
 

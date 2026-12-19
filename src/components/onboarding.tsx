@@ -153,6 +153,7 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => void }) {
 
   useEffect(() => {
     const state = getOnboardingState();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restores saved onboarding progress from the browser
     setStep(state.currentStep);
     if (state.selectedPlan) {
       setSelectedPlan(state.selectedPlan);

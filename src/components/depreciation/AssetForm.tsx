@@ -81,6 +81,7 @@ export function AssetForm({ initial, properties, buildingLife, saving, error, on
   const [lifeTouched, setLifeTouched] = useState(Boolean(initial.id));
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resets the form when a different asset is passed in
     setValues(initial);
     setLifeTouched(Boolean(initial.id));
   }, [initial]);

@@ -77,12 +77,14 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
         .reduce((sum, e) => sum + e.amount, 0);
       spendData.push(Math.round(monthTotal * 100) / 100);
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- month labels use the client clock, to avoid a server/client mismatch
     setMonthlySpend({ months: monthLabels, data: spendData, max: Math.max(...spendData, 1) });
   }, [property, cashExpenses]);
 
   // Populate edit form when property loads or modal opens
   useEffect(() => {
     if (property && showEditModal) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- fills the edit form when the modal opens
       setEditName(property.name);
       setEditType(property.property_type);
       setEditAddress(property.address_line1);

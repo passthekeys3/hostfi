@@ -127,6 +127,7 @@ export default function NecPage() {
   useEffect(() => {
     // The checkbox edits the hand-kept flag only; uploaded W-9s are shown separately.
     const manual = new Map(profiles.map(profile => [profile.vendorKey, profile.w9OnFile]));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- rebuilds the editable drafts when the rollup or saved profiles change
     setDrafts(Object.fromEntries(rollup.rows.map(row => [row.vendorKey, {
       w9: manual.get(row.vendorKey) || false,
       last4: row.tinLast4 || "",

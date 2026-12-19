@@ -108,6 +108,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
   // Auto-load channels when entering channels step
   useEffect(() => {
     if (step === "channels" && channels.length === 0 && !loadingChannels) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads channels on entering the channels step
       loadChannels();
     }
   }, [step, channels.length, loadingChannels, loadChannels]);

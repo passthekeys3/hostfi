@@ -301,7 +301,8 @@ export default function SettingsPage() {
             } catch (error) {
               console.error("Failed to reopen onboarding:", error);
             }
-            window.location.href = "/dashboard";
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload so the dashboard reopens onboarding from fresh profile data
+            window.location.assign("/dashboard");
           }}
           className="flex items-center gap-2 px-5 py-2.5 bg-white text-foreground font-medium rounded-xl hover:bg-gray-100 transition-all duration-200 border border-gray-200 text-sm shadow-sm"
         >
@@ -387,7 +388,8 @@ export default function SettingsPage() {
               }
               localStorage.clear();
               sessionStorage.clear();
-              window.location.href = '/login';
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload after account deletion clears client state
+              window.location.assign('/login');
             } catch (err) {
               const message = err instanceof Error && err.message ? err.message : 'Failed to delete account. Please contact support at kevin@hostfi.ai';
               alert(message);

@@ -97,6 +97,7 @@ function ParseDemo() {
   useEffect(() => {
     if (step < 0) return;
     if (step >= PARSE_STEPS.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- marks the demo finished after its last step
       setDone(true);
       return;
     }

@@ -15,6 +15,7 @@ import {
 import { useRouter } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
+import { relativeTimeLabel } from "@/lib/relative-time";
 const ALERT_ICONS: Record<string, typeof Clock> = {
   due_soon: Clock,
   overdue: AlertTriangle,
@@ -69,6 +70,7 @@ function AlertsPageContent() {
 
   // Sync anomalies from dashboard data
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps a local copy the user can acknowledge; refreshed when dashboard data changes
     setAnomalies(dashboardAnomalies);
   }, [dashboardAnomalies]);
 
@@ -125,13 +127,9 @@ function AlertsPageContent() {
     }
   }
 
-  function timeAgo(dateStr: string) {
-    const diff = Date.now() - new Date(dateStr).getTime();
-    const hours = Math.floor(diff / 3600000);
-    if (hours < 1) return 'Just now';
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
-  }
+  // Read the clock once per visit, not on every render.
+  const [now] = useState(() => new Date());
+  const timeAgo = (dateStr: string) => relativeTimeLabel(dateStr, now);
 
   const router = useRouter();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { Landmark, RefreshCw, Check, AlertCircle } from "lucide-react";
 
 interface PlaidLinkButtonProps {
@@ -28,7 +28,8 @@ export function PlaidLinkButton({
   const [status, setStatus] = useState<"idle" | "loading" | "linking" | "exchanging" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleClick = useCallback(async () => {
+  // A plain handler: the button is the only caller, so a stable identity buys nothing.
+  const handleClick = async () => {
     setStatus("loading");
     setErrorMessage(null);
 
@@ -61,7 +62,7 @@ export function PlaidLinkButton({
       setStatus("error");
       onError?.(msg);
     }
-  }, [accessToken, onSuccess, onError]);
+  };
 
   async function openPlaidLink(linkToken: string) {
     // Dynamically load Plaid Link SDK

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import Image from "next/image";
 
 export interface BlogLink {
   href: string;
@@ -80,7 +81,7 @@ export function BlogPostLayout({
       <header className="border-b border-gray-100 px-5 py-4">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2">
-            <img src="/logo.svg" alt="HostFi" className="w-8 h-8" />
+            <Image src="/logo.svg" alt="HostFi" width={32} height={32} className="w-8 h-8" />
             <span className="text-lg font-bold text-gray-900">HostFi</span>
           </Link>
           <nav className="flex items-center gap-1">

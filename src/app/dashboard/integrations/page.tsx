@@ -70,12 +70,14 @@ function IntegrationsPageContent() {
   const [sheetsSyncing, setSheetsSyncing] = useState(false);
   const [sheetsSyncSuccess, setSheetsSyncSuccess] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [openModal, setOpenModal] = useState<string | null>(null);
 
   // Check URL params for OAuth redirect results
   const searchParams = useSearchParams();
   useEffect(() => {
     const connectedParams = searchParams.getAll("connected");
     if (connectedParams.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- applies the OAuth redirect result from the URL once
       setConnectedIds(prev => {
         const next = new Set(prev);
         connectedParams.forEach(id => next.add(id));
@@ -249,7 +251,6 @@ function IntegrationsPageContent() {
   }, []);
 
   // Modal states
-  const [openModal, setOpenModal] = useState<string | null>(null);
 
   const handleConnect = (id: string) => {
     const hasModal = ["xero", "slack", "google_sheets", "zapier", "google_drive", "make", "email_smtp", "plaid", "guesty", "hostaway", "ownerrez", "hospitable", "hospitable_connect", "lodgify"].includes(id);

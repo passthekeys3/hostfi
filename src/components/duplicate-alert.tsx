@@ -41,6 +41,7 @@ export function DuplicateAlert({ className }: DuplicateAlertProps) {
 
   // Load persisted resolved groups on mount
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads resolved groups from localStorage, which exists only in the browser
     setResolvedGroups(loadResolvedGroups());
     setHydrated(true);
   }, []);

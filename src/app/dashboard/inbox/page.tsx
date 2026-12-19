@@ -120,11 +120,13 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
   
   // Sync assignedProperty when item changes from parent
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follow the parent's property match when it changes
     setAssignedProperty(item.match.property_id);
   }, [item.match.property_id]);
   
   // Calculate relative time on client only to avoid hydration issues
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- relative time is computed on the client only, to avoid a server/client mismatch
     setRelativeTime(getRelativeTime(item.received_at));
     // Update every minute for freshness
     const interval = setInterval(() => {

@@ -275,6 +275,8 @@ export default function BillingPage() {
     return () => {
       cancelled = true;
     };
+    // Runs once on mount: it reads the checkout result from the URL and syncs billing a single time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const currentPlan = userPlan.plan;
@@ -371,7 +373,7 @@ export default function BillingPage() {
         }
       } else if (data.url) {
         navigating = true;
-        window.location.href = data.url;
+        window.location.assign(data.url);
       } else {
         setErrorMessage("Something went wrong. Please try again.");
       }
@@ -455,7 +457,7 @@ export default function BillingPage() {
 
       if (data.url) {
         navigating = true;
-        window.location.href = data.url;
+        window.location.assign(data.url);
       } else {
         setErrorMessage(data.error || "Unable to open the billing portal right now.");
       }

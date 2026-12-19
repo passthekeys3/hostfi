@@ -48,11 +48,11 @@ function ChartCard({ title, titleClassName = "mb-6", children }: { title: string
   );
 }
 
-function DonutBreakdown({ chartData, total, gradientPrefix, itemKey }: {
-  chartData: { name: string; value: number; color: string }[];
+function DonutBreakdown<T extends { name: string; value: number; color: string }>({ chartData, total, gradientPrefix, itemKey }: {
+  chartData: T[];
   total: number;
   gradientPrefix: string;
-  itemKey: (item: any) => string;
+  itemKey: (item: T) => string;
 }) {
   return (
     <>

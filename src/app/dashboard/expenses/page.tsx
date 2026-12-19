@@ -53,6 +53,7 @@ export default function ExpensesPage() {
 
   // Reset to page 1 when filters/search change
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- go back to page 1 when filters, search or sort change
     setCurrentPage(1);
   }, [searchQuery, selectedCategory, selectedProperty, selectedStatus, sortColumn, sortDirection]);
 
@@ -194,7 +195,7 @@ export default function ExpensesPage() {
   }, [expenses, selectedCategory, selectedProperty, selectedStatus, searchQuery, sortColumn, sortDirection, currentPage]);
 
   // Sort indicator component
-  const SortIndicator = ({ column }: { column: SortColumn }) => {
+  const renderSortIndicator = (column: SortColumn) => {
     if (sortColumn !== column) return null;
     return sortDirection === 'asc' 
       ? <ChevronUp className="w-3 h-3 inline-block ml-1" />
@@ -202,7 +203,7 @@ export default function ExpensesPage() {
   };
 
   // Sortable header component
-  const SortableHeader = ({ column, children, align = 'left' }: { column: SortColumn; children: React.ReactNode; align?: 'left' | 'right' }) => (
+  const renderSortableHeader = (column: SortColumn, children: React.ReactNode, align: 'left' | 'right' = 'left') => (
     <th 
       onClick={() => handleSort(column)}
       className={cn(
@@ -211,7 +212,7 @@ export default function ExpensesPage() {
       )}
     >
       {children}
-      <SortIndicator column={column} />
+      {renderSortIndicator(column)}
     </th>
   );
 
@@ -330,10 +331,10 @@ export default function ExpensesPage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-200">
-                  <SortableHeader column="vendor">Expense</SortableHeader>
+                  {renderSortableHeader('vendor', 'Expense')}
                   <th className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Property</th>
-                  <SortableHeader column="amount" align="right">Amount</SortableHeader>
-                  <SortableHeader column="date">Date</SortableHeader>
+                  {renderSortableHeader('amount', 'Amount', 'right')}
+                  {renderSortableHeader('date', 'Date')}
                   <th className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Status</th>
                 </tr>
               </thead>

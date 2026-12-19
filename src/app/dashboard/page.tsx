@@ -149,6 +149,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const dismissed = localStorage.getItem('hostfi-welcome-dismissed');
     if (dismissed === 'true') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads a localStorage flag, which exists only in the browser
       setWelcomeDismissed(true);
     }
   }, []);
@@ -157,6 +158,7 @@ export default function DashboardPage() {
   const [currentMonthStr, setCurrentMonthStr] = useState<string>('');
   useEffect(() => {
     const now = new Date();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the current month is read on the client only, to avoid a server/client mismatch
     setCurrentMonthStr(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
   }, []);
 

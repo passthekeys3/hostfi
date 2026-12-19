@@ -1,5 +1,7 @@
 import { anthropicText, HAIKU_MODEL, replyControls } from "@/lib/ai-models";
 import { recordAiUsage, type AiUsageContext } from "@/lib/ai-usage";
+import { isCalendarDate } from "./utils";
+import { EXPENSE_CATEGORY_CONFIG, type ExpenseCategory } from "./expense-categories";
 
 /** Options the bill and receipt parsers take for usage logging and limits. */
 export interface ParseOptions {
@@ -29,7 +31,7 @@ export async function callClaudeForJson(opts: {
   content: string | unknown[];
   /** Who the call is for and why, for the AI usage log. */
   usage: AiUsageContext;
-}): Promise<any> {
+}): Promise<ModelJson> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -65,5 +67,38 @@ export async function callClaudeForJson(opts: {
     throw new Error("Failed to extract JSON from AI response");
   }
 
-  return JSON.parse(jsonMatch[0]);
+  const value: unknown = JSON.parse(jsonMatch[0]);
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as ModelJson) : {};
+}
+
+/** A JSON object returned by the model. Its fields are unchecked until read with the helpers below. */
+export type ModelJson = Record<string, unknown>;
+
+/** A non-empty string, trimmed and capped, or null. */
+export function jsonString(value: unknown, maxLength = 500): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim().slice(0, maxLength);
+  return text || null;
+}
+
+/** A finite number (numeric strings such as "42.10" or "$42.10" accepted), or null. */
+export function jsonNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const n = Number(value.replace(/[$,\s]/g, ""));
+    return value.trim() && Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/** A real YYYY-MM-DD date, or null (the model may answer "N/A" or "2026-02-30"). */
+export function jsonDate(value: unknown): string | null {
+  return isCalendarDate(value) ? value.slice(0, 10) : null;
+}
+
+/** A known expense category, else "other". */
+export function jsonCategory(value: unknown): ExpenseCategory {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(EXPENSE_CATEGORY_CONFIG, value)
+    ? (value as ExpenseCategory)
+    : "other";
 }

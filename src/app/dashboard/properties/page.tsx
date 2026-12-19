@@ -38,6 +38,7 @@ export default function PropertiesPage() {
 
   useEffect(() => {
     const n = new Date();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the current month is read on the client only, to avoid a server/client mismatch
     setCmStr(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`);
   }, []);
 
@@ -57,7 +58,7 @@ export default function PropertiesPage() {
   // Filter + sort
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
-    let result = properties.filter(p => {
+    const result = properties.filter(p => {
       if (q && !p.name.toLowerCase().includes(q) && !p.address_line1?.toLowerCase().includes(q) && !p.city?.toLowerCase().includes(q) && !p.state?.toLowerCase().includes(q)) return false;
       if (typeFilter !== 'all' && p.property_type !== typeFilter) return false;
       if (statusFilter !== 'all' && (p.status ?? 'active') !== statusFilter) return false;

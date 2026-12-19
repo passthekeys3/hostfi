@@ -42,7 +42,7 @@ export default function RevenuePage() {
   const { properties: realProperties, expenses: realExpenses, revenue: dashRevenue, loading: dashLoading, refresh } = useDashboardData();
   
   // Use dashboard hook data
-  const revenue: RevenueEntry[] = (dashRevenue as RevenueEntry[] || []);
+  const revenue = useMemo<RevenueEntry[]>(() => (dashRevenue as RevenueEntry[]) || [], [dashRevenue]);
   const revenueLoaded = !dashLoading;
   const [modal, setModal] = useState<ModalView>(null);
   const addModalRef = useFocusTrap(modal === 'add');
@@ -70,6 +70,7 @@ export default function RevenuePage() {
 
   // Reset to page 1 when filters/search/sort change
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- go back to page 1 when filters, search or sort change
     setCurrentPage(1);
   }, [searchQuery, filterProperty, filterSource, sortColumn, sortDirection]);
 
@@ -233,7 +234,7 @@ export default function RevenuePage() {
   }, [revenue, filterProperty, filterSource, searchQuery, sortColumn, sortDirection, currentPage]);
 
   // Sort indicator component
-  const SortIndicator = ({ column }: { column: SortColumn }) => {
+  const renderSortIndicator = (column: SortColumn) => {
     if (sortColumn !== column) return null;
     return sortDirection === 'asc' 
       ? <ChevronUp className="w-3 h-3 inline-block ml-1" />
@@ -241,7 +242,7 @@ export default function RevenuePage() {
   };
 
   // Sortable header component
-  const SortableHeader = ({ column, children, align = 'left' }: { column: SortColumn; children: React.ReactNode; align?: 'left' | 'right' }) => (
+  const renderSortableHeader = (column: SortColumn, children: React.ReactNode, align: 'left' | 'right' = 'left') => (
     <th 
       onClick={() => handleSort(column)}
       className={cn(
@@ -250,7 +251,7 @@ export default function RevenuePage() {
       )}
     >
       {children}
-      <SortIndicator column={column} />
+      {renderSortIndicator(column)}
     </th>
   );
 
@@ -421,6 +422,7 @@ export default function RevenuePage() {
         label: new Date(month + '-15').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
         ...data,
       }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- monthly summary uses the client clock, to avoid a server/client mismatch
     setMonthlyData(sorted);
   }, [revenue]);
 
@@ -522,7 +524,7 @@ export default function RevenuePage() {
     } finally {
       setIsImporting(false);
     }
-  }, [csvResult, revenue]);
+  }, [csvResult, revenue, refresh]);
 
   const handleCSVFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -841,12 +843,12 @@ export default function RevenuePage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-200">
-                  <SortableHeader column="check_in">Date</SortableHeader>
+                  {renderSortableHeader('check_in', 'Date')}
                   <th className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Property</th>
-                  <SortableHeader column="guest_name">Guest</SortableHeader>
-                  <SortableHeader column="platform">Platform</SortableHeader>
+                  {renderSortableHeader('guest_name', 'Guest')}
+                  {renderSortableHeader('platform', 'Platform')}
                   <th className="text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Nights</th>
-                  <SortableHeader column="amount" align="right">Amount</SortableHeader>
+                  {renderSortableHeader('amount', 'Amount', 'right')}
                   <th className="text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Payout</th>
                 </tr>
               </thead>

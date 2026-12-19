@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, X } from "lucide-react";
+import Image from "next/image";
 
 type CellValue = boolean | string;
 
@@ -82,7 +83,7 @@ export function ComparePage({
       <nav className="border-b border-gray-100 bg-white/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <img src="/logo.svg" alt="HostFi" className="w-8 h-8" />
+            <Image src="/logo.svg" alt="HostFi" width={32} height={32} className="w-8 h-8" />
             <span className="font-bold text-lg text-gray-900">HostFi</span>
           </Link>
           <Link href={backLink === "home" ? "/" : "/compare"} className="text-sm text-gray-500 hover:text-gray-900 transition-colors">

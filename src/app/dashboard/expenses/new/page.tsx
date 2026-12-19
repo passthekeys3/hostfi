@@ -44,6 +44,7 @@ function NewExpenseForm() {
 
   // Hydration-safe date
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- today's date is read on the client only, to avoid a server/client mismatch
     setTodayStr(todayDateInput());
   }, []);
 

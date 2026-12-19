@@ -80,6 +80,7 @@ function DepreciationContent() {
     handledExpense.current = fromExpense;
     const expense = expenses.find(e => e.id === fromExpense);
     if (!expense) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time note when opened from an expense link that no longer matches
       setNote("That expense could not be found.");
       return;
     }

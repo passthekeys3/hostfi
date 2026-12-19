@@ -29,7 +29,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       } catch (error) {
         console.error("Failed to sign out:", error);
       }
-      window.location.href = '/login';
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload after sign-out clears client state
+      window.location.assign('/login');
     })();
   }, []);
 
