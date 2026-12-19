@@ -40,6 +40,26 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
+    // Each split needs a property and a positive amount; a negative or
+    // non-numeric amount could otherwise still sum to the expense total.
+    for (const s of splits) {
+      if (!s || typeof s.property_id !== 'string' || !s.property_id) {
+        return NextResponse.json({ error: 'Each split needs a property_id' }, { status: 400 });
+      }
+      if (typeof s.amount !== 'number' || !Number.isFinite(s.amount) || s.amount <= 0) {
+        return NextResponse.json({ error: 'Each split amount must be a positive number' }, { status: 400 });
+      }
+      if (
+        s.percentage !== undefined && s.percentage !== null &&
+        (typeof s.percentage !== 'number' || !Number.isFinite(s.percentage) || s.percentage <= 0 || s.percentage > 100)
+      ) {
+        return NextResponse.json({ error: 'Each split percentage must be between 0 and 100' }, { status: 400 });
+      }
+    }
+    if (new Set(splits.map(s => s.property_id)).size !== splits.length) {
+      return NextResponse.json({ error: 'Each property can appear only once in a split' }, { status: 400 });
+    }
+
     // Verify expense belongs to user
     const { data: expense, error: expenseError } = await supabase
       .from('expenses')

@@ -5,6 +5,7 @@ import { createRateLimiter } from '@/lib/rate-limit';
 import { createClient } from '@supabase/supabase-js';
 import type { Expense } from '@/lib/types';
 import { checkPropertiesForNewEntries } from '@/lib/property-status';
+import { isCalendarDate } from '@/lib/utils';
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -42,6 +43,13 @@ interface ImportResult {
   errors: string[];
   /** Plain-language reasons whole groups of rows were skipped (shown to the user). */
   notices: string[];
+}
+
+/** Unknown categories would fail the database check and sink the whole batch. */
+function knownCategory(value: unknown): ExpenseCategory {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(EXPENSE_CATEGORY_CONFIG, value)
+    ? (value as ExpenseCategory)
+    : 'other';
 }
 
 function isDuplicate(expense: ImportedExpense, existing: ImportedExpense[]): boolean {
@@ -99,7 +107,9 @@ export async function POST(request: NextRequest) {
       notices: [],
     };
 
-    const importedForDuplicateCheck: ImportedExpense[] = [...existingExpenses];
+    const importedForDuplicateCheck: ImportedExpense[] = (Array.isArray(existingExpenses) ? existingExpenses : [])
+      .slice(0, 50_000)
+      .filter(e => e && typeof e.date === 'string' && typeof e.description === 'string' && typeof e.property === 'string');
 
     // Rows may only go on the user's own properties, and not on inactive ones. This route writes
     // with the service role, so the database's own rule for browser sessions doesn't apply here.
@@ -110,19 +120,23 @@ export async function POST(request: NextRequest) {
     const inactiveSkips = new Map<string, number>();
 
     for (const expense of expenses) {
-      if (!expense.date || !expense.amount || !expense.description || !expense.property) {
+      if (
+        !expense || !expense.date || !expense.amount ||
+        typeof expense.description !== 'string' || !expense.description.trim() ||
+        typeof expense.property !== 'string' || !expense.property.trim()
+      ) {
         result.skipped++;
         result.errors.push('Skipped row: missing required fields');
         continue;
       }
 
-      if (!/^\d{4}-\d{2}-\d{2}/.test(expense.date)) {
+      if (!isCalendarDate(expense.date)) {
         result.skipped++;
         result.errors.push(`Skipped row: invalid date format for "${sanitize(expense.description, 50)}"`);
         continue;
       }
 
-      if (typeof expense.amount !== 'number' || expense.amount <= 0 || expense.amount > 10_000_000) {
+      if (typeof expense.amount !== 'number' || !Number.isFinite(expense.amount) || expense.amount <= 0 || expense.amount > 10_000_000) {
         result.skipped++;
         result.errors.push(`Skipped row: invalid amount for "${sanitize(expense.description, 50)}"`);
         continue;
@@ -152,7 +166,7 @@ export async function POST(request: NextRequest) {
         id: `import-${Date.now()}-${result.imported}`,
         user_id: auth.userId,
         property_id: sanitize(expense.property_id),
-        category: expense.category || 'other',
+        category: knownCategory(expense.category),
         description: sanitize(expense.description),
         vendor: sanitize(expense.vendor) || null,
         amount: expense.amount,

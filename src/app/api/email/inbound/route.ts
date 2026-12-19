@@ -3,6 +3,7 @@ import { parseBillFromText, parseBillFromAttachment } from '@/lib/email-parser';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { fireWebhookEvent } from '@/lib/integrations/webhooks';
 import { verifyPostmarkRequest } from '@/lib/postmark-auth';
+import { normalizeReceivedAt } from '@/lib/inbound-date';
 import { checkMonthlyLimit, claimMonthlyUse, releaseAiClaim } from '@/lib/ai-limits';
 import { getServiceClient } from '@/lib/supabase/service';
 import type { Plan } from '@/lib/feature-gates';
@@ -80,7 +81,7 @@ async function saveToInbox(
   const { createClient } = await import('@supabase/supabase-js');
   const supabase = createClient(supabaseUrl, serviceKey);
 
-  await supabase.from('parsed_emails').insert({
+  const { error } = await supabase.from('parsed_emails').insert({
     user_id: userId,
     vendor_name: parsed.vendor_name,
     amount: parsed.amount,
@@ -93,6 +94,9 @@ async function saveToInbox(
     ...(options.rawText !== undefined ? { raw_text: options.rawText } : {}),
     received_at: source.receivedAt,
   });
+  if (error) {
+    throw new Error(`Failed to save inbound email to inbox: ${error.message}`);
+  }
 }
 
 function verifyPostmarkSource(req: NextRequest): boolean {
@@ -164,7 +168,7 @@ export async function POST(req: NextRequest) {
         {
           from: payload.From,
           subject: payload.Subject,
-          receivedAt: payload.Date || new Date().toISOString(),
+          receivedAt: normalizeReceivedAt(payload.Date),
         },
         { status: 'unparsed', rawText: body.trim().slice(0, MAX_STORED_BODY_CHARS) }
       );
@@ -214,7 +218,7 @@ export async function POST(req: NextRequest) {
     await saveToInbox(user.userId, parsed, {
       from: payload.From,
       subject: payload.Subject,
-      receivedAt: payload.Date || new Date().toISOString(),
+      receivedAt: normalizeReceivedAt(payload.Date),
     });
 
     // Fire webhook event for receipt parsing

@@ -5,6 +5,9 @@ import { stripe } from '@/lib/stripe';
 import { isLiveSubscriptionStatus } from '@/lib/stripe-sync';
 import { removeItem } from '@/lib/integrations/plaid';
 import { decryptPlaidToken } from '@/lib/integrations/plaid-crypto';
+import { removeUserStorageFolder } from '@/lib/storage-cleanup';
+import { RECEIPT_BUCKET } from '@/lib/receipt-files';
+import { W9_BUCKET } from '@/lib/w9';
 
 const isRateLimited = createRateLimiter('account-delete', 2, 60_000);
 
@@ -122,6 +125,16 @@ export async function POST(request: NextRequest) {
       console.error('Plaid revocation failed during account deletion:', err);
     }
 
+    // Remove uploaded files (receipt images, vendor W-9 forms). Database rows
+    // cascade on delete, but storage objects do not (best effort; never blocks deletion).
+    for (const bucket of [RECEIPT_BUCKET, W9_BUCKET]) {
+      try {
+        await removeUserStorageFolder(admin, bucket, userId);
+      } catch (err) {
+        console.error(`Failed to remove ${bucket} files during account deletion:`, err);
+      }
+    }
+
     // Delete in dependency order (children first). expense_splits has no user_id; it cascades from expenses.
     // Include ALL user-data tables for GDPR compliance
     const tables = [
@@ -134,7 +147,7 @@ export async function POST(request: NextRequest) {
       'receipts',
       'inbound_emails',
       'parsed_emails',
-      'integration_connections', 
+      'integration_connections',
       'revenue',
       'recurring_expenses',
       'expenses',

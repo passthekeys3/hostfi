@@ -1,5 +1,5 @@
 import type { RevenueEntry, RevenueSource, Property } from './types';
-import { todayDateInput } from './utils';
+import { matchPropertyByLabel } from './property-match';
 
 interface ParsedRow {
   [key: string]: string;
@@ -32,16 +32,8 @@ function detectPlatform(headers: string[]): RevenueSource {
 }
 
 function matchProperty(row: ParsedRow, properties: Property[]): string | null {
-  const listing = (row['listing'] || row['listing name'] || row['property'] || row['property name'] || '').toLowerCase();
-
-  for (const prop of properties) {
-    const name = prop.name.toLowerCase();
-    const city = prop.city.toLowerCase();
-    if (listing.includes(name) || listing.includes(city) || name.includes(listing)) {
-      return prop.id;
-    }
-  }
-  return null;
+  const listing = row['listing'] || row['listing name'] || row['property'] || row['property name'] || '';
+  return matchPropertyByLabel(listing, properties);
 }
 
 function parseAmount(val: string): number {
@@ -49,17 +41,18 @@ function parseAmount(val: string): number {
   return parseFloat(val.replace(/[$,]/g, '')) || 0;
 }
 
-function parseDate(val: string): string {
-  if (!val) return todayDateInput();
-  // Handle MM/DD/YYYY
-  const parts = val.split('/');
-  if (parts.length === 3) {
-    const [m, d, y] = parts;
-    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+/** Reads MM/DD/YYYY, MM/DD/YY or YYYY-MM-DD. Returns '' for a missing or unreadable date. */
+export function parseCsvDate(val: string): string {
+  const text = (val || '').trim();
+  if (!text) return '';
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(text.split(/\s+/)[0]);
+  if (us) {
+    const [, m, d, y] = us;
+    const year = y.length === 2 ? `20${y}` : y;
+    return `${year}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
-  // Already YYYY-MM-DD
-  if (val.match(/^\d{4}-\d{2}-\d{2}/)) return val.substring(0, 10);
-  return val;
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.substring(0, 10);
+  return '';
 }
 
 export interface CSVParseResult {
@@ -89,12 +82,12 @@ export function parseRevenueCSV(text: string, properties: Property[] = []): CSVP
 
     if (!propertyId) unmatchedCount++;
 
-    const checkIn = parseDate(row['start date'] || row['check-in'] || row['check in'] || row['arrival'] || '');
-    const checkOut = parseDate(row['end date'] || row['check-out'] || row['check out'] || row['departure'] || '');
-    const payoutDate = parseDate(row['payout date'] || row['paid date'] || row['payment date'] || '');
+    const checkIn = parseCsvDate(row['start date'] || row['check-in'] || row['check in'] || row['arrival'] || '');
+    const checkOut = parseCsvDate(row['end date'] || row['check-out'] || row['check out'] || row['departure'] || '');
+    const payoutDate = parseCsvDate(row['payout date'] || row['paid date'] || row['payment date'] || '');
 
-    const nights = parseInt(row['nights'] || '0') ||
-      Math.max(1, Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000));
+    const spanDays = Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000);
+    const nights = parseInt(row['nights'] || '0') || (Number.isFinite(spanDays) ? Math.max(1, spanDays) : 1);
 
     return {
       id: `csv-${Date.now()}-${idx}`,

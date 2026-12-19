@@ -149,7 +149,7 @@ function mileageInsights(summaries: PropertyTaxSummary[], mileage: MileageYearSu
 export interface ScheduleEResult {
   /** Properties with activity for the year (shown on the tax page, exported). */
   propertySummaries: PropertyTaxSummary[];
-  /** Non-primary properties with no expenses for the year. */
+  /** Non-primary properties with no expenses or rents for the year. */
   emptyProperties: PropertyTaxSummary[];
   revenueByProperty: Record<string, Array<{ payout_amount: number }>>;
   /** Bank deposits left out of line 3 because bookings already cover the property for the year. */
@@ -212,8 +212,11 @@ export function buildScheduleESummaries(input: {
       return summary;
     });
 
+  // Rents alone count as activity: a property with income but no logged expenses
+  // still has to be on Schedule E (and in every export built from these summaries).
   const hasActivity = (s: PropertyTaxSummary) =>
-    s.totalDeductions > 0 || s.needsAssetExpenses.length > 0 || s.mortgagePaymentTotal > 0 || s.lineItems.some(l => l.expenses.length > 0);
+    s.totalDeductions > 0 || s.needsAssetExpenses.length > 0 || s.mortgagePaymentTotal > 0 ||
+    s.lineItems.some(l => l.expenses.length > 0) || (revenueByProperty[s.property.id]?.length ?? 0) > 0;
   const propertySummaries = allPropertySummaries.filter(hasActivity);
   const emptyProperties = allPropertySummaries.filter(s => !hasActivity(s));
 

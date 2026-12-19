@@ -24,6 +24,28 @@ export function todayDateInput(now = new Date()): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+/**
+ * Whole calendar days from one YYYY-MM-DD date to another (negative when `to`
+ * is earlier). Both are read as calendar dates, so the result does not depend
+ * on the time of day or the viewer's time zone. Returns null for bad input.
+ */
+export function daysBetweenDates(from: string | null | undefined, to: string | null | undefined): number | null {
+  const a = from ? /^(\d{4})-(\d{2})-(\d{2})/.exec(from) : null;
+  const b = to ? /^(\d{4})-(\d{2})-(\d{2})/.exec(to) : null;
+  if (!a || !b) return null;
+  const ms = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3])) - Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]));
+  return Number.isNaN(ms) ? null : Math.round(ms / 86_400_000);
+}
+
+/** True for a real calendar date written YYYY-MM-DD (a time part may follow). Rejects 2026-13-45. */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
 export function formatDate(date: string | null): string {
   const parsed = parseDateOnly(date);
   if (!parsed) return '—';

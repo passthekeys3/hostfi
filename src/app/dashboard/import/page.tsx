@@ -8,6 +8,7 @@ import { formatCurrency } from "@/lib/utils";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { EXPENSE_CATEGORY_CONFIG, type ExpenseCategory } from "@/lib/expense-categories";
 import { PageHeader } from "@/components/page-header";
+import { matchPropertyByLabel } from "@/lib/property-match";
 import {
   parseCSV,
   autoDetectMappings,
@@ -110,15 +111,9 @@ export default function ImportPage() {
     
     // Match property names to IDs
     const expensesWithPropertyIds = expenses.map(expense => {
-      const matchedProperty = allProperties.find(p => 
-        p.name.toLowerCase() === expense.property.toLowerCase() ||
-        p.city.toLowerCase() === expense.property.toLowerCase() ||
-        expense.property.toLowerCase().includes(p.name.toLowerCase()) ||
-        expense.property.toLowerCase().includes(p.city.toLowerCase())
-      );
       return {
         ...expense,
-        property_id: matchedProperty?.id || '',
+        property_id: matchPropertyByLabel(expense.property, allProperties) || '',
       };
     });
     
