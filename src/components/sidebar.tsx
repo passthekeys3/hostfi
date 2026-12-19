@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown, FolderArchive, Car, ClipboardCheck, CalendarClock } from "lucide-react";
+import { LayoutDashboard, Building2, Receipt, Settings, Menu, X, Inbox, BarChart3, Bell, GitCompareArrows, FileText, Calculator, Upload, MessageSquare, DollarSign, Link2, CreditCard, LogOut, Lock, Handshake, BookOpen, ExternalLink, Scale, Landmark, Users, ScrollText, TrendingDown, Timer, ChevronDown, FolderArchive, Car, ClipboardCheck, CalendarClock, Plug } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { SHOW_PARTNERS } from "@/lib/feature-flags";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -118,6 +118,7 @@ function useNavSections(): NavSection[] {
           { href: "/dashboard/reports", label: "Reports", icon: FileText, badge: 0, feature: 'reports' },
           { href: "/dashboard/benchmarking", label: "Benchmarking", icon: GitCompareArrows, badge: 0, feature: 'benchmarking' },
           { href: "/dashboard/ask", label: "Ask AI", icon: MessageSquare, badge: 0, feature: 'ask-ai' },
+          { href: "/dashboard/connect-ai", label: "Use your own AI", icon: Plug, badge: 0, feature: 'mcp-connector' },
         ],
       },
       {

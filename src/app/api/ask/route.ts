@@ -57,7 +57,8 @@ export async function POST(request: NextRequest) {
     }
     if (await perDayLimit(auth.userId)) {
       return NextResponse.json({ 
-        error: 'You\'ve reached the daily limit of 50 questions. Try again in 24 hours.',
+        error: 'You\'ve reached the daily limit of 50 questions. Try again in 24 hours, or keep asking from your own AI assistant connected to HostFi, which doesn\'t count toward this limit.',
+        code: 'limit_reached',
       }, { status: 429 });
     }
 
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
       const claim = await claimMonthlyUse(usageDb, auth.userId, userPlan, 'ask');
       if (!claim.ok) {
         return claim.reason === 'limit'
-          ? NextResponse.json({ error: askLimitMessage(userPlan, claim.limit) }, { status: 429 })
+          ? NextResponse.json({ error: askLimitMessage(userPlan, claim.limit), code: 'limit_reached' }, { status: 429 })
           : NextResponse.json({ error: AI_LIMIT_UNAVAILABLE_MESSAGE }, { status: 503 });
       }
       claimId = claim.claimId;
