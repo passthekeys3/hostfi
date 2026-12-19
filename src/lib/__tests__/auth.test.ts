@@ -27,7 +27,7 @@ describe('authenticateRequest', () => {
           error: null,
         }),
       },
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof createClient>>);
 
     const result = await authenticateRequest();
 
@@ -46,7 +46,7 @@ describe('authenticateRequest', () => {
           error: new Error('No session'),
         }),
       },
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof createClient>>);
 
     await expect(authenticateRequest()).rejects.toBeInstanceOf(NextResponse);
     
@@ -62,13 +62,13 @@ describe('authenticateRequest', () => {
   });
 
   it('throws 503 when Supabase is not configured', async () => {
-    vi.mocked(createClient).mockResolvedValue(null as any);
+    vi.mocked(createClient).mockResolvedValue(null as unknown as Awaited<ReturnType<typeof createClient>>);
 
     try {
       await authenticateRequest();
       expect.unreachable('Should have thrown');
-    } catch (response: any) {
-      expect(response.status).toBe(503);
+    } catch (response) {
+      expect((response as NextResponse).status).toBe(503);
     }
   });
 });

@@ -11,8 +11,6 @@ export async function createSubscription(
   eventTypes: WebhookEventType[]
 ): Promise<WebhookSubscription> {
   const secret = crypto.randomBytes(32).toString('hex');
-  const now = new Date().toISOString();
-
   const supabase = await createClient();
 
   if (!supabase) {

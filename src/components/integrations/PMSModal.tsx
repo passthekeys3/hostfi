@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useId } from "react";
 import Image from "next/image";
-import { X, Check, RefreshCw, Loader2, AlertCircle, Building2, Calendar, ChevronRight, Unlink } from "lucide-react";
+import { X, Check, RefreshCw, Loader2, AlertCircle, Building2, Calendar, Unlink } from "lucide-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 
 interface PMSConfig {
@@ -128,6 +128,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
 
   useEffect(() => {
     if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last error when the modal opens
     setError(null);
     setSyncResults(null);
     (async () => {
@@ -151,6 +152,8 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
         setStep("connect");
       }
     })();
+    // Re-checks status when the modal opens or the provider changes; the loader it may call reads current state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, provider, apiPath]);
 
   const handleOAuthConnect = async () => {
@@ -236,7 +239,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
     }
   };
 
-  const loadRemoteProperties = async () => {
+  async function loadRemoteProperties() {
     setLoadingProperties(true);
     setError(null);
     try {
@@ -265,7 +268,8 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
       handleSync();
     }
     setLoadingProperties(false);
-  };
+  }
+
 
   const toggleProperty = (id: string) => {
     setRemoteProperties(prev =>

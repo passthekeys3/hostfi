@@ -67,7 +67,7 @@ export function isEncrypted(value: unknown): boolean {
     try {
       JSON.parse(value);
       return false; // It's a JSON string, not encrypted
-    } catch (error) {
+    } catch {
       // Not JSON — likely encrypted base64
       return true;
     }

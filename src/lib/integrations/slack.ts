@@ -1,4 +1,3 @@
-import type { SlackConfig } from './types';
 import { parseReceipt, type ParsedReceipt } from '@/lib/receipt-parser';
 
 // Slack OAuth configuration

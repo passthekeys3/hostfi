@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { getServiceClient } from '@/lib/supabase/service';
 

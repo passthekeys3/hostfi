@@ -175,3 +175,61 @@ describe('Schedule E with rents but no expenses', () => {
     expect(result.emptyProperties.map(s => s.property.id)).toEqual(['p2']);
   });
 });
+
+import { relativeTimeLabel } from '@/lib/relative-time';
+
+describe('relativeTimeLabel', () => {
+  const now = new Date(2026, 11, 18, 21, 0, 0); // 9pm local
+  it('labels date-only values by calendar day, including future due dates', () => {
+    expect(relativeTimeLabel('2026-12-18', now)).toBe('Today');
+    expect(relativeTimeLabel('2026-12-19', now)).toBe('Tomorrow');
+    expect(relativeTimeLabel('2026-12-23', now)).toBe('In 5d');
+    expect(relativeTimeLabel('2026-12-17', now)).toBe('Yesterday');
+    expect(relativeTimeLabel('2026-12-10', now)).toBe('8d ago');
+  });
+  it('labels timestamps in hours or days ago', () => {
+    expect(relativeTimeLabel(new Date(now.getTime() - 30 * 60_000).toISOString(), now)).toBe('Just now');
+    expect(relativeTimeLabel(new Date(now.getTime() - 5 * 3_600_000).toISOString(), now)).toBe('5h ago');
+    expect(relativeTimeLabel(new Date(now.getTime() - 50 * 3_600_000).toISOString(), now)).toBe('2d ago');
+    expect(relativeTimeLabel('', now)).toBe('');
+  });
+});
+
+import { toParsedBill } from '@/lib/email-parser';
+import { jsonNumber } from '@/lib/claude-json';
+
+describe('toParsedBill checks the model JSON', () => {
+  it('drops unreadable dates, unknown categories and odd types', () => {
+    const bill = toParsedBill({
+      vendor_name: 42, amount: '$1,234.50', due_date: 'N/A', category_suggestion: 'utilities',
+      account_number: '  ACCT-9  ', confidence: 7,
+    }, true);
+    expect(bill).toMatchObject({
+      vendor_name: 'Unknown', amount: 1234.5, due_date: null, category_suggestion: 'other',
+      account_number: 'ACCT-9', confidence: 1,
+    });
+  });
+  it('keeps good values and rejects impossible dates', () => {
+    expect(toParsedBill({ vendor_name: 'City Water', amount: 88.2, due_date: '2026-12-30', category_suggestion: 'utility' }, true))
+      .toMatchObject({ vendor_name: 'City Water', amount: 88.2, due_date: '2026-12-30', category_suggestion: 'utility', confidence: 0.5 });
+    expect(toParsedBill({ due_date: '2026-02-30' }, true).due_date).toBeNull();
+  });
+  it('reads numbers strictly', () => {
+    expect(jsonNumber('')).toBeNull();
+    expect(jsonNumber('abc')).toBeNull();
+    expect(jsonNumber(Infinity)).toBeNull();
+    expect(jsonNumber('42')).toBe(42);
+  });
+});
+
+describe('displayBillStatus', () => {
+  it('shows a pending bill past its due date as overdue', async () => {
+    const { displayBillStatus } = await import('../utils');
+    expect(displayBillStatus({ status: 'pending', due_date: '2026-12-01' }, '2026-12-19')).toBe('overdue');
+    expect(displayBillStatus({ status: 'pending', due_date: '2026-12-19' }, '2026-12-19')).toBe('pending');
+    expect(displayBillStatus({ status: 'pending', due_date: null }, '2026-12-19')).toBe('pending');
+    expect(displayBillStatus({ status: 'paid', due_date: '2026-12-01' }, '2026-12-19')).toBe('paid');
+    // Before today is known on the client, keep the stored status.
+    expect(displayBillStatus({ status: 'pending', due_date: '2026-12-01' }, '')).toBe('pending');
+  });
+});

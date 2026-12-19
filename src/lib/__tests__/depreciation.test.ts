@@ -190,6 +190,26 @@ describe('disposal', () => {
     expect(depreciationForYear([asset({ placed_in_service: '2025-03-01', disposed_on: '2025-11-01' })], 2025).total).toBe(0);
   });
 
+  it('takes the whole last-year amount when 5/7/15-year property is disposed in its final (half) year', () => {
+    const rows = scheduleForAsset(asset({ disposed_on: '2027-05-01' }));
+    expect(rows).toHaveLength(6);
+    expect(rows[5].total).toBe(576); // 5.76%, already a half year
+    expect(rows[5].remainingBasis).toBe(0);
+    // The year before is a full year, so it is still halved.
+    expect(scheduleForAsset(asset({ disposed_on: '2026-05-01' }))[4].total).toBe(576); // half of 1,152
+  });
+
+  it('caps real property disposed in its final partial year at a mid-month share of a full year', () => {
+    const base = { asset_class: 'building' as const, cost_basis: 275000, recovery_years: 27.5 as const, placed_in_service: '2020-01-10' };
+    const full = scheduleForAsset(asset(base));
+    expect(full).toHaveLength(28);
+    const lastFull = full[27].total; // 13 of 24 half-months
+    const march = scheduleForAsset(asset({ ...base, disposed_on: '2047-03-10' }));
+    expect(march[27].total).toBeCloseTo(10000 * (2.5 / 12), 1);
+    const december = scheduleForAsset(asset({ ...base, disposed_on: '2047-12-10' }));
+    expect(december[27].total).toBe(lastFull);
+  });
+
   it('gives no rows when disposal predates placed in service', () => {
     expect(scheduleForAsset(asset({ disposed_on: '2020-01-01' }))).toEqual([]);
   });
@@ -516,6 +536,17 @@ describe('mid-quarter election', () => {
     const rows = scheduleForAsset(asset({ cost_basis: 10000, placed_in_service: '2025-02-10', disposed_on: '2026-08-15' }), mq);
     expect(rows).toHaveLength(2);
     expect(rows[1].regular).toBe(Math.round((2600 * 5) / 8)); // Q3: 2.5/4 of the year
+  });
+
+  it('scales the final mid-quarter year from a full year when disposed in it', () => {
+    const placed = { cost_basis: 10000, placed_in_service: '2025-11-10' }; // Q4: 0.5/4 in year 1, 3.5/4 in year 6
+    const full = scheduleForAsset(asset(placed), mq);
+    expect(full).toHaveLength(6);
+    expect(full[5].regular).toBe(958);
+    const q1 = scheduleForAsset(asset({ ...placed, disposed_on: '2030-02-01' }), mq);
+    expect(q1[5].regular).toBe(136.86); // 958 / 0.875 for a full year, times 0.5/4
+    const q4 = scheduleForAsset(asset({ ...placed, disposed_on: '2030-11-01' }), mq);
+    expect(q4[5].regular).toBe(958);
   });
 
   it('labels the convention', () => {

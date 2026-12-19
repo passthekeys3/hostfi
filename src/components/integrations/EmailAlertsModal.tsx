@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useId, useEffect, useCallback } from "react";
-import { Check, X, ArrowRight, RefreshCw, ChevronRight } from "lucide-react";
+import { Check, X, ArrowRight, RefreshCw } from "lucide-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import type { ModalProps } from "./types";
 import { cn } from "@/lib/utils";
@@ -131,6 +131,7 @@ export function EmailAlertsModal({ onClose }: ModalProps) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads saved preferences when the modal mounts
     loadPreferences();
   }, [loadPreferences]);
 

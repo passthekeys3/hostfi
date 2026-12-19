@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 
 function useInView(threshold = 0.1) {
   const ref = useRef<HTMLDivElement>(null);
@@ -13,6 +13,7 @@ function useInView(threshold = 0.1) {
     
     // Skip animations for reduced motion or missing IntersectionObserver
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- shows content at once when animations are off or unsupported
       setVisible(true);
       return;
     }

@@ -14,7 +14,6 @@ import {
 } from '@/lib/integrations/hospitable';
 import { readCredentials } from '@/lib/crypto';
 import { reconcileBillingBestEffort } from '@/lib/property-billing';
-import { PROPERTY_LIMITS, type Plan } from '@/lib/feature-gates';
 
 /**
  * Verify Hospitable webhook signature (HMAC SHA256)

@@ -8,7 +8,7 @@ import crypto from 'crypto';
 /**
  * GET /api/integrations/slack/auth — Start Slack OAuth flow
  */
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   try {
     const auth = await authenticateRequest();
 

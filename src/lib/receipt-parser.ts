@@ -1,5 +1,14 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
-import { callClaudeForJson, SKIP_CATEGORY_INSTRUCTION, type ParseOptions } from "@/lib/claude-json";
+import {
+  callClaudeForJson,
+  jsonCategory,
+  jsonDate,
+  jsonNumber,
+  jsonString,
+  SKIP_CATEGORY_INSTRUCTION,
+  type ModelJson,
+  type ParseOptions,
+} from "@/lib/claude-json";
 
 export interface ParsedReceipt {
   vendor_name: string;
@@ -89,17 +98,22 @@ export async function parseReceipt(
     ],
   });
 
+  const confidence = jsonNumber(parsed.confidence);
+  const items = Array.isArray(parsed.items) ? parsed.items : [];
   return {
-    vendor_name: parsed.vendor_name ?? "Unknown",
-    amount: typeof parsed.amount === "number" ? parsed.amount : 0,
-    date: parsed.date ?? null,
-    category_suggestion: categorize ? parsed.category_suggestion ?? "other" : "other",
+    vendor_name: jsonString(parsed.vendor_name, 200) ?? "Unknown",
+    amount: Math.max(0, jsonNumber(parsed.amount) ?? 0),
+    date: jsonDate(parsed.date),
+    category_suggestion: categorize ? jsonCategory(parsed.category_suggestion) : "other",
     ...(categorize ? {} : { category_skipped: true }),
-    items: Array.isArray(parsed.items) ? parsed.items : [],
-    payment_method: parsed.payment_method ?? undefined,
-    tax_amount: typeof parsed.tax_amount === "number" ? parsed.tax_amount : undefined,
-    subtotal: typeof parsed.subtotal === "number" ? parsed.subtotal : undefined,
-    confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
-    raw_text: parsed.raw_text ?? undefined,
+    items: items
+      .filter((item): item is ModelJson => !!item && typeof item === "object")
+      .map(item => ({ description: jsonString(item.description, 200) ?? "", amount: jsonNumber(item.amount) ?? 0 }))
+      .slice(0, 200),
+    payment_method: jsonString(parsed.payment_method, 50) ?? undefined,
+    tax_amount: jsonNumber(parsed.tax_amount) ?? undefined,
+    subtotal: jsonNumber(parsed.subtotal) ?? undefined,
+    confidence: confidence === null ? 0.5 : Math.min(1, Math.max(0, confidence)),
+    raw_text: jsonString(parsed.raw_text, 20_000) ?? undefined,
   };
 }

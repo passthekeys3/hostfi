@@ -3,7 +3,7 @@
 import { entryErrorMessage } from "@/lib/property-status";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses, ALL_EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/expense-categories";
-import { formatCurrency, formatDate, cn, getStatusColor } from "@/lib/utils";
+import { formatCurrency, formatDate, cn, getStatusColor, displayBillStatus, todayDateInput } from "@/lib/utils";
 import { Receipt, Plus, X, Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useDashboardData } from "@/hooks/useDashboardData";
@@ -35,6 +35,8 @@ export default function ExpensesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedProperty, setSelectedProperty] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
+  // Read once; a pending bill past its due date shows as overdue.
+  const [today] = useState(() => todayDateInput());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,6 +55,7 @@ export default function ExpensesPage() {
 
   // Reset to page 1 when filters/search change
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- go back to page 1 when filters, search or sort change
     setCurrentPage(1);
   }, [searchQuery, selectedCategory, selectedProperty, selectedStatus, sortColumn, sortDirection]);
 
@@ -146,7 +149,7 @@ export default function ExpensesPage() {
     let result = expenses.filter((exp) => {
       if (selectedCategory !== "all" && exp.category !== selectedCategory) return false;
       if (selectedProperty !== "all" && exp.property_id !== selectedProperty) return false;
-      if (selectedStatus !== "all" && exp.status !== selectedStatus) return false;
+      if (selectedStatus !== "all" && displayBillStatus(exp, today) !== selectedStatus) return false;
       return true;
     });
 
@@ -191,10 +194,10 @@ export default function ExpensesPage() {
     const paginatedExpenses = result.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
     return { paginatedExpenses, totalFilteredCount, totalPages };
-  }, [expenses, selectedCategory, selectedProperty, selectedStatus, searchQuery, sortColumn, sortDirection, currentPage]);
+  }, [expenses, selectedCategory, selectedProperty, selectedStatus, today, searchQuery, sortColumn, sortDirection, currentPage]);
 
   // Sort indicator component
-  const SortIndicator = ({ column }: { column: SortColumn }) => {
+  const renderSortIndicator = (column: SortColumn) => {
     if (sortColumn !== column) return null;
     return sortDirection === 'asc' 
       ? <ChevronUp className="w-3 h-3 inline-block ml-1" />
@@ -202,7 +205,7 @@ export default function ExpensesPage() {
   };
 
   // Sortable header component
-  const SortableHeader = ({ column, children, align = 'left' }: { column: SortColumn; children: React.ReactNode; align?: 'left' | 'right' }) => (
+  const renderSortableHeader = (column: SortColumn, children: React.ReactNode, align: 'left' | 'right' = 'left') => (
     <th 
       onClick={() => handleSort(column)}
       className={cn(
@@ -211,7 +214,7 @@ export default function ExpensesPage() {
       )}
     >
       {children}
-      <SortIndicator column={column} />
+      {renderSortIndicator(column)}
     </th>
   );
 
@@ -330,10 +333,10 @@ export default function ExpensesPage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-gray-200">
-                  <SortableHeader column="vendor">Expense</SortableHeader>
+                  {renderSortableHeader('vendor', 'Expense')}
                   <th className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Property</th>
-                  <SortableHeader column="amount" align="right">Amount</SortableHeader>
-                  <SortableHeader column="date">Date</SortableHeader>
+                  {renderSortableHeader('amount', 'Amount', 'right')}
+                  {renderSortableHeader('date', 'Date')}
                   <th className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-5 py-3 bg-gray-50/80">Status</th>
                 </tr>
               </thead>
@@ -361,7 +364,7 @@ export default function ExpensesPage() {
                       <td className="px-5 py-3 text-right font-semibold text-sm tabular-nums">{formatCurrency(expense.amount)}</td>
                       <td className="px-5 py-3 text-sm text-muted-foreground">{formatDate(expense.date)}</td>
                       <td className="px-5 py-3">
-                        <span className={cn("inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-full capitalize", getStatusColor(expense.status))}>{expense.status}</span>
+                        <span className={cn("inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-full capitalize", getStatusColor(displayBillStatus(expense, today)))}>{displayBillStatus(expense, today)}</span>
                       </td>
                     </tr>
                   );
@@ -390,7 +393,7 @@ export default function ExpensesPage() {
                     <ReceiptIconButton path={expense.receipt_url} className="shrink-0" />
                     <div className="text-right shrink-0 pl-2">
                       <p className="font-semibold text-sm tabular-nums">{formatCurrency(expense.amount)}</p>
-                      <span className={cn("inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full capitalize mt-1", getStatusColor(expense.status))}>{expense.status}</span>
+                      <span className={cn("inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full capitalize mt-1", getStatusColor(displayBillStatus(expense, today)))}>{displayBillStatus(expense, today)}</span>
                     </div>
                   </div>
                 </div>

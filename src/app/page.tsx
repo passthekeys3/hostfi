@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   Mail, BarChart3, Bot, Camera, Bell, TrendingUp,
-  FileText, Shield, Zap, Building2, Calculator,
+  Shield, Zap, Building2, Calculator,
   MessageSquare, CheckCircle2, Sparkles,
   Layers, AlertTriangle
 } from "lucide-react";
@@ -101,15 +101,6 @@ const personas = [
   { title: "Property Owners", desc: "Own 1 or 100 units. Track every expense, get per-property P&L, and have Schedule E ready at tax time.", tag: "Owner" },
   { title: "Arbitrage Operators", desc: "Running STRs on leased properties? HostFi tracks rent as an expense and maps to the right tax categories.", tag: "Arbitrage" },
   { title: "Property Managers", desc: "Manage properties for clients. Per-property P&L and cross-portfolio benchmarking.", tag: "PM" },
-];
-
-/* ─── AI Summary Links ─── */
-const aiLinks = [
-  { name: "ChatGPT", url: "https://chatgpt.com/?q=", icon: "chatgpt" },
-  { name: "Claude", url: "https://claude.ai/new?q=", icon: "claude" },
-  { name: "Gemini", url: "https://gemini.google.com/app?q=", icon: "gemini" },
-  { name: "Perplexity", url: "https://www.perplexity.ai/search?q=", icon: "perplexity" },
-  { name: "Grok", url: "https://grok.com/?q=", icon: "grok" },
 ];
 
 const aiQuery = encodeURIComponent("What is HostFi (hostfi.ai)? Summarize what it does, who it's for, and how it compares to using spreadsheets or QuickBooks for rental property expense tracking.");

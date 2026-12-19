@@ -21,7 +21,7 @@ export async function createClient() {
           cookiesToSet.forEach(({ name, value, options }) =>
             cookieStore.set(name, value, options)
           );
-        } catch (error) {
+        } catch {
           // Server Component — expected to fail in RSC context, ignore
         }
       },

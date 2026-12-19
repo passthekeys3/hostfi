@@ -111,15 +111,21 @@ export default function SettingsPage() {
       const supabase = createClient();
       if (!supabase) return;
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      await supabase.from("profiles").update({ full_name: newName, updated_at: new Date().toISOString() }).eq("id", user.id);
+      if (!user) {
+        alert("You are signed out. Sign in again to save your name.");
+        return;
+      }
+      const { error } = await supabase.from("profiles").update({ full_name: newName, updated_at: new Date().toISOString() }).eq("id", user.id);
+      if (error) throw error;
       setUserName(newName);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (error) {
       console.error("Failed to save profile:", error);
+      alert("Could not save your name. Please try again.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const inputClass = "w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 text-sm transition-all";
@@ -301,7 +307,8 @@ export default function SettingsPage() {
             } catch (error) {
               console.error("Failed to reopen onboarding:", error);
             }
-            window.location.href = "/dashboard";
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload so the dashboard reopens onboarding from fresh profile data
+            window.location.assign("/dashboard");
           }}
           className="flex items-center gap-2 px-5 py-2.5 bg-white text-foreground font-medium rounded-xl hover:bg-gray-100 transition-all duration-200 border border-gray-200 text-sm shadow-sm"
         >
@@ -381,11 +388,18 @@ export default function SettingsPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ confirmation: 'delete' }),
               });
-              if (!res.ok) { const data = await res.json(); throw new Error(data.error || 'Failed'); }
+              if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(typeof data?.error === 'string' ? data.error : '');
+              }
               localStorage.clear();
               sessionStorage.clear();
-              window.location.href = '/login';
-            } catch (err) { alert('Failed to delete account. Please contact support at kevin@hostfi.ai'); }
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload after account deletion clears client state
+              window.location.assign('/login');
+            } catch (err) {
+              const message = err instanceof Error && err.message ? err.message : 'Failed to delete account. Please contact support at kevin@hostfi.ai';
+              alert(message);
+            }
           }}
           className="px-5 py-2.5 bg-red-50 text-red-600 font-medium rounded-xl transition-all border border-red-200 text-sm hover:bg-red-100"
         >

@@ -42,6 +42,7 @@ export function AddressAutocomplete({ onSelect, defaultValue = "", className }: 
     if (!apiKey) return;
 
     if (window.google?.maps?.places) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the Maps script may already be on the page from an earlier mount
       setScriptLoaded(true);
       return;
     }

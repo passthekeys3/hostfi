@@ -156,3 +156,20 @@ describe("1099-NEC rollup", () => {
     });
   });
 });
+
+describe("1099-NEC utility bills", () => {
+  it("leaves expenses in the utility category out of the reportable total", () => {
+    const rollup = rollupVendors(
+      [
+        { vendor: "City Power & Light", amount: 2400, date: "2026-03-01", status: "paid", category: "utility" },
+        { vendor: "City Power & Light", amount: 300, date: "2026-04-01", status: "paid", category: "utility" },
+      ],
+      [],
+      2026
+    );
+    expect(rollup.rows[0].status).toBe("category_excluded");
+    expect(rollup.rows[0].amount).toBe(0);
+    expect(rollup.rows[0].excludedAmount).toBe(2700);
+    expect(vendorsMissingW9(rollup)).toEqual([]);
+  });
+});

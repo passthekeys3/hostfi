@@ -21,6 +21,7 @@ export default function AskPage() {
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const nextMessageId = useRef(0);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -34,7 +35,7 @@ export default function AskPage() {
     if (!question.trim() || loading) return;
 
     const userMsg: Message = {
-      id: `user-${Date.now()}`,
+      id: `user-${++nextMessageId.current}`,
       role: "user",
       content: question.trim(),
       timestamp: new Date(),
@@ -54,7 +55,7 @@ export default function AskPage() {
       const data = await res.json();
 
       const assistantMsg: Message = {
-        id: `assistant-${Date.now()}`,
+        id: `assistant-${++nextMessageId.current}`,
         role: "assistant",
         content: data.answer || data.error || "Something went wrong.",
         timestamp: new Date(),
@@ -67,7 +68,7 @@ export default function AskPage() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `error-${Date.now()}`,
+          id: `error-${++nextMessageId.current}`,
           role: "assistant",
           content: "Failed to reach the server. Please try again.",
           timestamp: new Date(),

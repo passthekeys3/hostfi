@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { recentReportMonths } from "@/lib/data";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, isCashExpense } from "@/lib/expense-categories";
+import { getCategoryConfig, isCashExpense } from "@/lib/expense-categories";
 import type { MonthlyReportData, PropertySummary, ReportInsight, ReportAnomaly, Expense, Property } from "@/lib/types";
 import { cn, formatCurrency, parseDateOnly } from "@/lib/utils";
 import { annualSpendProjection } from "@/lib/report-projection";
@@ -175,8 +175,11 @@ export default function ReportsPage() {
     });
   }, [expenses]);
   
-  const [selectedMonth, setSelectedMonth] = useState(months[0]?.key || '');
-  
+  const [pickedMonth, setSelectedMonth] = useState('');
+  // The month list changes once data loads, so fall back to the newest month in
+  // the list whenever the picked month isn't in it (or nothing is picked yet).
+  const selectedMonth = months.some(m => m.key === pickedMonth) ? pickedMonth : (months[0]?.key || '');
+
   const report = useMemo(() => {
     if (!selectedMonth) return null;
     return generateMonthlyReport(selectedMonth, expenses, properties);
@@ -214,6 +217,15 @@ export default function ReportsPage() {
     }
   };
   const emailLabel = { idle: 'Email report', sending: 'Sending...', sent: 'Sent to your email', error: 'Try again' }[emailState];
+
+  if (loading) {
+    return (
+      <div className="space-y-8 animate-pulse">
+        <div className="h-8 w-48 bg-gray-200 rounded-lg" />
+        <div className="h-64 bg-gray-100 rounded-2xl" />
+      </div>
+    );
+  }
 
   if (!report) {
     return (

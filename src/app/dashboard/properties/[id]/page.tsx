@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { notFound } from "next/navigation";
 import { EXPENSE_CATEGORY_CONFIG, isCashExpense } from "@/lib/expense-categories";
 import { cn, getPropertyTypeLabel, formatCurrency, plural } from "@/lib/utils";
-import { MapPin, Plus, Bed, Bath, Ruler, Building2, Landmark, Mail, TrendingUp, DollarSign, Calendar, Pencil, X, Trash2 } from "lucide-react";
+import { MapPin, Plus, Bed, Bath, Ruler, Landmark, Mail, TrendingUp, DollarSign, Pencil, X, Trash2 } from "lucide-react";
 import { PropertyExportBar } from "@/components/property-export-bar";
 import { useDashboardData } from "@/hooks/useDashboardData";
 
@@ -77,12 +77,14 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
         .reduce((sum, e) => sum + e.amount, 0);
       spendData.push(Math.round(monthTotal * 100) / 100);
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- month labels use the client clock, to avoid a server/client mismatch
     setMonthlySpend({ months: monthLabels, data: spendData, max: Math.max(...spendData, 1) });
   }, [property, cashExpenses]);
 
   // Populate edit form when property loads or modal opens
   useEffect(() => {
     if (property && showEditModal) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- fills the edit form when the modal opens
       setEditName(property.name);
       setEditType(property.property_type);
       setEditAddress(property.address_line1);
@@ -118,7 +120,6 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   const totalExpenses = cashExpenses.reduce((sum, e) => sum + e.amount, 0);
   const totalRevenue = propertyRevenue.reduce((sum, r) => sum + (r.amount ?? 0), 0);
   const totalNetRevenue = propertyRevenue.reduce((sum, r) => sum + (r.payout_amount ?? r.amount ?? 0), 0);
-  const totalFees = propertyRevenue.reduce((sum, r) => sum + (r.platform_fee ?? 0), 0);
   const netProfit = totalNetRevenue - totalExpenses;
   const { months, data: spendData, max: maxSpend } = monthlySpend;
   const topCategories = Object.entries(expensesByCategory).sort(([, a], [, b]) => b - a).slice(0, 3);

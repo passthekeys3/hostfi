@@ -8,9 +8,8 @@ import {
 type TooltipValue = number | string | readonly (number | string)[] | undefined;
 type TooltipName = string | number | undefined;
 import {
-  type MonthlyBill, type UtilityType, type MonthlyRevenue,
-  UTILITY_LABELS, ALL_EXPENSE_TYPES, PLATFORM_LABELS,
-  getMonthlyTotals, getUtilityBreakdown, getMoMComparison, getPropertyTable,
+  type MonthlyBill, type MonthlyRevenue,
+  UTILITY_LABELS, ALL_EXPENSE_TYPES, getMonthlyTotals, getUtilityBreakdown, getMoMComparison, getPropertyTable,
   getRevenueByPlatform, getRevenueVsExpenses,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -49,11 +48,11 @@ function ChartCard({ title, titleClassName = "mb-6", children }: { title: string
   );
 }
 
-function DonutBreakdown({ chartData, total, gradientPrefix, itemKey }: {
-  chartData: { name: string; value: number; color: string }[];
+function DonutBreakdown<T extends { name: string; value: number; color: string }>({ chartData, total, gradientPrefix, itemKey }: {
+  chartData: T[];
   total: number;
   gradientPrefix: string;
-  itemKey: (item: any) => string;
+  itemKey: (item: T) => string;
 }) {
   return (
     <>

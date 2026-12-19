@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { StatCard } from "@/components/stat-card";
 import { getCategoryConfig, getCategoryColorClasses, isCashExpense } from "@/lib/expense-categories";
-import { formatCurrency, formatDate, cn, getStatusColor } from "@/lib/utils";
+import { formatCurrency, formatDate, cn, getStatusColor, todayDateInput, displayBillStatus } from "@/lib/utils";
 import { DollarSign, Building2, Receipt, Plus, Search, CheckCircle2, ArrowRight, Sparkles, Link2, Wallet, TrendingUp } from "lucide-react";
 import { AnomalySummary } from "@/components/anomaly-summary";
 import { OnboardingGate } from "@/components/onboarding-gate";
@@ -149,15 +149,17 @@ export default function DashboardPage() {
   useEffect(() => {
     const dismissed = localStorage.getItem('hostfi-welcome-dismissed');
     if (dismissed === 'true') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads a localStorage flag, which exists only in the browser
       setWelcomeDismissed(true);
     }
   }, []);
 
   // Current month filter for "Monthly spend" card (must be before early returns)
-  const [currentMonthStr, setCurrentMonthStr] = useState<string>('');
+  const [todayStr, setTodayStr] = useState<string>('');
+  const currentMonthStr = todayStr.slice(0, 7);
   useEffect(() => {
-    const now = new Date();
-    setCurrentMonthStr(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- today is read on the client only, to avoid a server/client mismatch
+    setTodayStr(todayDateInput());
   }, []);
 
   const handleDismissWelcome = () => {
@@ -227,8 +229,8 @@ export default function DashboardPage() {
   const currentMonthRevenue = currentMonthStr ? revenue.filter((r) => (r.date || r.payout_date)?.startsWith(currentMonthStr)) : [];
   const totalRevenue = currentMonthRevenue.reduce((sum, r) => sum + (r.payout_amount ?? r.amount ?? 0), 0);
   const netProfit = totalRevenue - totalSpend;
-  const pendingExpenses = expenses.filter((e) => e.status === 'pending' && isCashExpense(e));
-  const overdueExpenses = expenses.filter((e) => e.status === 'overdue' && isCashExpense(e));
+  const overdueExpenses = expenses.filter((e) => isCashExpense(e) && displayBillStatus(e, todayStr) === 'overdue');
+  const pendingExpenses = expenses.filter((e) => isCashExpense(e) && displayBillStatus(e, todayStr) === 'pending');
   const recentExpenses = [...expenses].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5);
 
   const anomalyCount = anomalies.length;
@@ -400,9 +402,9 @@ export default function DashboardPage() {
                     <td className="px-5 py-3">
                       <span className={cn(
                         "inline-flex items-center text-[11px] font-medium px-2.5 py-1 rounded-full capitalize transition-colors",
-                        getStatusColor(expense.status)
+                        getStatusColor(displayBillStatus(expense, todayStr))
                       )}>
-                        {expense.status}
+                        {displayBillStatus(expense, todayStr)}
                       </span>
                     </td>
                   </tr>
@@ -440,9 +442,9 @@ export default function DashboardPage() {
                     <p className="font-semibold text-sm tabular-nums">{formatCurrency(expense.amount)}</p>
                     <span className={cn(
                       "inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full capitalize mt-1",
-                      getStatusColor(expense.status)
+                      getStatusColor(displayBillStatus(expense, todayStr))
                     )}>
-                      {expense.status}
+                      {displayBillStatus(expense, todayStr)}
                     </span>
                   </div>
                 </div>

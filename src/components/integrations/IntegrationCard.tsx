@@ -16,7 +16,7 @@ interface IntegrationCardProps {
   actions?: ReactNode;
 }
 
-export function IntegrationCard({ integration, status, onConnect, onDisconnect, actions }: IntegrationCardProps) {
+export function IntegrationCard({ integration, status, onConnect, actions }: IntegrationCardProps) {
   const isConnected = status === "connected";
   const isComingSoon = status === "coming_soon";
   const [imgError, setImgError] = useState(false);

@@ -70,12 +70,14 @@ function IntegrationsPageContent() {
   const [sheetsSyncing, setSheetsSyncing] = useState(false);
   const [sheetsSyncSuccess, setSheetsSyncSuccess] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [openModal, setOpenModal] = useState<string | null>(null);
 
   // Check URL params for OAuth redirect results
   const searchParams = useSearchParams();
   useEffect(() => {
     const connectedParams = searchParams.getAll("connected");
     if (connectedParams.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- applies the OAuth redirect result from the URL once
       setConnectedIds(prev => {
         const next = new Set(prev);
         connectedParams.forEach(id => next.add(id));
@@ -155,9 +157,9 @@ function IntegrationsPageContent() {
     }
   }, [searchParams]);
 
-  // Load existing connections from Supabase on mount
-  useEffect(() => {
-    async function loadConnections() {
+  // Load connections from Supabase. Also re-run after a PMS modal closes, since
+  // connecting or disconnecting there changes integration_connections directly.
+  const loadConnections = useCallback(async () => {
       try {
         const { createClient } = await import("@/lib/supabase/client");
         const supabase = createClient();
@@ -169,7 +171,7 @@ function IntegrationsPageContent() {
           .select("provider, metadata")
           .eq("user_id", user.id)
           .eq("active", true);
-        if (data && data.length > 0) {
+        if (data) {
           setConnectedIds(new Set(data.map((c: { provider: string }) => c.provider)));
           // Extract Google Sheets URL
           const sheetsConn = data.find((c: { provider: string }) => c.provider === "google_sheets");
@@ -186,9 +188,17 @@ function IntegrationsPageContent() {
       } catch (error) {
         console.error("Failed to load integration connections:", error);
       }
-    }
-    loadConnections();
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads server state once on mount
+    loadConnections();
+  }, [loadConnections]);
+
+  const closePmsModal = useCallback(() => {
+    setOpenModal(null);
+    loadConnections();
+  }, [loadConnections]);
 
   // Handle Google Sheets sync all
   const handleSheetsSyncAll = useCallback(async () => {
@@ -241,7 +251,6 @@ function IntegrationsPageContent() {
   }, []);
 
   // Modal states
-  const [openModal, setOpenModal] = useState<string | null>(null);
 
   const handleConnect = (id: string) => {
     const hasModal = ["xero", "slack", "google_sheets", "zapier", "google_drive", "make", "email_smtp", "plaid", "guesty", "hostaway", "ownerrez", "hospitable", "hospitable_connect", "lodgify"].includes(id);
@@ -362,12 +371,12 @@ function IntegrationsPageContent() {
       {openModal === "make" && <MakeModal onClose={handleModalClose("make")} />}
       {openModal === "email_smtp" && <EmailAlertsModal onClose={handleModalClose("email_smtp")} />}
       {openModal === "plaid" && <PlaidModal onClose={handleModalClose("plaid")} onConnected={() => setConnectedIds(prev => new Set(prev).add("plaid"))} />}
-      {openModal === "guesty" && <PMSModal provider="guesty" open={true} onClose={() => setOpenModal(null)} />}
-      {openModal === "hostaway" && <PMSModal provider="hostaway" open={true} onClose={() => setOpenModal(null)} />}
-      {openModal === "ownerrez" && <PMSModal provider="ownerrez" open={true} onClose={() => setOpenModal(null)} />}
-      {openModal === "hospitable" && <PMSModal provider="hospitable" open={true} onClose={() => setOpenModal(null)} />}
-      {openModal === "hospitable_connect" && <PMSModal provider="hospitable_connect" open={true} onClose={() => setOpenModal(null)} />}
-      {openModal === "lodgify" && <PMSModal provider="lodgify" open={true} onClose={() => setOpenModal(null)} />}
+      {openModal === "guesty" && <PMSModal provider="guesty" open={true} onClose={closePmsModal} />}
+      {openModal === "hostaway" && <PMSModal provider="hostaway" open={true} onClose={closePmsModal} />}
+      {openModal === "ownerrez" && <PMSModal provider="ownerrez" open={true} onClose={closePmsModal} />}
+      {openModal === "hospitable" && <PMSModal provider="hospitable" open={true} onClose={closePmsModal} />}
+      {openModal === "hospitable_connect" && <PMSModal provider="hospitable_connect" open={true} onClose={closePmsModal} />}
+      {openModal === "lodgify" && <PMSModal provider="lodgify" open={true} onClose={closePmsModal} />}
       {/* Note: modals call onClose() without didConnect=true, so closing a modal
           does NOT mark the integration as connected. In production, the OAuth
           callback or API verification will call onClose with didConnect=true. */}

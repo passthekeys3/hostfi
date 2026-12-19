@@ -2,10 +2,9 @@
 
 import { useState, useId, useEffect, useCallback } from "react";
 import Image from "next/image";
-import { Check, X, ExternalLink, Shield, Unlink, RefreshCw, Hash, Loader2 } from "lucide-react";
+import { Check, X, ExternalLink, Shield, Unlink, RefreshCw, Loader2 } from "lucide-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import type { ModalProps } from "./types";
-import { cn } from "@/lib/utils";
 
 interface SlackModalProps extends ModalProps {
   isConnected?: boolean;
@@ -28,7 +27,6 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
   const [step, setStep] = useState<"intro" | "channels" | "notifications" | "success" | "connected">(
     initialConnected ? "connected" : "intro"
   );
-  const [initialLoadDone, setInitialLoadDone] = useState(false);
   const [saving, setSaving] = useState(false);
   const [channels, setChannels] = useState<SlackChannel[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(false);
@@ -78,14 +76,11 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
             // If connected but no channels configured yet, go straight to channel setup
             if (!data.metadata.expense_channel_id) {
               setStep("channels");
-              setInitialLoadDone(true);
               return;
             }
           }
-          setInitialLoadDone(true);
         } catch (error) {
           console.error('Failed to load Slack connection:', error);
-          setInitialLoadDone(true);
         }
       })();
     }
@@ -113,6 +108,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
   // Auto-load channels when entering channels step
   useEffect(() => {
     if (step === "channels" && channels.length === 0 && !loadingChannels) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads channels on entering the channels step
       loadChannels();
     }
   }, [step, channels.length, loadingChannels, loadChannels]);

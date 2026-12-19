@@ -154,9 +154,6 @@ export async function POST(request: NextRequest) {
           page++;
         }
 
-        // Log raw first booking for field name debugging
-        const debugRawBooking = allBookings.length > 0 ? allBookings[0] : null;
-
         let imported = 0, skipped = 0;
         const skipReasons: Record<string, number> = {};
         for (const booking of allBookings) {

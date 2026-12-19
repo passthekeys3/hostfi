@@ -9,7 +9,7 @@ import { useDashboardData } from "@/hooks/useDashboardData";
 import { formatCurrency, formatDate, todayDateInput } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { EMAIL_NOT_PARSED_NOTICE } from "@/lib/ai-limit-messages";
-import { isInactiveProperty, selectableProperties } from "@/lib/property-status";
+import { entryErrorMessage, isInactiveProperty, selectableProperties } from "@/lib/property-status";
 import {
   Flame, Droplets, Zap, Wifi, Trash2, Home, Shield, HelpCircle,
   Check, X, Pencil, ChevronDown, ChevronUp, Mail, Clock, MapPin,
@@ -120,11 +120,13 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
   
   // Sync assignedProperty when item changes from parent
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follow the parent's property match when it changes
     setAssignedProperty(item.match.property_id);
   }, [item.match.property_id]);
   
   // Calculate relative time on client only to avoid hydration issues
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- relative time is computed on the client only, to avoid a server/client mismatch
     setRelativeTime(getRelativeTime(item.received_at));
     // Update every minute for freshness
     const interval = setInterval(() => {
@@ -648,14 +650,23 @@ export default function InboxPage() {
   );
   const processedTotalPages = Math.ceil(processedItems.length / ITEMS_PER_PAGE);
 
-  const persistStatus = useCallback(async (id: string, status: "approved" | "dismissed", item?: InboxItem, propertyId?: string | null) => {
+  /** Saves the review decision. Returns an error message to show, or null when it saved. */
+  const persistStatus = useCallback(async (id: string, status: "approved" | "dismissed", item?: InboxItem, propertyId?: string | null): Promise<string | null> => {
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
-      if (!supabase) return;
+      if (!supabase) return null;
 
       // Update parsed_emails status
-      await supabase.from("parsed_emails").update({ status }).eq("id", id);
+      const { error: statusError } = await supabase.from("parsed_emails").update({ status }).eq("id", id);
+      if (statusError) {
+        console.error("Failed to save bill status:", statusError);
+        return "Could not save this bill. Please try again.";
+      }
+      // If the expense cannot be created, put the bill back in review so it is not lost.
+      const backToReview = async () => {
+        await supabase.from("parsed_emails").update({ status: "pending" }).eq("id", id);
+      };
 
       // If confirming, create an expense
       if (status === "approved" && item) {
@@ -663,9 +674,10 @@ export default function InboxPage() {
         if (propId) {
           const vendorName = item.parsed.provider_name || "Unknown";
           const { data: { user: authUser } } = await supabase.auth.getUser();
-          if (!authUser) { 
-            console.error("Not authenticated — can't create expense"); 
-            return; 
+          if (!authUser) {
+            console.error("Not authenticated — can't create expense");
+            await backToReview();
+            return "You are signed out. Sign in again, then confirm this bill.";
           }
           const { error: insertError } = await supabase.from("expenses").insert({
             user_id: authUser.id,
@@ -680,6 +692,8 @@ export default function InboxPage() {
           });
           if (insertError) {
             console.error("Failed to create expense from confirmed bill:", insertError);
+            await backToReview();
+            return entryErrorMessage(insertError, "Could not add this bill as an expense. It is back in review.");
           } else {
             // Fire-and-forget: sync to Google Sheets
             const prop = allProperties.find(p => p.id === propId);
@@ -698,23 +712,34 @@ export default function InboxPage() {
             }).catch(() => {});
           }
         } else {
-          console.warn("Bill confirmed without property assignment — no expense created for:", id);
+          await backToReview();
+          return "Assign a property before confirming this bill.";
         }
       }
+      return null;
     } catch (err) {
       console.error("Failed to persist status:", err);
+      return "Could not save this bill. Please try again.";
     }
   }, [allProperties]);
 
   const handleConfirm = useCallback((id: string, propertyOverride?: string | null) => {
     const item = items.find((i) => i.id === id);
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: "confirmed" as const } : i)));
-    persistStatus(id, "approved", item, propertyOverride ?? item?.match.property_id);
+    persistStatus(id, "approved", item, propertyOverride ?? item?.match.property_id).then(message => {
+      if (!message) return;
+      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: "pending_review" as const } : i)));
+      alert(message);
+    });
   }, [items, persistStatus]);
 
   const handleReject = useCallback((id: string) => {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: "rejected" as const } : i)));
-    persistStatus(id, "dismissed");
+    persistStatus(id, "dismissed").then(message => {
+      if (!message) return;
+      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: "pending_review" as const } : i)));
+      alert(message);
+    });
   }, [persistStatus]);
 
   const handleUpdate = useCallback((id: string, updates: Partial<InboxItem['parsed']> & { property_id?: string | null }) => {
@@ -743,10 +768,12 @@ export default function InboxPage() {
         if (updates.utility_type !== undefined) dbUpdates.category = updates.utility_type;
         if (updates.due_date !== undefined) dbUpdates.due_date = updates.due_date;
         if (Object.keys(dbUpdates).length > 0) {
-          await supabase.from("parsed_emails").update(dbUpdates).eq("id", id);
+          const { error } = await supabase.from("parsed_emails").update(dbUpdates).eq("id", id);
+          if (error) throw error;
         }
       } catch (error) {
         console.error("Failed to persist edit changes:", error);
+        alert("Could not save your changes to this bill. They show here but may be lost when you reload.");
       }
     })();
   }, []);
@@ -769,11 +796,21 @@ export default function InboxPage() {
   const handleBulkConfirm = useCallback(async () => {
     if (confirmableItems.length === 0) return;
     setBulkConfirming(true);
+    let failed = 0;
+    let firstMessage = "";
     for (const item of confirmableItems) {
       setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status: "confirmed" as const } : i)));
-      await persistStatus(item.id, "approved", item, item.match.property_id);
+      const message = await persistStatus(item.id, "approved", item, item.match.property_id);
+      if (message) {
+        failed += 1;
+        firstMessage ||= message;
+        setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, status: "pending_review" as const } : i)));
+      }
     }
     setBulkConfirming(false);
+    if (failed > 0) {
+      alert(`${failed} bill${failed === 1 ? " was" : "s were"} not confirmed and ${failed === 1 ? "is" : "are"} still in review. ${firstMessage}`);
+    }
   }, [confirmableItems, persistStatus]);
 
   const handleResetItem = useCallback((itemId: string) => {
@@ -783,10 +820,12 @@ export default function InboxPage() {
         const { createClient } = await import("@/lib/supabase/client");
         const supabase = createClient();
         if (supabase) {
-          await supabase.from("parsed_emails").update({ status: "pending" }).eq("id", itemId);
+          const { error } = await supabase.from("parsed_emails").update({ status: "pending" }).eq("id", itemId);
+          if (error) throw error;
         }
       } catch (error) {
         console.error("Failed to reset item status:", error);
+        alert("Could not move this bill back to review. Please try again.");
       }
     })();
   }, []);

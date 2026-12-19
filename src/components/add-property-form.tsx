@@ -142,7 +142,7 @@ export function AddPropertyForm() {
       }
 
       router.push("/dashboard/properties");
-    } catch (err) {
+    } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
     }

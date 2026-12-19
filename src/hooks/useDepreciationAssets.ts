@@ -40,7 +40,10 @@ export function useDepreciationAssets() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the schedules when the hook mounts
     void refresh();
+    // Bumping the counter on unmount makes any load still in flight drop its result.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { seq.current++; };
   }, [refresh]);
 

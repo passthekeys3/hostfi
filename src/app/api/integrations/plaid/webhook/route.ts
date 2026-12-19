@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
-import { importJWK, jwtVerify } from 'jose';
+import { importJWK, jwtVerify, type JWK } from 'jose';
 
 /**
  * POST /api/integrations/plaid/webhook
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
  */
 
 // Cache verification keys by kid (they rotate infrequently)
-const keyCache = new Map<string, { key: any; fetchedAt: number }>();
+const keyCache = new Map<string, { key: JWK; fetchedAt: number }>();
 const KEY_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
 async function fetchVerificationKey(kid: string) {

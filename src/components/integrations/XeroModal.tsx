@@ -2,7 +2,7 @@
 
 import { useState, useId, useCallback } from "react";
 import Image from "next/image";
-import { Check, X, Download, FileSpreadsheet, ChevronRight, ExternalLink, Shield, Info } from "lucide-react";
+import { Check, X, Download, FileSpreadsheet, ChevronRight, Info } from "lucide-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import type { ModalProps } from "./types";
 import { cn } from "@/lib/utils";

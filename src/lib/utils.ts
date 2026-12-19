@@ -78,3 +78,16 @@ export function getPropertyTypeLabel(type: string): string {
     default: return type;
   }
 }
+
+/**
+ * The status to show for a bill. Nothing stores "overdue" automatically, so a pending bill whose
+ * due date is before today shows as overdue, the same rule the alerts use. `today` is YYYY-MM-DD;
+ * when it is empty (not read on the client yet) the stored status is returned.
+ */
+export function displayBillStatus(
+  bill: { status: string; due_date?: string | null },
+  today: string
+): string {
+  if (bill.status === 'pending' && today && bill.due_date && bill.due_date < today) return 'overdue';
+  return bill.status;
+}
