@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import {
-  DollarSign, Building2, Receipt, Mail, Bot, CheckCircle2,
+  DollarSign, Building2, Mail, Bot, CheckCircle2,
   ChevronRight, Zap, AlertTriangle, TrendingUp, PieChart,
   ArrowUpRight, ArrowDownRight, X
 } from "lucide-react";

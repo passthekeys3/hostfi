@@ -2,9 +2,9 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { 
-  DollarSign, TrendingUp, Calendar, Upload, Plus, Building2, 
+  DollarSign, TrendingUp, Upload, Plus, Building2, 
   ArrowUpRight, ArrowDownRight, FileSpreadsheet, X,
-  Filter, Download, Check, Loader2, AlertCircle, Lock, Search,
+  Download, Check, Loader2, AlertCircle, Lock, Search,
   ChevronUp, ChevronDown, ChevronLeft, ChevronRight
 } from "lucide-react";
 import { cn, formatCurrency, formatDate, plural } from "@/lib/utils";

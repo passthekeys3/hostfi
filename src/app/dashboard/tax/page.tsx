@@ -21,7 +21,7 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useDepreciationAssets } from "@/hooks/useDepreciationAssets";
 import { useMileageTrips } from "@/hooks/useMileageTrips";
 import { buildScheduleESummaries } from "@/lib/schedule-e";
-import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses } from "@/lib/expense-categories";
+import { getCategoryConfig, getCategoryColorClasses } from "@/lib/expense-categories";
 import { 
   getPropertyTypeLabel,
   type PropertyTaxSummary,

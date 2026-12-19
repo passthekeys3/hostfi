@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { Sidebar } from "@/components/sidebar";
 import { DashboardDataProvider } from "@/hooks/useDashboardData";
 

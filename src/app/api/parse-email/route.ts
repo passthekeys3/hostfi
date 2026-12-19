@@ -1,4 +1,3 @@
-import { NextRequest } from 'next/server';
 
 /**
  * POST /api/parse-email

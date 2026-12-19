@@ -9,6 +9,7 @@ import { replyControls, SONNET_MODEL } from '@/lib/ai-models';
 import { recordAiUsage } from '@/lib/ai-usage';
 import { AI_LIMIT_UNAVAILABLE_MESSAGE, askLimitMessage, claimMonthlyUse, releaseAiClaim } from '@/lib/ai-limits';
 import { getServiceClient } from '@/lib/supabase/service';
+import { askAnswerFromMessage } from '@/lib/ask-answer';
 
 const client = new Anthropic();
 
@@ -151,8 +152,11 @@ ${context}`,
 
     await recordAiUsage({ userId: auth.userId, feature: 'ask', claimId }, SONNET_MODEL, message.usage);
 
-    const textBlock = message.content.find(b => b.type === 'text');
-    const answer = textBlock ? textBlock.text : 'Unable to generate a response.';
+    const { answer, refused } = askAnswerFromMessage(message);
+    if (refused) {
+      const details = (message as { stop_details?: unknown }).stop_details;
+      console.warn('Ask AI: model declined the question', details ?? '');
+    }
 
     return NextResponse.json({ answer });
   } catch (error: unknown) {

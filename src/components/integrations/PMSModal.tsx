@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useId } from "react";
 import Image from "next/image";
-import { X, Check, RefreshCw, Loader2, AlertCircle, Building2, Calendar, ChevronRight, Unlink } from "lucide-react";
+import { X, Check, RefreshCw, Loader2, AlertCircle, Building2, Calendar, Unlink } from "lucide-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 
 interface PMSConfig {

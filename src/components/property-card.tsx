@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Property } from "@/lib/types";
-import { cn, getPropertyTypeLabel, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { Building2, MapPin, Home, Hotel, KeyRound } from "lucide-react";
 
 interface PropertyCardProps {
@@ -17,7 +17,7 @@ const propertyTypeConfig = {
   arbitrage: { label: 'Arbitrage', color: 'bg-amber-50 text-amber-700 ring-amber-200/60', icon: KeyRound },
 };
 
-export function PropertyCard({ property, monthlySpend = 0, monthlyRevenue = 0, billCount = 0 }: PropertyCardProps) {
+export function PropertyCard({ property, monthlySpend = 0, monthlyRevenue = 0 }: PropertyCardProps) {
   const typeConfig = propertyTypeConfig[property.property_type] || propertyTypeConfig.ltr;
   const TypeIcon = typeConfig.icon;
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { sendSlackMessage, buildWeeklyDigestBlocks, buildAlertBlocks } from '@/lib/integrations/slack';
+import { buildWeeklyDigestBlocks } from '@/lib/integrations/slack';
 import { readCredentials } from '@/lib/crypto';
 import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
@@ -164,8 +164,8 @@ export async function POST(request: NextRequest) {
 async function handleSpending(
   supabase: Supabase,
   connection: { token: string; userId: string },
-  channelId: string,
-  slackUserId: string
+  _channelId: string,
+  _slackUserId: string
 ) {
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import {
   Clock, AlertTriangle, TrendingUp, FileQuestion, Sparkles,
   Eye, X, ExternalLink, Bell, Settings2, Search, ChevronDown, ChevronUp,
-  Lightbulb, Calendar, Check, CheckCheck,
+  Lightbulb, Calendar, CheckCheck,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -51,7 +51,7 @@ export default function AlertsPage() {
 
 function AlertsPageContent() {
   const searchParams = useSearchParams();
-  const { anomalies: dashboardAnomalies, properties, refresh } = useDashboardData();
+  const { anomalies: dashboardAnomalies, properties } = useDashboardData();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyResult[]>([]);
   const initialFilter = (searchParams.get('filter') as ExtendedFilter) || 'all';
@@ -140,7 +140,7 @@ function AlertsPageContent() {
     setAnomalies(prev => prev.map(a => ({ ...a, status: 'acknowledged' as const })));
   }
 
-  function viewBill(billId: string) {
+  function viewBill() {
     router.push(`/dashboard/expenses`);
   }
 
@@ -472,7 +472,7 @@ function AlertsPageContent() {
                           <div className="flex items-center gap-2 pt-1">
                             {alert.bill_id && (
                               <button
-                                onClick={(e) => { e.stopPropagation(); viewBill(alert.bill_id!); }}
+                                onClick={(e) => { e.stopPropagation(); viewBill(); }}
                                 className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-lg transition-colors"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" /> View Expense

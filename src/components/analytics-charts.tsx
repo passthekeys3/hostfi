@@ -8,9 +8,8 @@ import {
 type TooltipValue = number | string | readonly (number | string)[] | undefined;
 type TooltipName = string | number | undefined;
 import {
-  type MonthlyBill, type UtilityType, type MonthlyRevenue,
-  UTILITY_LABELS, ALL_EXPENSE_TYPES, PLATFORM_LABELS,
-  getMonthlyTotals, getUtilityBreakdown, getMoMComparison, getPropertyTable,
+  type MonthlyBill, type MonthlyRevenue,
+  UTILITY_LABELS, ALL_EXPENSE_TYPES, getMonthlyTotals, getUtilityBreakdown, getMoMComparison, getPropertyTable,
   getRevenueByPlatform, getRevenueVsExpenses,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";

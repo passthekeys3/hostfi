@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, X, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { findDuplicates, type DuplicateGroup } from "@/lib/duplicate-detection";
+import { findDuplicates } from "@/lib/duplicate-detection";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { removeReceiptObject } from "@/lib/receipt-storage";
 

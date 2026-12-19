@@ -108,7 +108,6 @@ export default function AnalyticsPage() {
     
     const expenseMonths = [...new Set(filteredData.map(b => b.month))];
     const revenueMonths = [...new Set(filteredRevenue.map(r => r.month))];
-    const allMonths = [...new Set([...expenseMonths, ...revenueMonths])];
     
     const avgMonthlyExp = expenseMonths.length > 0 ? totalSpend / expenseMonths.length : 0;
     const avgMonthlyRev = revenueMonths.length > 0 ? totalRevenue / revenueMonths.length : 0;

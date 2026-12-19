@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 
 function useInView(threshold = 0.1) {
   const ref = useRef<HTMLDivElement>(null);

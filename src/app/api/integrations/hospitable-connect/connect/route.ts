@@ -26,7 +26,7 @@ function getServiceClient() {
 /**
  * POST - Initialize connection (create customer + auth code)
  */
-export async function POST(request: NextRequest) {
+export async function POST(_request: NextRequest) {
   try {
     const session = await authenticateRequest();
     if (!session.authenticated) {

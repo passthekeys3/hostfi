@@ -1,4 +1,3 @@
-import type { GoogleSheetsConfig, GoogleDriveConfig } from './types';
 
 // Google OAuth configuration
 const GOOGLE_SCOPES = [

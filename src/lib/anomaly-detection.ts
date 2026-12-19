@@ -1,6 +1,6 @@
 // Utility Cost Anomaly Detection Engine
 
-import { type MonthlyBill, type UtilityType, UTILITY_LABELS } from './types';
+import { type MonthlyBill } from './types';
 import { type LucideIcon, TrendingUp, BarChart3, Droplets, DollarSign, Mountain } from 'lucide-react';
 
 export type AnomalyType = 'spike' | 'unusual_pattern' | 'possible_leak' | 'rate_increase' | 'new_high';

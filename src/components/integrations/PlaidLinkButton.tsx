@@ -81,7 +81,7 @@ export function PlaidLinkButton({
 
     const handler = Plaid.create({
       token: linkToken,
-      onSuccess: async (publicToken: string, metadata: Record<string, unknown>) => {
+      onSuccess: async (publicToken: string) => {
         setStatus("exchanging");
         try {
           const exchangeRes = await fetch("/api/integrations/plaid/exchange", {
@@ -116,9 +116,6 @@ export function PlaidLinkButton({
           setStatus("idle");
         }
         handler.destroy();
-      },
-      onEvent: (eventName: string) => {
-        // Could log events for analytics
       },
     });
 

@@ -2,11 +2,11 @@
 
 import { useState, useRef, useCallback } from "react";
 import Link from "next/link";
-import { Upload, FileText, Check, AlertCircle, ChevronRight, Download, ArrowLeft, Info, Table, Loader2 } from "lucide-react";
+import { Upload, FileText, Check, AlertCircle, ChevronRight, Download, ArrowLeft, Table, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/utils";
 import { useDashboardData } from "@/hooks/useDashboardData";
-import { EXPENSE_CATEGORY_CONFIG, type ExpenseCategory } from "@/lib/expense-categories";
+import { EXPENSE_CATEGORY_CONFIG } from "@/lib/expense-categories";
 import { PageHeader } from "@/components/page-header";
 import { matchPropertyByLabel } from "@/lib/property-match";
 import {
