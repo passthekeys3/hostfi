@@ -54,9 +54,14 @@ async function lookupUserByInboundAddress(addressPrefix: string): Promise<{ user
     .eq('inbound_email_prefix', addressPrefix)
     .single();
 
-  if (error || !data) return null;
+  // PGRST116: nobody has this address. Any other error is ours, so ask Postmark to try again.
+  if (error && error.code !== 'PGRST116') throw new InboxSaveError(error.message);
+  if (!data) return null;
   return { userId: data.id, email: data.email, plan: (data.plan || 'free') as Plan };
 }
+
+/** The email isn't stored anywhere yet, so Postmark has to send it again. */
+class InboxSaveError extends Error {}
 
 async function saveToInbox(
   userId: string,
@@ -76,7 +81,7 @@ async function saveToInbox(
 ) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) return;
+  if (!supabaseUrl || !serviceKey) throw new InboxSaveError('database not configured');
 
   const { createClient } = await import('@supabase/supabase-js');
   const supabase = createClient(supabaseUrl, serviceKey);
@@ -95,7 +100,7 @@ async function saveToInbox(
     received_at: source.receivedAt,
   });
   if (error) {
-    throw new Error(`Failed to save inbound email to inbox: ${error.message}`);
+    throw new InboxSaveError(error.message);
   }
 }
 
@@ -154,24 +159,26 @@ export async function POST(req: NextRequest) {
     // all slip under it. Over it, or if the allowance can't be checked, the email is still stored
     // in the inbox but not sent to AI; the user can parse it later from the inbox.
     const claim = await claimMonthlyUse(usageDb, user.userId, user.plan, 'email_parse');
+    const bodyText = (payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '').trim();
+    const storeUnparsed = () => saveToInbox(
+      user.userId,
+      {
+        vendor_name: payload.FromName || payload.From || 'Unknown sender',
+        amount: 0,
+        due_date: null,
+        category_suggestion: 'other',
+        confidence: 0,
+      },
+      {
+        from: payload.From,
+        subject: payload.Subject,
+        receivedAt: normalizeReceivedAt(payload.Date),
+      },
+      { status: 'unparsed', rawText: bodyText.slice(0, MAX_STORED_BODY_CHARS) }
+    );
+
     if (!claim.ok) {
-      const body = payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '';
-      await saveToInbox(
-        user.userId,
-        {
-          vendor_name: payload.FromName || payload.From || 'Unknown sender',
-          amount: 0,
-          due_date: null,
-          category_suggestion: 'other',
-          confidence: 0,
-        },
-        {
-          from: payload.From,
-          subject: payload.Subject,
-          receivedAt: normalizeReceivedAt(payload.Date),
-        },
-        { status: 'unparsed', rawText: body.trim().slice(0, MAX_STORED_BODY_CHARS) }
-      );
+      await storeUnparsed();
       return NextResponse.json({
         status: 'stored_unparsed',
         reason: claim.reason === 'limit' ? 'monthly_limit_reached' : 'limit_check_unavailable',
@@ -200,14 +207,21 @@ export async function POST(req: NextRequest) {
       }
 
       // Fall back to email body text
+      if (!parsed && bodyText.length < 20) {
+        if (!payload.Attachments?.length) return NextResponse.json({ status: 'no_content' }, { status: 200 });
+        // The bill is in an attachment we couldn't read. Keep the email so the host knows it came.
+        await storeUnparsed();
+        return NextResponse.json({ status: 'stored_unparsed', reason: 'unreadable_attachment' });
+      }
       if (!parsed) {
-        const bodyText = payload.TextBody || payload.HtmlBody?.replace(/<[^>]*>/g, ' ') || '';
-        if (bodyText.trim().length < 20) {
-          return NextResponse.json({ status: 'no_content' }, { status: 200 });
-        }
-
         const fullText = `From: ${payload.From}\nSubject: ${payload.Subject}\n\n${bodyText}`;
-        parsed = await parseBillFromText(fullText, parseOptions);
+        try {
+          parsed = await parseBillFromText(fullText, parseOptions);
+        } catch (err) {
+          console.error('Email text parsing failed, storing it unparsed:', err);
+          await storeUnparsed();
+          return NextResponse.json({ status: 'stored_unparsed', reason: 'parse_failed' });
+        }
       }
     } finally {
       // Gives back the reserved parse only if no AI call recorded its usage.
@@ -240,6 +254,9 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error('Inbound email processing error:', err);
+    if (err instanceof InboxSaveError) {
+      return NextResponse.json({ status: 'error', message: 'Not saved' }, { status: 500 });
+    }
     // Return 200 to prevent Postmark retries on our errors
     return NextResponse.json({ status: 'error', message: 'Processing failed' }, { status: 200 });
   }

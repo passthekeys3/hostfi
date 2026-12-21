@@ -340,9 +340,9 @@ describe('POST /api/email/inbound Free email parse limit', () => {
     MessageID: 'm1', Attachments: [], OriginalRecipient: 'host@in.hostfi.ai',
   };
 
-  async function inbound() {
+  async function inbound(overrides = {}) {
     const { POST } = await import('../email/inbound/route');
-    return POST(json('https://hostfi.ai/api/email/inbound', payload));
+    return POST(json('https://hostfi.ai/api/email/inbound', { ...payload, ...overrides }));
   }
 
   it('parses with AI at 4 parses used this month', async () => {
@@ -368,6 +368,24 @@ describe('POST /api/email/inbound Free email parse limit', () => {
     h.parseBillFromText.mockRejectedValue(new Error('AI down'));
     await inbound();
     expect(h.usageDelete).toHaveBeenCalledWith({ id: 101, model: 'pending' });
+  });
+
+  it('keeps a bill that could not be read, so the host can see it', async () => {
+    h.usageCount = 1;
+    h.parseBillFromText.mockRejectedValue(new Error('AI down'));
+    expect(await (await inbound()).json()).toEqual({ status: 'stored_unparsed', reason: 'parse_failed' });
+    expect(h.inboundInsert).toHaveBeenCalledWith(expect.objectContaining({ status: 'unparsed', raw_text: payload.TextBody }));
+
+    h.parseBillFromAttachment.mockRejectedValue(new Error('AI down'));
+    const pdf = { Name: 'b.pdf', Content: 'x', ContentType: 'application/pdf', ContentLength: 1 };
+    const res = await inbound({ TextBody: '', Attachments: [pdf] });
+    expect(await res.json()).toEqual({ status: 'stored_unparsed', reason: 'unreadable_attachment' });
+  });
+
+  it('asks Postmark to send the email again when it could not be saved', async () => {
+    h.usageCount = 1;
+    h.inboundInsert.mockResolvedValue({ error: { message: 'down' } });
+    expect((await inbound()).status).toBe(500);
   });
 
   it.each([[5], [6]])('stores the email unparsed at %i parses used, without calling AI', async (used) => {
