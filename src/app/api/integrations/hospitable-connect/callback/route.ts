@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createClient as createClientBrowser } from '@/lib/supabase/server';
+import { loginUrlFor } from '@/lib/safe-next';
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
     const { data: { user } } = await supabaseBrowser.auth.getUser();
     if (!user) {
       // User not logged in — redirect to login with return URL
-      return NextResponse.redirect(`${appUrl}/login?returnTo=/dashboard/integrations?hospitable_connect=connected`);
+      return NextResponse.redirect(`${appUrl}${loginUrlFor('/dashboard/integrations?hospitable_connect=connected')}`);
     }
 
     // Get service client for DB updates

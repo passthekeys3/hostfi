@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { exchangeGoogleCode, createSpreadsheet, appendRows } from '@/lib/integrations/google';
 import { encryptCredentials } from '@/lib/crypto';
 import { authenticateRequest } from '@/lib/auth';
+import { loginUrlFor } from '@/lib/safe-next';
 
 /**
  * GET /api/integrations/google/callback — Google OAuth callback
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
     } catch {
       // If auth fails, redirect to login
       return NextResponse.redirect(
-        new URL('/login?returnTo=/dashboard/integrations', request.url)
+        new URL(loginUrlFor('/dashboard/integrations'), request.url)
       );
     }
 
