@@ -103,6 +103,15 @@ const REVENUE_PLATFORMS = [
   { pattern: 'pricelabs', platform: 'other' },
 ];
 
+/** An expense further than this from the bank date is a different payment (e.g. last month's). */
+const MAX_MATCH_DAYS = 25;
+
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+function daysApart(a: string, b: string): number {
+  return Math.abs(new Date(a).getTime() - new Date(b).getTime()) / DAY_MS;
+}
+
 // ──────────────────────────────────────────────
 // Utility Functions
 // ──────────────────────────────────────────────
@@ -218,10 +227,15 @@ function matchTransactionToExpense(
     const amountDiff = Math.abs(Math.abs(transaction.amount) - expense.amount) / Math.max(expense.amount, 1);
     if (amountDiff > 0.5) continue;
 
+    if (daysApart(transaction.date, expense.date) > MAX_MATCH_DAYS) continue;
+
     // Calculate scores
     const amountScore = calculateAmountScore(transaction.amount, expense.amount);
     const dateScore = calculateDateScore(transaction.date, expense.date);
     const nameScore = calculateNameSimilarity(merchantName, expense.vendor || expense.description || '');
+
+    // The same amount alone doesn't make it the same payment.
+    if (nameScore === 0 && dateScore < 0.7) continue;
 
     const totalScore = amountScore + dateScore + nameScore;
 
@@ -385,6 +399,24 @@ export interface ProcessingContext {
   defaultPropertyId?: string;
 }
 
+/**
+ * Order a batch so each logged expense is claimed by its own bank transaction: ones with the
+ * same amount within a day of a logged expense go first, then the rest by date.
+ */
+export function orderForMatching(transactions: PlaidTransaction[], expenses: Expense[]): PlaidTransaction[] {
+  const hasOwnExpense = (t: PlaidTransaction) =>
+    expenses.some(e => !e.plaid_transaction_id && e.amount === t.amount && daysApart(t.date, e.date) <= 1);
+  return transactions
+    .map(t => ({ t, rank: hasOwnExpense(t) ? 0 : 1 }))
+    .sort((a, b) => a.rank - b.rank || a.t.date.localeCompare(b.t.date))
+    .map(({ t }) => t);
+}
+
+/**
+ * Work out what to do with one transaction. After saving a match, the caller must set
+ * plaid_transaction_id on that entry of context.existingExpenses: a logged expense stands
+ * for one payment, so it can only be matched once.
+ */
 export function processTransaction(
   transaction: PlaidTransaction,
   context: ProcessingContext
@@ -402,6 +434,22 @@ export function processTransaction(
   );
   if (existing) {
     return { transaction, action: 'skip_duplicate', expense_id: existing.id };
+  }
+
+  // A posted transaction gets a new id. Update the expense imported while it was pending,
+  // so the same charge is not added twice.
+  if (transaction.pending_transaction_id && transaction.amount > 0) {
+    const pendingExpense = context.existingExpenses.find(
+      e => e.plaid_transaction_id === transaction.pending_transaction_id
+    );
+    if (pendingExpense) {
+      return {
+        transaction,
+        action: 'pending_update',
+        expense_id: pendingExpense.id,
+        matched_expense: pendingExpense,
+      };
+    }
   }
 
   // 3. Check if revenue

@@ -9,6 +9,7 @@ import {
   PlaidTransaction,
 } from '@/lib/integrations/plaid';
 import {
+  orderForMatching,
   processTransaction,
   ProcessingContext,
   Expense,
@@ -68,7 +69,7 @@ export async function POST(request: NextRequest) {
         .from('expenses')
         .select('id, user_id, property_id, category, description, vendor, amount, date, plaid_transaction_id, verification_status, source')
         .eq('user_id', auth.userId)
-        .gte('date', getDateAgo(90)) // Last 90 days
+        .gte('date', getDateAgo(120)) // Covers the 90 days Plaid sends first, plus the matching window
         .order('date', { ascending: false }),
       supabase
         .from('plaid_ignored_merchants')
@@ -119,8 +120,7 @@ export async function POST(request: NextRequest) {
         await saveAccountMappings(supabase, auth.userId, accounts, accountMappings);
 
         // Process all transactions
-        const allTransactions = [...added, ...modified];
-        
+        const allTransactions = orderForMatching([...added, ...modified], existingExpenses);
         const context: ProcessingContext = {
           userId: auth.userId,
           existingExpenses,
@@ -148,24 +148,34 @@ export async function POST(request: NextRequest) {
                     verification_status: 'verified',
                   })
                   .eq('id', result.expense_id);
+                if (result.matched_expense) result.matched_expense.plaid_transaction_id = txn.transaction_id;
                 results.matched++;
                 if (result.needs_review) results.needsReview++;
               }
               break;
 
-            case 'pending_update':
-              if (result.expense_id) {
+            case 'pending_update': {
+              const expense = result.matched_expense;
+              if (result.expense_id && expense) {
+                // Bank figures replace our own import. An expense the host logged keeps theirs.
+                const ours = expense.source === 'plaid';
                 await supabase
                   .from('expenses')
                   .update({
                     plaid_transaction_id: txn.transaction_id,
-                    amount: Math.abs(txn.amount),
-                    date: txn.date,
+                    ...(ours && { amount: Math.abs(txn.amount), date: txn.date }),
                   })
                   .eq('id', result.expense_id);
+                await supabase
+                  .from('expenses')
+                  .update({ notes: null })
+                  .eq('id', result.expense_id)
+                  .eq('notes', PENDING_NOTE);
+                expense.plaid_transaction_id = txn.transaction_id;
                 results.matched++;
               }
               break;
+            }
 
             case 'revenue':
               await createRevenue(supabase, auth.userId, txn, result.property_id || defaultPropertyId);
@@ -187,9 +197,25 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        // Handle removed transactions
+        // Handle removed transactions. One that posted was already moved to its new id above, so
+        // what's left here never went through: drop the expense if it was only ever our pending
+        // import, and unlink it if the host logged or changed it.
         if (removed.length > 0) {
           const removedIds = removed.map(r => r.transaction_id);
+          await supabase
+            .from('expenses')
+            .delete()
+            .eq('user_id', auth.userId)
+            .eq('source', 'plaid')
+            .eq('verification_status', 'no_receipt')
+            .eq('notes', PENDING_NOTE)
+            .is('receipt_url', null)
+            .in('plaid_transaction_id', removedIds);
+          await supabase
+            .from('revenue')
+            .delete()
+            .eq('user_id', auth.userId)
+            .in('notes', removedIds.map(revenueNote));
           await supabase
             .from('expenses')
             .update({ plaid_transaction_id: null, verification_status: 'unverified' })
@@ -228,6 +254,12 @@ export async function POST(request: NextRequest) {
 // ──────────────────────────────────────────────
 // Helper Functions
 // ──────────────────────────────────────────────
+
+/** Note on an expense imported while the bank still showed it as pending. */
+const PENDING_NOTE = 'Pending transaction';
+
+/** Note that ties an imported deposit to its bank transaction. */
+const revenueNote = (transactionId: string) => `Imported from Plaid (${transactionId})`;
 
 function getDateAgo(days: number): string {
   const d = new Date();
@@ -278,7 +310,7 @@ async function createExpense(
     status: 'paid',
     plaid_transaction_id: txn.transaction_id,
     verification_status: 'no_receipt',
-    notes: txn.pending ? 'Pending transaction' : null,
+    notes: txn.pending ? PENDING_NOTE : null,
   });
 }
 
@@ -291,13 +323,24 @@ async function createRevenue(
   if (!supabase || !propertyId) return;
   
   // Deduplicate by transaction_id in notes (exact match on formatted string)
-  const expectedNote = `Imported from Plaid (${txn.transaction_id})`;
+  const expectedNote = revenueNote(txn.transaction_id);
   const { count } = await supabase
     .from('revenue')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
     .eq('notes', expectedNote);
   if ((count ?? 0) > 0) return; // Already imported
+
+  // Imported while pending: move it to the posted id instead of adding it again.
+  if (txn.pending_transaction_id) {
+    const { data: moved } = await supabase
+      .from('revenue')
+      .update({ notes: expectedNote, amount: Math.abs(txn.amount), date: txn.date })
+      .eq('user_id', userId)
+      .eq('notes', revenueNote(txn.pending_transaction_id))
+      .select('id');
+    if (moved?.length) return;
+  }
 
   const revenueResult = detectRevenue(txn);
   
@@ -309,7 +352,7 @@ async function createRevenue(
     amount: Math.abs(txn.amount),
     date: txn.date,
     source: 'api_sync',
-    notes: `Imported from Plaid (${txn.transaction_id})`,
+    notes: expectedNote,
   });
 }
 
