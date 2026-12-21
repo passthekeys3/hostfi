@@ -7,6 +7,8 @@ import type { Alert } from "@/lib/alerts";
 import type { AnomalyResult } from "@/lib/anomaly-detection";
 import { daysBetweenDates, todayDateInput } from "@/lib/utils";
 import { isCashExpense } from "@/lib/expense-categories";
+import { fetchAll } from "@/lib/fetch-all";
+import { watchWrites, writeCount } from "@/lib/write-watch";
 
 interface DashboardData {
   properties: Property[];
@@ -16,6 +18,8 @@ interface DashboardData {
   revenue: RevenueEntry[];
   recurringExpenses: RecurringExpense[];
   loading: boolean;
+  /** The last load failed, so the rows are missing or out of date. */
+  error?: boolean;
   refresh?: () => void;
 }
 
@@ -113,11 +117,12 @@ export function generateAlertsFromExpenses(
   return alerts.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
 }
 
-type DashboardRows = Omit<DashboardData, "loading" | "refresh">;
+type DashboardRows = Omit<DashboardData, "loading" | "error" | "refresh">;
 
 /**
  * Fetch and transform all dashboard data. Returns null when there is no
- * client or no session (logged out).
+ * client or no session (logged out). Throws when a query fails, so a total is
+ * never shown from missing rows.
  */
 async function fetchDashboardData(): Promise<DashboardRows | null> {
   const { createClient } = await import("@/lib/supabase/client");
@@ -131,15 +136,20 @@ async function fetchDashboardData(): Promise<DashboardRows | null> {
 
   const [propertiesRes, expensesRes, revenueRes, recurringRes, anomalyRes, parsedEmailsRes] = await Promise.all([
     supabase.from("properties").select("*").order("created_at", { ascending: false }),
-    supabase.from("expenses").select("*").order("date", { ascending: false }),
-    supabase.from("revenue").select("*").order("date", { ascending: false }),
+    fetchAll<Expense>((from, to) => supabase.from("expenses").select("*").order("date", { ascending: false }).order("id").range(from, to)),
+    fetchAll<RevenueEntry>((from, to) => supabase.from("revenue").select("*").order("date", { ascending: false }).order("id").range(from, to)),
     supabase.from("recurring_expenses").select("*").order("created_at", { ascending: false }),
     supabase.from("anomaly_logs").select("*").order("created_at", { ascending: false }),
     supabase.from("parsed_emails").select("*").eq("status", "ready").order("received_at", { ascending: false }).limit(10),
   ]);
 
+  for (const { error } of [propertiesRes, recurringRes, anomalyRes, parsedEmailsRes]) {
+    if (error) throw error;
+  }
+  if (expensesRes.truncated || revenueRes.truncated) console.warn("Too many entries to load them all; totals are partial.");
+
   const properties = (propertiesRes.data as Property[]) || [];
-  const expenses = (expensesRes.data as Expense[]) || [];
+  const expenses = expensesRes.rows;
 
   // Transform anomaly_logs to AnomalyResult format
   const anomalies: AnomalyResult[] = (anomalyRes.data || []).map((log: {
@@ -202,7 +212,7 @@ async function fetchDashboardData(): Promise<DashboardRows | null> {
     expenses,
     anomalies,
     alerts,
-    revenue: (revenueRes.data as RevenueEntry[]) || [],
+    revenue: revenueRes.rows,
     recurringExpenses,
   };
 }
@@ -216,29 +226,38 @@ const EMPTY_ROWS: DashboardRows = {
   recurringExpenses: [],
 };
 
+/** Data older than this is reloaded on the next page change, to pick up emails, syncs and other devices. */
+const MAX_AGE_MS = 60_000;
+
 /**
  * Stale-while-revalidate store. `loading` is true only until the first load
- * completes. Later loads (trigger change or refresh) replace data in place.
+ * completes. Later loads replace data in place. A trigger change (moving to another page)
+ * reloads only when something was saved since the last load, or the data is old.
  */
 function useDashboardStore(trigger: string | null, enabled = true): DashboardData {
-  const [state, setState] = useState<{ rows: DashboardRows; loading: boolean }>({
+  const [state, setState] = useState<{ rows: DashboardRows; loading: boolean; error: boolean }>({
     rows: EMPTY_ROWS,
     loading: true,
+    error: false,
   });
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
+  const lastLoadRef = useRef<{ at: number; writes: number } | null>(null);
 
   const refresh = useCallback(() => {
     const seq = ++seqRef.current;
+    lastLoadRef.current = { at: Date.now(), writes: writeCount() };
     fetchDashboardData()
       .then(rows => {
         // Ignore unmounted or superseded (out-of-order) responses
         if (!mountedRef.current || seq !== seqRef.current) return;
-        setState(() => ({ rows: rows ?? EMPTY_ROWS, loading: false }));
+        setState(() => ({ rows: rows ?? EMPTY_ROWS, loading: false, error: false }));
       })
-      .catch(() => {
+      .catch((error) => {
         if (!mountedRef.current || seq !== seqRef.current) return;
-        setState(prev => ({ ...prev, loading: false }));
+        console.error("Failed to load dashboard data:", error);
+        lastLoadRef.current = null; // try again on the next page
+        setState(prev => ({ ...prev, loading: false, error: true }));
       });
   }, []);
 
@@ -249,11 +268,14 @@ function useDashboardStore(trigger: string | null, enabled = true): DashboardDat
 
   // Runs on mount and whenever the trigger (pathname) changes
   useEffect(() => {
-    if (enabled) refresh();
+    if (!enabled) return;
+    watchWrites();
+    const last = lastLoadRef.current;
+    if (!last || last.writes !== writeCount() || Date.now() - last.at > MAX_AGE_MS) refresh();
   }, [trigger, refresh, enabled]);
 
   return useMemo(
-    () => ({ ...state.rows, loading: state.loading, refresh }),
+    () => ({ ...state.rows, loading: state.loading, error: state.error, refresh }),
     [state, refresh]
   );
 }

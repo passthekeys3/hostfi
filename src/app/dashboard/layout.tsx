@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Sidebar } from "@/components/sidebar";
+import { DashboardLoadError } from "@/components/dashboard-load-error";
 import { DashboardDataProvider } from "@/hooks/useDashboardData";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -40,6 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Sidebar />
       <main id="main-content" className="flex-1 min-w-0 lg:ml-0">
         <div className="p-4 sm:p-6 lg:p-10 pt-16 lg:pt-10 pb-6 lg:pb-10 max-w-7xl mx-auto overflow-hidden">
+          <DashboardLoadError />
           {children}
         </div>
       </main>
