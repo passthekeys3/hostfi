@@ -28,6 +28,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
     initialConnected ? "connected" : "intro"
   );
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [channels, setChannels] = useState<SlackChannel[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(false);
   const [expenseChannel, setExpenseChannel] = useState("");
@@ -115,64 +116,39 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
 
   const handleSaveConfig = async () => {
     setSaving(true);
+    setError(null);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) return;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      const expenseCh = channels.find(c => c.id === expenseChannel);
-      const alertCh = channels.find(c => c.id === alertChannel);
-
-      const { data: existing } = await supabase
-        .from("integration_connections")
-        .select("metadata")
-        .eq("user_id", user.id)
-        .eq("provider", "slack")
-        .eq("active", true)
-        .single();
-
-      const currentMetadata = existing?.metadata || {};
-
-      await supabase
-        .from("integration_connections")
-        .update({
-          metadata: {
-            ...currentMetadata,
-            expense_channel_id: expenseChannel,
-            expense_channel_name: expenseCh?.name || expenseChannel,
-            alert_channel_id: alertChannel,
-            alert_channel_name: alertCh?.name || alertChannel,
-            notifications,
-          },
-        })
-        .eq("user_id", user.id)
-        .eq("provider", "slack");
-
+      const nameOf = (id: string) => channels.find(c => c.id === id)?.name || id;
+      const res = await fetch("/api/integrations/connection", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expense_channel_id: expenseChannel,
+          expense_channel_name: nameOf(expenseChannel),
+          alert_channel_id: alertChannel,
+          alert_channel_name: nameOf(alertChannel),
+          notifications,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setStep("success");
     } catch (error) {
       console.error("Failed to save Slack settings:", error);
+      setError("Your Slack settings weren't saved. Please try again.");
     }
     setSaving(false);
   };
 
   const handleDisconnect = async () => {
+    setError(null);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) return;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      await supabase
-        .from("integration_connections")
-        .update({ active: false })
-        .eq("user_id", user.id)
-        .eq("provider", "slack");
+      const res = await fetch("/api/integrations/connection?provider=slack", { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       onDisconnect?.();
       onClose();
     } catch (error) {
       console.error("Failed to disconnect Slack:", error);
+      setError("Slack wasn't disconnected. Please try again.");
     }
   };
 
@@ -207,6 +183,7 @@ export function SlackConnectModal({ onClose, isConnected: initialConnected, onDi
         </div>
 
         <div className="px-6 py-5">
+          {error && <p role="alert" className="p-3 mb-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">{error}</p>}
           {/* INTRO — Not connected, show value prop + OAuth button */}
           {step === "intro" && (
             <div className="space-y-6">

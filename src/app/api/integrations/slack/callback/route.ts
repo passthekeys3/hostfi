@@ -69,9 +69,10 @@ export async function GET(request: NextRequest) {
       const { createClient } = await import('@supabase/supabase-js');
       const supabase = createClient(supabaseUrl, serviceKey);
 
-      await supabase.from('integration_connections').upsert({
+      const { error: saveError } = await supabase.from('integration_connections').upsert({
         user_id: stateData.userId,
         provider: 'slack',
+        status: 'connected',
         ...tokenColumns({ access_token: slackData.access_token }),
         metadata: {
           team_id: slackData.team.id,
@@ -80,6 +81,10 @@ export async function GET(request: NextRequest) {
         },
         active: true,
       }, { onConflict: 'user_id,provider' });
+      if (saveError) {
+        console.error('Slack connection not saved:', saveError.message);
+        throw new Error('Could not save your Slack connection. Please try again.');
+      }
     }
 
     // Clear the OAuth state cookie

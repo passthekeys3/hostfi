@@ -89,10 +89,11 @@ export async function GET(request: NextRequest) {
       // Save both Google Sheets and Google Drive connections (same OAuth grant covers both)
       const stored = tokenColumns({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
 
-      await Promise.all([
+      const saved = await Promise.all([
         supabase.from('integration_connections').upsert({
           user_id: stateData.userId,
           provider: 'google_sheets',
+          status: 'connected',
           ...stored,
           token_expires_at: expiresAt,
           metadata: {
@@ -104,12 +105,17 @@ export async function GET(request: NextRequest) {
         supabase.from('integration_connections').upsert({
           user_id: stateData.userId,
           provider: 'google_drive',
+          status: 'connected',
           ...stored,
           token_expires_at: expiresAt,
           metadata: {},
           active: true,
         }, { onConflict: 'user_id,provider' }),
       ]);
+      if (saved.some(({ error }) => error)) {
+        console.error('Google connection not saved:', saved.map(({ error }) => error?.message));
+        throw new Error('Could not save your Google connection. Please try again.');
+      }
     }
 
     // Clear the OAuth state cookie

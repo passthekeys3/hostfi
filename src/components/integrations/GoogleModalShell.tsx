@@ -23,24 +23,15 @@ export function useGooglePickerAccessToken(isConnected: boolean | undefined) {
   return accessToken;
 }
 
-/** Marks the current user's integration_connections row for `provider` inactive. */
+/** Disconnects the current user's Google connection for `provider`. */
 export async function deactivateGoogleConnection(provider: string, label: string, onDone: () => void) {
   try {
-    const { createClient } = await import("@/lib/supabase/client");
-    const supabase = createClient();
-    if (!supabase) return;
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    await supabase
-      .from("integration_connections")
-      .update({ active: false })
-      .eq("user_id", user.id)
-      .eq("provider", provider);
-
+    const res = await fetch(`/api/integrations/connection?provider=${provider}`, { method: "DELETE" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     onDone();
   } catch (error) {
     console.error(`Failed to disconnect ${label}:`, error);
+    alert(`${label} wasn't disconnected. Please try again.`);
   }
 }
 
