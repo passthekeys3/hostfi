@@ -6,20 +6,14 @@ import type { ModalProps } from "./types";
 const TEMPLATE_EVENT_MAP: Record<string, string[]> = {
   expense_slack: ['expense.created'],
   anomaly_email: ['anomaly.detected'],
-  monthly_sheets: ['report.monthly'],
-  bill_due_sms: ['bill.due_soon', 'bill.overdue'],
   receipt_drive: ['receipt.parsed'],
-  weekly_teams: ['report.weekly'],
   custom: [],
 };
 
 const TEMPLATES: AutomationTemplate[] = [
   { id: "expense_slack", name: "New expense → Slack alert", desc: "Post a message to Slack whenever a new expense is recorded", icon: "SL", color: "bg-[#4A154B]" },
   { id: "anomaly_email", name: "Anomaly → email alert", desc: "Send an email when AI detects an unusual charge", icon: "EM", color: "bg-[#EA4335]" },
-  { id: "monthly_sheets", name: "Monthly report → Google Sheets", desc: "Export monthly P&L to a Google Sheet on the 1st", icon: "GS", color: "bg-[#0F9D58]" },
-  { id: "bill_due_sms", name: "Bill due → SMS reminder", desc: "Text reminder 3 days before a bill is due", icon: "SM", color: "bg-[#F22F46]" },
-  { id: "receipt_drive", name: "New receipt → Google Drive", desc: "Save every parsed receipt to a Drive folder", icon: "GD", color: "bg-[#4285F4]" },
-  { id: "weekly_teams", name: "Weekly digest → Teams", desc: "Post a weekly spending summary to Microsoft Teams", icon: "MT", color: "bg-[#6264A7]" },
+  { id: "receipt_drive", name: "Emailed bill → Google Drive", desc: "Log each bill you forward by email", icon: "GD", color: "bg-[#4285F4]" },
   { id: "custom", name: "Custom webhook", desc: "Choose any events and enter your own webhook URL", icon: "⚙️", color: "bg-gray-600" },
 ];
 

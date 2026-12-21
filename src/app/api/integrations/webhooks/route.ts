@@ -12,11 +12,7 @@ import type { WebhookEventType } from '@/lib/integrations/types';
 
 const rateLimiter = createRateLimiter('webhooks', 30, 60_000);
 
-const VALID_EVENTS: WebhookEventType[] = [
-  'expense.created', 'expense.updated', 'expense.deleted',
-  'bill.due_soon', 'bill.overdue', 'anomaly.detected',
-  'receipt.parsed', 'report.weekly', 'report.monthly',
-];
+const VALID_EVENTS: WebhookEventType[] = getAvailableEvents().map(e => e.event);
 
 /**
  * GET /api/integrations/webhooks — List subscriptions + available events

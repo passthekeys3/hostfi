@@ -15,14 +15,8 @@ export interface IntegrationConnection {
 // Zapier webhook event types
 export type WebhookEventType =
   | 'expense.created'
-  | 'expense.updated'
-  | 'expense.deleted'
-  | 'bill.due_soon'
-  | 'bill.overdue'
   | 'anomaly.detected'
-  | 'receipt.parsed'
-  | 'report.weekly'
-  | 'report.monthly';
+  | 'receipt.parsed';
 
 export interface WebhookSubscription {
   id: string;
