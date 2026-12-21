@@ -6,7 +6,6 @@ import {
   type LodgifyProperty,
   type LodgifyReservation,
 } from '@/lib/integrations/lodgify';
-import { insertPropertyWithBilling } from '@/lib/property-billing';
 
 /**
  * Lodgify Webhook Handler
@@ -118,24 +117,9 @@ export async function POST(request: NextRequest) {
         const property = data as unknown as LodgifyProperty;
         const lodgifyPropertyId = String(property.id);
 
-        if (event.includes('created')) {
-          const { data: existingProp } = await supabase
-            .from('properties')
-            .select('id')
-            .eq('user_id', hostfiUserId)
-            .eq('lodgify_property_id', lodgifyPropertyId)
-            .single();
-
-          if (!existingProp) {
-            // Enforces the plan allowance and bills any property above the included count.
-            // If the Stripe update fails the property is kept (logged) and billed on the next reconcile.
-            const mapped = mapPropertyToHostFi(property);
-            const inserted = await insertPropertyWithBilling(supabase, hostfiUserId, mapped, { rollbackOnBillingFailure: false });
-            if (inserted.status === 'limit') {
-              console.warn('Skipped auto-import: property limit reached for user', hostfiUserId);
-            }
-          }
-        } else if (event.includes('updated')) {
+        // The payload doesn't say which account it belongs to, so a new property is never
+        // added here (it could be another host's). The daily sync imports it.
+        if (event.includes('updated')) {
           const mapped = mapPropertyToHostFi(property);
           await supabase.from('properties').update({
             name: mapped.name,

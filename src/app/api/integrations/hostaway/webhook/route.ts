@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { resolveWebhookTargets } from '@/lib/integrations/webhook-targets';
+import { readCredentials } from '@/lib/crypto';
 import { createHmac } from 'crypto';
 import {
   mapListingToProperty,
@@ -90,16 +92,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, note: 'No active connections' });
     }
 
-    // Filter to matching account_id if provided
-    const targetConnections = account_id
-      ? connections.filter(c => c.metadata?.account_id === String(account_id) || c.credentials?.account_id === String(account_id))
-      : connections;
-    
-    // Fall back to all connections if no match
-    const finalConnections = targetConnections.length > 0 ? targetConnections : connections;
+    // Match the event's account. Unmatched events only reach connections with no account id
+    // on file, and only for reservations and listings those hosts already track.
+    const { connections: targetConnections, matched } = resolveWebhookTargets(
+      connections, account_id, c => c.metadata?.account_id ?? readCredentials(c.credentials)?.account_id
+    );
 
     // Process for each connected user
-    for (const conn of finalConnections) {
+    for (const conn of targetConnections) {
       const hostfiUserId = conn.user_id;
 
       // --- RESERVATION EVENTS ---
@@ -169,6 +169,7 @@ export async function POST(request: NextRequest) {
         const hostawayListingId = String(listing.id);
 
         if (event === 'listing_created') {
+          if (!matched) continue; // Never add a property without knowing whose it is
           // Check if user already has this property
           const { data: existingProp } = await supabase
             .from('properties')
