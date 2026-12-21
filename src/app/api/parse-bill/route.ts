@@ -134,9 +134,6 @@ export async function POST(request: NextRequest) {
     // Match to property
     const match = matchBillToProperty(parsed, email.sender, properties as Parameters<typeof matchBillToProperty>[2]);
 
-    // Strip raw_extraction from response
-    const { raw_extraction: _raw, ...safeParsed } = parsed;
-
     return NextResponse.json({
       success: true,
       inbox_item: {
@@ -145,7 +142,7 @@ export async function POST(request: NextRequest) {
         sender_email: email.sender,
         subject: email.subject,
         body_preview: emailText.slice(0, 500),
-        parsed: safeParsed,
+        parsed,
         match,
         status: "pending_review",
       },

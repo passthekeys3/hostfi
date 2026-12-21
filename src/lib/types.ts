@@ -450,7 +450,6 @@ export interface ParsedBill {
   account_number: string | null;
   service_address: string | null;
   confidence: number;
-  raw_extraction?: unknown;
 }
 
 export interface MatchResult {

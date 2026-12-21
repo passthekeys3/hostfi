@@ -63,21 +63,24 @@ async function postMessage(apiKey: string, body: string): Promise<Response> {
 }
 
 /**
- * Send one user message to Claude (Haiku) and return the first JSON object
+ * Send one user message to Claude and return the first JSON object
  * found in the text reply. Shared by the bill and receipt parsers.
  */
 export async function callClaudeForJson(opts: {
   apiKey: string;
+  /** Haiku unless set. */
+  model?: string;
   system: string;
   maxTokens: number;
   content: string | unknown[];
   /** Who the call is for and why, for the AI usage log. */
   usage: AiUsageContext;
 }): Promise<ModelJson> {
+  const model = opts.model ?? HAIKU_MODEL;
   const response = await postMessage(opts.apiKey, JSON.stringify({
-    model: HAIKU_MODEL,
+    model,
     max_tokens: opts.maxTokens,
-    ...replyControls(HAIKU_MODEL),
+    ...replyControls(model),
     system: opts.system,
     messages: [{ role: "user", content: opts.content }],
   }));
@@ -89,7 +92,7 @@ export async function callClaudeForJson(opts: {
   }
 
   const data = await response.json();
-  await recordAiUsage(opts.usage, HAIKU_MODEL, data?.usage);
+  await recordAiUsage(opts.usage, model, data?.usage);
   if (data?.stop_reason === "refusal") throw new Error("The document reader declined this file.");
   if (data?.stop_reason === "max_tokens") throw new Error("This document is too long to read in one go.");
   const text = anthropicText(data);

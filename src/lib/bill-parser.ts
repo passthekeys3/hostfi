@@ -1,6 +1,6 @@
 import type { ParsedBill } from "@/lib/types";
-import { anthropicText, replyControls, SONNET_MODEL } from "@/lib/ai-models";
-import { recordAiUsage } from "@/lib/ai-usage";
+import { SONNET_MODEL } from "@/lib/ai-models";
+import { callClaudeForJson, jsonDate, jsonNumber, jsonString } from "@/lib/claude-json";
 
 const SYSTEM_PROMPT = `You are a utility bill parser. Extract structured data from bill emails.
 
@@ -50,49 +50,24 @@ export async function parseBillEmail(
       : []),
   ].join("\n");
 
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: SONNET_MODEL,
-      max_tokens: 1024,
-      ...replyControls(SONNET_MODEL),
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userMessage }],
-    }),
+  const parsed = await callClaudeForJson({
+    apiKey,
+    model: SONNET_MODEL,
+    system: SYSTEM_PROMPT,
+    maxTokens: 1024,
+    content: userMessage,
+    usage: { userId, feature: "bill_parse" },
   });
 
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`Anthropic API error: ${response.status} - ${err}`);
-  }
-
-  const data = await response.json();
-  await recordAiUsage({ userId, feature: "bill_parse" }, SONNET_MODEL, data?.usage);
-  const text = anthropicText(data);
-
-  // Extract JSON from response
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
-    throw new Error("Failed to extract JSON from AI response");
-  }
-
-  const parsed = JSON.parse(jsonMatch[0]);
-
   return {
-    provider_name: parsed.provider_name ?? "Unknown",
-    utility_type: parsed.utility_type ?? "other",
-    amount: typeof parsed.amount === "number" ? parsed.amount : 0,
-    due_date: parsed.due_date ?? null,
-    billing_period_start: parsed.billing_period_start ?? null,
-    billing_period_end: parsed.billing_period_end ?? null,
-    account_number: parsed.account_number ?? null,
-    service_address: parsed.service_address ?? null,
-    confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
-    raw_extraction: data,
+    provider_name: jsonString(parsed.provider_name, 200) ?? "Unknown",
+    utility_type: jsonString(parsed.utility_type, 50) ?? "other",
+    amount: Math.max(0, jsonNumber(parsed.amount) ?? 0),
+    due_date: jsonDate(parsed.due_date),
+    billing_period_start: jsonDate(parsed.billing_period_start),
+    billing_period_end: jsonDate(parsed.billing_period_end),
+    account_number: jsonString(parsed.account_number, 100),
+    service_address: jsonString(parsed.service_address),
+    confidence: Math.min(1, Math.max(0, jsonNumber(parsed.confidence) ?? 0.5)),
   };
 }
