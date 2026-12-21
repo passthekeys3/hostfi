@@ -35,6 +35,45 @@ interface Property {
   name: string;
 }
 
+interface SyncResult {
+  added: number;
+  matched: number;
+  revenue: number;
+  errors: string[];
+  rejected: number;
+}
+
+/** Imports new bank transactions. Throws with a message to show when the sync can't run. */
+async function runSync(): Promise<SyncResult> {
+  const post = async () => {
+    const res = await fetch("/api/integrations/plaid/sync", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Sync failed. Please try again.");
+    return data;
+  };
+  let data = await post();
+  // An older connection is moved to the current format first, then synced.
+  if (data.migrated) data = await post();
+  return {
+    added: data.added ?? 0,
+    matched: data.matched ?? 0,
+    revenue: data.revenue ?? 0,
+    errors: data.errors ?? [],
+    rejected: data.rejected ?? 0,
+  };
+}
+
+/** "3 expenses added, 2 matched, 1 deposit added" */
+function syncSummary(r: SyncResult): string {
+  const parts = [
+    r.added > 0 && `${r.added} expense${r.added === 1 ? "" : "s"} added`,
+    r.matched > 0 && `${r.matched} matched to expenses you already had`,
+    r.revenue > 0 && `${r.revenue} deposit${r.revenue === 1 ? "" : "s"} added as revenue`,
+    r.rejected > 0 && `${r.rejected} couldn't be imported`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : "No new transactions";
+}
+
 export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?: () => void }) {
   const [step, setStep] = useState<"loading" | "intro" | "connect" | "accounts" | "mapping" | "connected" | "success">("loading");
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -44,7 +83,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
   const [accountPropertyMap, setAccountPropertyMap] = useState<Record<string, string>>({});
   const [importing, setImporting] = useState(false);
   const [savingMappings, setSavingMappings] = useState(false);
-  const [txnCount, setTxnCount] = useState(0);
+  const [importError, setImportError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Connected state
@@ -52,7 +91,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
   const [existingAccounts, setExistingAccounts] = useState<MappedAccount[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-  const [syncResult, setSyncResult] = useState<{ added: number; modified: number; removed: number } | null>(null);
+  const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
 
   const titleId = useId();
   const modalRef = useFocusTrap<HTMLDivElement>(true, { onEscape: onClose });
@@ -128,33 +167,35 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
 
   const handleFinish = async () => {
     setSavingMappings(true);
+    setError(null);
     try {
-      const mappingPromises = Object.entries(accountPropertyMap)
-        .filter(([accountId]) => selectedAccounts.has(accountId))
-        .map(([plaid_account_id, property_id]) =>
-          fetch("/api/integrations/plaid/accounts/map", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ plaid_account_id, property_id: property_id || null }),
-          })
-        );
-      await Promise.all(mappingPromises);
+      const responses = await Promise.all(
+        Object.entries(accountPropertyMap)
+          .filter(([accountId]) => selectedAccounts.has(accountId))
+          .map(([plaid_account_id, property_id]) =>
+            fetch("/api/integrations/plaid/accounts/map", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ plaid_account_id, property_id: property_id || null }),
+            })
+          )
+      );
+      if (responses.some(res => !res.ok)) throw new Error("mapping failed");
     } catch {
-      // continue anyway
+      // Importing now would put the transactions on the wrong property.
+      setError("Couldn't save which property each account belongs to. Please try again.");
+      setSavingMappings(false);
+      return;
     }
     setSavingMappings(false);
     setImporting(true);
+    setImportError(null);
     try {
-      const res = await fetch("/api/integrations/plaid/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setTxnCount((data.added || []).length);
-      }
-    } catch {
-      // continue anyway
+      const result = await runSync();
+      setSyncResult(result);
+      setImportError(result.errors[0] ?? null);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Sync failed. Please try again.");
     }
     setImporting(false);
     onConnected?.();
@@ -166,27 +207,18 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
     setError(null);
     setSyncResult(null);
     try {
-      const res = await fetch("/api/integrations/plaid/sync", { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        setSyncResult({
-          added: data.added?.length || 0,
-          modified: data.modified?.length || 0,
-          removed: data.removed?.length || 0,
-        });
-        // Refresh accounts list
-        const acctRes = await fetch("/api/integrations/plaid/accounts");
-        if (acctRes.ok) {
-          const acctData = await acctRes.json();
-          setExistingItems(acctData.items?.filter((i: PlaidItem) => i.status !== "disconnected") || []);
-          setExistingAccounts(acctData.accounts || []);
-        }
-      } else {
-        const data = await res.json();
-        setError(data.error || "Sync failed");
+      const result = await runSync();
+      setSyncResult(result);
+      if (result.errors.length > 0) setError(result.errors[0]);
+      // Refresh accounts list
+      const acctRes = await fetch("/api/integrations/plaid/accounts");
+      if (acctRes.ok) {
+        const acctData = await acctRes.json();
+        setExistingItems(acctData.items?.filter((i: PlaidItem) => i.status !== "disconnected") || []);
+        setExistingAccounts(acctData.accounts || []);
       }
-    } catch {
-      setError("Sync failed. Please try again.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sync failed. Please try again.");
     }
     setSyncing(false);
   };
@@ -221,6 +253,8 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
           setExistingAccounts([]);
           setStep("intro");
         }
+      } else {
+        setError("Failed to disconnect. Please try again.");
       }
     } catch {
       setError("Failed to disconnect. Please try again.");
@@ -348,11 +382,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
               {syncResult && (
                 <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
                   <RefreshCw className="w-4 h-4 text-gray-500" />
-                  <p className="text-xs text-gray-700">
-                    <span className="font-medium">{syncResult.added} added</span>
-                    {syncResult.modified > 0 && <>, <span className="font-medium">{syncResult.modified} updated</span></>}
-                    {syncResult.removed > 0 && <>, <span className="font-medium">{syncResult.removed} removed</span></>}
-                  </p>
+                  <p className="text-xs text-gray-700">{syncSummary(syncResult)}</p>
                 </div>
               )}
 
@@ -615,7 +645,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                   <span className="font-medium text-teal-600">Active -- real-time</span>
                 </div>
               </div>
-              <p className="text-xs text-gray-500">{txnCount > 0 ? `${txnCount} transactions imported and auto-categorized.` : "Transactions will appear in your expenses shortly."} HostFi will match them to your properties.</p>
+              <p className="text-xs text-gray-500">{importError ?? (syncResult ? `${syncSummary(syncResult)}.` : "")}</p>
               <button onClick={onClose} className="w-full py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-xl transition-colors">
                 Done
               </button>
