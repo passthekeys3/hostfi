@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/supabase/service';
 import { triggerAnomalyAlert } from '@/lib/alerts/trigger';
 import { fireWebhookEvent } from '@/lib/integrations/webhooks';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 /**
  * POST /api/alerts/check-expense

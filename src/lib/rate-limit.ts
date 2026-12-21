@@ -3,7 +3,8 @@
 // createAsyncRateLimiter is Supabase-backed (survives serverless cold starts and
 // works across instances), falling back to in-memory when Supabase is unavailable.
 
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/supabase/service';
 
 interface RateLimitEntry {
   count: number;
@@ -12,13 +13,6 @@ interface RateLimitEntry {
 
 // In-memory fallback
 const maps = new Map<string, Map<string, RateLimitEntry>>();
-
-function getServiceClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 /**
  * Check and increment rate limit using Supabase.

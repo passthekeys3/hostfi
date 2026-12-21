@@ -58,7 +58,6 @@ export async function POST(req: Request) {
       </div>
     `;
 
-    // Primary: send via Postmark (matches HostFi's outbound email configuration)
     if (process.env.POSTMARK_SERVER_TOKEN) {
       const sent = await sendEmail({
         to: billingEmail,
@@ -69,31 +68,6 @@ export async function POST(req: Request) {
       });
 
       if (!sent) {
-        return NextResponse.json({ error: 'Failed to send test email' }, { status: 500 });
-      }
-
-      return NextResponse.json({ success: true, message: 'Test email sent' });
-    }
-
-    // Fallback: Resend API if configured
-    const resendKey = process.env.RESEND_API_KEY;
-    if (resendKey) {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: 'HostFi <noreply@hostfi.ai>',
-          to: billingEmail,
-          subject: 'HostFi Test Email - Connection Verified',
-          html: emailHtml,
-        }),
-      });
-
-      if (!response.ok) {
-        console.error('Resend API error:', await response.text());
         return NextResponse.json({ error: 'Failed to send test email' }, { status: 500 });
       }
 
