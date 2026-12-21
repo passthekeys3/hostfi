@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
+import { resolveWebhookTargets } from '@/lib/integrations/webhook-targets';
 import crypto from 'crypto';
 import {
   mapPropertyToHostFi,
@@ -71,19 +73,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, note: 'No active connections' });
     }
 
-    // Filter to the specific user if we can match by ownerrez_user_id
-    const matchedConnections = user_id
-      ? connections.filter(c => c.metadata?.ownerrez_user_id === user_id)
-      : [];
-    
-    // Fall back to all connections if no match (legacy connections without ownerrez_user_id)
-    const targetConnections = matchedConnections.length > 0 ? matchedConnections : connections;
+    // Match the event's OwnerRez account. Unmatched events only reach connections with no
+    // account id on file, and only for bookings and properties those hosts already track.
+    const { connections: targetConnections, matched } = resolveWebhookTargets(
+      connections, user_id, c => c.metadata?.ownerrez_user_id
+    );
 
     // ========================================================================
     // App revocation
     // ========================================================================
     if (action === 'application_authorization_revoked') {
-      // Disconnect all users (or the specific user if we can match)
+      if (!matched) {
+        console.warn('OwnerRez webhook: revocation for an account with no matching connection, ignored');
+        return NextResponse.json({ received: true, note: 'No matching connection' });
+      }
       for (const conn of targetConnections) {
         await supabase.from('integration_connections')
           .update({ status: 'disconnected', credentials: null, active: false })
@@ -111,7 +114,9 @@ export async function POST(request: NextRequest) {
         const booking = entity as unknown as OwnerRezBooking;
         const orBookingId = String(entity_id);
 
-        if (action === 'entity_create' || action === 'entity_update') {
+        if (booking.is_block) continue; // Dates the owner blocked off, not a stay
+
+        if ((action === 'entity_create' || action === 'entity_update') && !isCancelledStatus(booking.status)) {
           // Find matching HostFi property
           const { data: prop } = await supabase
             .from('properties')
@@ -155,7 +160,7 @@ export async function POST(request: NextRequest) {
               console.error(`OwnerRez webhook: failed to create booking ${orBookingId}:`, error.message);
             }
           }
-        } else if (action === 'entity_delete') {
+        } else if (action === 'entity_delete' || isCancelledStatus(booking.status)) {
           // Remove the revenue entry
           await supabase
             .from('revenue')
@@ -171,6 +176,7 @@ export async function POST(request: NextRequest) {
         const orPropertyId = String(entity_id);
 
         if (action === 'entity_create') {
+          if (!matched) continue; // Never add a property without knowing whose it is
           // Check if user already has this property
           const { data: existingProp } = await supabase
             .from('properties')

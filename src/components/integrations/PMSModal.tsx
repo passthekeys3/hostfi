@@ -118,7 +118,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [syncResults, setSyncResults] = useState<{
     listings?: { imported: number; updated: number; total: number; skipped?: number };
-    reservations?: { imported: number; skipped: number; total: number };
+    reservations?: { imported: number; updated?: number; removed?: number; skipped: number; total: number };
     limitReached?: boolean;
   } | null>(null);
   const [connectedAt, setConnectedAt] = useState<string | null>(null);
@@ -514,7 +514,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
                       <Calendar className="w-4 h-4 text-gray-500" />
                       <div className="text-xs">
                         <span className="font-medium">{syncResults.reservations.total} reservations found</span>
-                        <span className="text-gray-500"> — {syncResults.reservations.imported} imported, {syncResults.reservations.skipped} skipped</span>
+                        <span className="text-gray-500"> — {syncResults.reservations.imported} imported, {syncResults.reservations.updated ?? 0} updated, {syncResults.reservations.removed ?? 0} cancelled, {syncResults.reservations.skipped} unchanged or skipped</span>
                       </div>
                     </div>
                   )}
@@ -545,7 +545,7 @@ export function PMSModal({ provider, open, onClose }: PMSModalProps) {
               
               <button onClick={() => handleSync(true)} disabled={syncing}
                 className="w-full py-2 text-xs font-medium text-gray-500 hover:text-gray-700 text-center transition-colors disabled:opacity-50">
-                Force Re-sync (clears & re-imports all bookings)
+                Re-import all bookings (replaces changes you made to them)
               </button>
             </div>
           )}

@@ -18,6 +18,7 @@ import {
   type LodgifyProperty,
   type LodgifyReservation,
 } from '@/lib/integrations/lodgify';
+import { isCancelledStatus, loadPropertyMap, saveBookings, type BookingSyncResult, type SyncedBooking } from '@/lib/integrations/booking-sync';
 
 export async function POST(request: NextRequest) {
   let syncUserId: string | null = null;
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({ type: 'all' }));
     const syncType = body.type || 'all';
     const dryRun = body.dryRun === true;
+    const force = body.force === true;
     const selectedPropertyIds: string[] | null = body.selectedPropertyIds || null;
 
     const results: {
@@ -49,7 +51,7 @@ export async function POST(request: NextRequest) {
         imported: number; updated: number; total: number; skipped: number;
         properties?: { id: string; name: string; address?: string }[];
       };
-      reservations?: { imported: number; skipped: number; total: number };
+      reservations?: Partial<BookingSyncResult>;
       limitReached?: boolean;
     } = {};
 
@@ -123,17 +125,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (syncType === 'reservations' || syncType === 'all') {
-      const { data: props } = await supabase.from('properties')
-        .select('id, lodgify_property_id').eq('user_id', userId).not('lodgify_property_id', 'is', null);
-      const propertyMap = new Map((props || []).map(p => [p.lodgify_property_id, p.id]));
+      const propertyMap = await loadPropertyMap(supabase, userId, 'lodgify_property_id');
+      const selected = selectedPropertyIds ? new Set<string>(selectedPropertyIds) : null;
 
-      const relevantPropertyIds = selectedPropertyIds ? new Set(selectedPropertyIds) : null;
-
-      if (propertyMap.size > 0) {
-        const { data: existing } = await supabase.from('revenue')
-          .select('lodgify_reservation_id').eq('user_id', userId).not('lodgify_reservation_id', 'is', null);
-        const existingIds = new Set((existing || []).map(r => r.lodgify_reservation_id));
-
+      if (propertyMap.size === 0) {
+        results.reservations = { imported: 0, skipped: 0, total: 0 };
+      } else {
         let allReservations: LodgifyReservation[] = [];
         let page = 1;
         const size = 50;
@@ -146,21 +143,16 @@ export async function POST(request: NextRequest) {
           page++;
         }
 
-        let imported = 0, skipped = 0;
-        for (const res of allReservations) {
-          if (existingIds.has(String(res.id))) { skipped++; continue; }
-          if (relevantPropertyIds && !relevantPropertyIds.has(String(res.property_id))) { skipped++; continue; }
-          const propertyId = propertyMap.get(String(res.property_id));
-          if (!propertyId) { skipped++; continue; }
-          // Skip cancelled reservations
-          if (res.status === 'cancelled' || res.status === 'declined') { skipped++; continue; }
-          const mapped = mapReservationToRevenue(res, propertyId);
-          const { error } = await supabase.from('revenue').insert({ user_id: userId, ...mapped });
-          if (!error) imported++; else skipped++;
-        }
-        results.reservations = { imported, skipped, total: allReservations.length };
-      } else {
-        results.reservations = { imported: 0, skipped: 0, total: 0 };
+        const toBooking = (reservation: LodgifyReservation): SyncedBooking => {
+          const id = String(reservation.id);
+          const listingId = String(reservation.property_id ?? '');
+          const propertyId = propertyMap.get(listingId);
+          if (selected && !selected.has(listingId)) return { id, state: 'skip', reason: 'not_selected' };
+          if (isCancelledStatus(reservation.status)) return { id, state: 'cancelled' };
+          if (!propertyId) return { id, state: 'skip', reason: 'no_matching_property' };
+          return { id, state: 'active', row: mapReservationToRevenue(reservation, propertyId) };
+        };
+        results.reservations = await saveBookings(supabase, userId, 'lodgify_reservation_id', allReservations.map(toBooking), { overwrite: force });
       }
     }
 

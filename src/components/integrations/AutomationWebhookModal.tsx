@@ -9,14 +9,8 @@ import { cn } from "@/lib/utils";
 
 const ALL_EVENTS = [
   { id: 'expense.created', label: 'New expense added' },
-  { id: 'expense.updated', label: 'Expense modified' },
-  { id: 'expense.deleted', label: 'Expense removed' },
-  { id: 'bill.due_soon', label: 'Bill due soon' },
-  { id: 'bill.overdue', label: 'Bill overdue' },
   { id: 'anomaly.detected', label: 'Anomaly detected' },
-  { id: 'receipt.parsed', label: 'Receipt parsed' },
-  { id: 'report.weekly', label: 'Weekly report' },
-  { id: 'report.monthly', label: 'Monthly report' },
+  { id: 'receipt.parsed', label: 'Emailed bill read' },
 ];
 
 interface CreatedSubscription {

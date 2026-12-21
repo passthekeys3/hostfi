@@ -15,10 +15,11 @@ import {
   getListings,
   getReservations,
   mapListingToProperty,
-  mapReservationToRevenue,
+  mapReservationToRevenue, HOSTAWAY_CONFIRMED,
   type HostawayListing,
   type HostawayReservation,
 } from '@/lib/integrations/hostaway';
+import { isCancelledStatus, loadPropertyMap, saveBookings, type BookingSyncResult, type SyncedBooking } from '@/lib/integrations/booking-sync';
 
 export async function POST(request: NextRequest) {
   let syncUserId: string | null = null;
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({ type: 'all' }));
     const syncType = body.type || 'all';
     const dryRun = body.dryRun === true;
+    const force = body.force === true;
     const selectedPropertyIds: string[] | null = body.selectedPropertyIds || null;
 
     const results: {
@@ -51,7 +53,7 @@ export async function POST(request: NextRequest) {
         imported: number; updated: number; total: number; skipped: number;
         properties?: { id: string; name: string; address?: string }[];
       };
-      reservations?: { imported: number; skipped: number; total: number };
+      reservations?: Partial<BookingSyncResult>;
       limitReached?: boolean;
     } = {};
 
@@ -114,15 +116,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (syncType === 'reservations' || syncType === 'all') {
-      const { data: props } = await supabase.from('properties').select('id, hostaway_listing_id').eq('user_id', userId).not('hostaway_listing_id', 'is', null);
-      const propertyMap = new Map((props || []).map(p => [p.hostaway_listing_id, p.id]));
+      const propertyMap = await loadPropertyMap(supabase, userId, 'hostaway_listing_id');
+      const selected = selectedPropertyIds ? new Set<string>(selectedPropertyIds) : null;
 
-      const relevantListingIds = selectedPropertyIds ? new Set(selectedPropertyIds) : null;
-
-      if (propertyMap.size > 0) {
-        const { data: existing } = await supabase.from('revenue').select('hostaway_reservation_id').eq('user_id', userId).not('hostaway_reservation_id', 'is', null);
-        const existingIds = new Set((existing || []).map(r => r.hostaway_reservation_id));
-
+      if (propertyMap.size === 0) {
+        results.reservations = { imported: 0, skipped: 0, total: 0 };
+      } else {
         let allReservations: HostawayReservation[] = [];
         let offset = 0;
         const limit = 100;
@@ -134,19 +133,17 @@ export async function POST(request: NextRequest) {
           offset += limit;
         }
 
-        let imported = 0, skipped = 0;
-        for (const res of allReservations) {
-          if (existingIds.has(String(res.id))) { skipped++; continue; }
-          if (relevantListingIds && !relevantListingIds.has(String(res.listingMapId))) { skipped++; continue; }
-          const propertyId = propertyMap.get(String(res.listingMapId));
-          if (!propertyId || !['confirmed', 'new', 'modified'].includes(res.status)) { skipped++; continue; }
-          const mapped = mapReservationToRevenue(res, propertyId);
-          const { error } = await supabase.from('revenue').insert({ user_id: userId, ...mapped });
-          if (!error) imported++; else skipped++;
-        }
-        results.reservations = { imported, skipped, total: allReservations.length };
-      } else {
-        results.reservations = { imported: 0, skipped: 0, total: 0 };
+        const toBooking = (reservation: HostawayReservation): SyncedBooking => {
+          const id = String(reservation.id);
+          const listingId = String(reservation.listingMapId ?? '');
+          const propertyId = propertyMap.get(listingId);
+          if (selected && !selected.has(listingId)) return { id, state: 'skip', reason: 'not_selected' };
+          if (isCancelledStatus(reservation.status)) return { id, state: 'cancelled' };
+          if (!propertyId) return { id, state: 'skip', reason: 'no_matching_property' };
+          if (!HOSTAWAY_CONFIRMED.includes(reservation.status)) return { id, state: 'skip', reason: 'not_confirmed' };
+          return { id, state: 'active', row: mapReservationToRevenue(reservation, propertyId) };
+        };
+        results.reservations = await saveBookings(supabase, userId, 'hostaway_reservation_id', allReservations.map(toBooking), { overwrite: force });
       }
     }
 

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { exchangeGoogleCode, createSpreadsheet, appendRows } from '@/lib/integrations/google';
-import { encryptCredentials } from '@/lib/crypto';
+import { tokenColumns } from '@/lib/crypto';
 import { authenticateRequest } from '@/lib/auth';
+import { loginUrlFor } from '@/lib/safe-next';
 
 /**
  * GET /api/integrations/google/callback — Google OAuth callback
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
     } catch {
       // If auth fails, redirect to login
       return NextResponse.redirect(
-        new URL('/login?returnTo=/dashboard/integrations', request.url)
+        new URL(loginUrlFor('/dashboard/integrations'), request.url)
       );
     }
 
@@ -86,17 +87,14 @@ export async function GET(request: NextRequest) {
       const expiresAt = new Date(Date.now() + (tokens.expires_in * 1000)).toISOString();
 
       // Save both Google Sheets and Google Drive connections (same OAuth grant covers both)
-      const encryptedCreds = process.env.CREDENTIALS_ENCRYPTION_KEY
-        ? encryptCredentials({ access_token: tokens.access_token, refresh_token: tokens.refresh_token })
-        : null;
+      const stored = tokenColumns({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
 
-      await Promise.all([
+      const saved = await Promise.all([
         supabase.from('integration_connections').upsert({
           user_id: stateData.userId,
           provider: 'google_sheets',
-          access_token: tokens.access_token,
-          refresh_token: tokens.refresh_token,
-          credentials: encryptedCreds || { access_token: tokens.access_token, refresh_token: tokens.refresh_token },
+          status: 'connected',
+          ...stored,
           token_expires_at: expiresAt,
           metadata: {
             spreadsheet_id: spreadsheet.spreadsheetId,
@@ -107,14 +105,17 @@ export async function GET(request: NextRequest) {
         supabase.from('integration_connections').upsert({
           user_id: stateData.userId,
           provider: 'google_drive',
-          access_token: tokens.access_token,
-          refresh_token: tokens.refresh_token,
-          credentials: encryptedCreds || { access_token: tokens.access_token, refresh_token: tokens.refresh_token },
+          status: 'connected',
+          ...stored,
           token_expires_at: expiresAt,
           metadata: {},
           active: true,
         }, { onConflict: 'user_id,provider' }),
       ]);
+      if (saved.some(({ error }) => error)) {
+        console.error('Google connection not saved:', saved.map(({ error }) => error?.message));
+        throw new Error('Could not save your Google connection. Please try again.');
+      }
     }
 
     // Clear the OAuth state cookie

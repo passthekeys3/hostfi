@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth";
 import { parseReceipt } from "@/lib/receipt-parser";
+import { READABLE_IMAGE_TYPES } from "@/lib/claude-json";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { RECEIPT_LIMITS, type Plan } from "@/lib/feature-gates";
@@ -34,11 +35,15 @@ export async function POST(request: NextRequest) {
     let categorize = true;
     let categorizationLimit = 0;
     if (supabase) {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("plan")
         .eq("id", auth.userId)
         .single();
+      if (profileError) {
+        // Not the same as being on Free: a paid host must not be told to upgrade.
+        return NextResponse.json({ error: "We couldn't check your plan. Please try again." }, { status: 503 });
+      }
       const userPlan = (profile?.plan || "free") as Plan;
       const limit = RECEIPT_LIMITS[userPlan];
 
@@ -92,11 +97,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate mime type to prevent abuse
-    const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
-    const validatedMimeType = allowedMimeTypes.includes(mimeType) ? mimeType : 'image/jpeg';
+    if (![...READABLE_IMAGE_TYPES, 'application/pdf'].includes(mimeType)) {
+      return NextResponse.json({ error: "This file type can't be scanned. Use a JPG, PNG, WebP or PDF." }, { status: 400 });
+    }
 
-    const result = await parseReceipt(imageBase64, validatedMimeType, { userId: auth.userId, categorize });
+    const result = await parseReceipt(imageBase64, mimeType, { userId: auth.userId, categorize });
     if (!categorize) {
       return NextResponse.json({
         ...result,

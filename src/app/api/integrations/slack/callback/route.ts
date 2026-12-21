@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { exchangeSlackCode } from '@/lib/integrations/slack';
-import { encryptCredentials } from '@/lib/crypto';
+import { tokenColumns } from '@/lib/crypto';
 import { authenticateRequest } from '@/lib/auth';
+import { loginUrlFor } from '@/lib/safe-next';
 
 /**
  * GET /api/integrations/slack/callback — Slack OAuth callback
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
       }
     } catch {
       return NextResponse.redirect(
-        new URL('/login?returnTo=/dashboard/integrations', request.url)
+        new URL(loginUrlFor('/dashboard/integrations'), request.url)
       );
     }
 
@@ -68,20 +69,23 @@ export async function GET(request: NextRequest) {
       const { createClient } = await import('@supabase/supabase-js');
       const supabase = createClient(supabaseUrl, serviceKey);
 
-      await supabase.from('integration_connections').upsert({
+      const { error: saveError } = await supabase.from('integration_connections').upsert({
         user_id: stateData.userId,
         provider: 'slack',
-        access_token: slackData.access_token,
-        credentials: process.env.CREDENTIALS_ENCRYPTION_KEY
-          ? encryptCredentials({ access_token: slackData.access_token })
-          : { access_token: slackData.access_token },
+        status: 'connected',
+        ...tokenColumns({ access_token: slackData.access_token }),
         metadata: {
           team_id: slackData.team.id,
           team_name: slackData.team.name,
           bot_user_id: slackData.bot_user_id,
+          slack_user_id: slackData.slack_user_id,
         },
         active: true,
       }, { onConflict: 'user_id,provider' });
+      if (saveError) {
+        console.error('Slack connection not saved:', saveError.message);
+        throw new Error('Could not save your Slack connection. Please try again.');
+      }
     }
 
     // Clear the OAuth state cookie

@@ -13,6 +13,7 @@ import {
   type HospitableReservation,
 } from '@/lib/integrations/hospitable';
 import { readCredentials } from '@/lib/crypto';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import { reconcileBillingBestEffort } from '@/lib/property-billing';
 
 /**
@@ -252,7 +253,19 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ received: true, note: 'Property not tracked' });
       }
 
+      const cancelled = isCancelledStatus(reservation.status) || reservation.reservation_status?.cancelled === true;
+
       for (const prop of properties) {
+        if (cancelled) {
+          const { error } = await supabase
+            .from('revenue')
+            .delete()
+            .eq('user_id', prop.user_id)
+            .eq('hospitable_reservation_id', hospReservationId);
+          if (error) console.error('Hospitable webhook: failed to remove a cancelled reservation:', error.message);
+          continue;
+        }
+
         // Check if revenue entry exists
         const { data: existing } = await supabase
           .from('revenue')

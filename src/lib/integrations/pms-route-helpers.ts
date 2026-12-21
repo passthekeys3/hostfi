@@ -7,7 +7,8 @@
  * verification) intentionally stays in each route.
  */
 import { NextResponse, type NextRequest } from 'next/server';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/supabase/service';
 import { authenticateRequest } from '@/lib/auth';
 import { canAccessFeature, type Plan } from '@/lib/feature-gates';
 import { getUserAllowance, reconcileBillingBestEffort, type UserAllowance } from '@/lib/property-billing';
@@ -15,13 +16,7 @@ import { getUserAllowance, reconcileBillingBestEffort, type UserAllowance } from
 export { isPropertyLimitError } from '@/lib/property-billing';
 import { encryptCredentials } from '@/lib/crypto';
 
-/** Service-role Supabase client (no extra auth options), or null when env is missing. */
-export function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
+export { getServiceClient };
 
 type ServiceClient = SupabaseClient;
 

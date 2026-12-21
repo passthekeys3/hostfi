@@ -2,17 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { EXPENSE_CATEGORY_CONFIG, type ExpenseCategory } from '@/lib/expense-categories';
 import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/supabase/service';
 import type { Expense } from '@/lib/types';
 import { checkPropertiesForNewEntries } from '@/lib/property-status';
 import { isCalendarDate } from '@/lib/utils';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 const isRateLimited = createRateLimiter('expenses-import', 5, 60_000);
 

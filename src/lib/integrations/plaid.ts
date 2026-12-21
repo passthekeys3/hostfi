@@ -133,6 +133,8 @@ export interface PlaidTransaction {
     detailed: string;
   } | null;
   pending: boolean;
+  /** On a posted transaction: the id it had while it was pending. */
+  pending_transaction_id?: string | null;
   payment_channel: string;
   iso_currency_code: string | null;
 }

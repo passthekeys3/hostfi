@@ -6,15 +6,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { getServiceClient } from '@/lib/supabase/service';
 import { createClient as createClientBrowser } from '@/lib/supabase/server';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
+import { loginUrlFor } from '@/lib/safe-next';
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -31,7 +25,7 @@ export async function GET(request: NextRequest) {
     const { data: { user } } = await supabaseBrowser.auth.getUser();
     if (!user) {
       // User not logged in — redirect to login with return URL
-      return NextResponse.redirect(`${appUrl}/login?returnTo=/dashboard/integrations?hospitable_connect=connected`);
+      return NextResponse.redirect(`${appUrl}${loginUrlFor('/dashboard/integrations?hospitable_connect=connected')}`);
     }
 
     // Get service client for DB updates
@@ -40,8 +34,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(`${appUrl}/dashboard/integrations?hospitable_connect=error&reason=db_error`);
     }
 
-    // Hospitable may include these params (from their docs)
-    const customerId = searchParams.get('customer_id');
+    // Hospitable may include these params (from their docs). Its customer_id is ignored on purpose:
+    // anyone can edit this address, and the id decides whose bookings are imported.
     const channelId = searchParams.get('channel_id');
     const error = searchParams.get('error');
 
@@ -70,7 +64,7 @@ export async function GET(request: NextRequest) {
         connected_at: new Date().toISOString(),
         metadata: {
           ...existingMeta,
-          hospitable_connect_customer_id: customerId || existingMeta.hospitable_connect_customer_id || user.id,
+          hospitable_connect_customer_id: existingMeta.hospitable_connect_customer_id || user.id,
           ...(channelId && { last_channel_id: channelId }),
           connected_at: new Date().toISOString(),
         },

@@ -125,6 +125,9 @@ export function mapListingToProperty(listing: HostawayListing) {
   };
 }
 
+/** Statuses of a stay that is going ahead, so its payout counts as revenue. */
+export const HOSTAWAY_CONFIRMED = ['confirmed', 'new', 'modified'];
+
 export function mapReservationToRevenue(reservation: HostawayReservation, propertyId: string) {
   const channel = (reservation.channelName || '').toLowerCase();
   let platform = 'other';

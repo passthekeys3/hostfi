@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
+import { resolveWebhookTargets } from '@/lib/integrations/webhook-targets';
 import { createHmac } from 'crypto';
 import {
   mapListingToProperty,
   mapReservationToRevenue,
+  GUESTY_CONFIRMED,
   type GuestyListing,
   type GuestyReservation,
 } from '@/lib/integrations/guesty';
@@ -90,16 +93,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, note: 'No active connections' });
     }
 
-    // Filter to matching accountId if provided
-    const targetConnections = accountId
-      ? connections.filter(c => c.metadata?.account_id === accountId || c.credentials?.account_id === accountId)
-      : connections;
-    
-    // Fall back to all connections if no match
-    const finalConnections = targetConnections.length > 0 ? targetConnections : connections;
+    // Match the event's account. Unmatched events only reach connections with no account id
+    // on file, and only for reservations and listings those hosts already track.
+    const { connections: targetConnections, matched } = resolveWebhookTargets(
+      connections, accountId, c => c.metadata?.account_id
+    );
 
     // Process for each connected user
-    for (const conn of finalConnections) {
+    for (const conn of targetConnections) {
       const hostfiUserId = conn.user_id;
 
       // --- RESERVATION EVENTS ---
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest) {
         const reservation = data as unknown as GuestyReservation;
         const guestyReservationId = reservation._id;
 
-        if (event === 'reservation.new' || event === 'reservation.updated') {
+        if ((event === 'reservation.new' || event === 'reservation.updated') && !isCancelledStatus(reservation.status)) {
           // Find matching HostFi property by guesty_listing_id
           const { data: prop } = await supabase
             .from('properties')
@@ -144,8 +145,8 @@ export async function POST(request: NextRequest) {
                 confirmation_code: mapped.confirmation_code,
               })
               .eq('id', existing.id);
-          } else {
-            // Create new revenue entry
+          } else if (GUESTY_CONFIRMED.includes(reservation.status)) {
+            // Create new revenue entry (an inquiry or request isn't income yet)
             const { error } = await supabase
               .from('revenue')
               .insert({ user_id: hostfiUserId, ...mapped });
@@ -153,7 +154,7 @@ export async function POST(request: NextRequest) {
               console.error(`Guesty webhook: failed to create reservation ${guestyReservationId}:`, error.message);
             }
           }
-        } else if (event === 'reservation.cancelled') {
+        } else if (event === 'reservation.cancelled' || isCancelledStatus(reservation.status)) {
           // Remove the revenue entry
           await supabase
             .from('revenue')
@@ -169,6 +170,7 @@ export async function POST(request: NextRequest) {
         const guestyListingId = listing._id;
 
         if (event === 'listing.created') {
+          if (!matched) continue; // Never add a property without knowing whose it is
           // Check if user already has this property
           const { data: existingProp } = await supabase
             .from('properties')

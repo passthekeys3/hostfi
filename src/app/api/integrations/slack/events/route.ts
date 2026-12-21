@@ -1,40 +1,16 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { handleSlackFileUpload, buildWeeklyDigestBlocks, sendSlackMessage } from '@/lib/integrations/slack';
-import { readCredentials } from '@/lib/crypto';
+import { findSlackConnection } from '@/lib/integrations/slack-connection';
 import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
-/**
- * Get bot token from Supabase by Slack team ID
- */
-async function getBotTokenByTeam(teamId: string): Promise<{ token: string; userId: string } | null> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  
-  if (!supabaseUrl || !serviceKey) {
-    console.warn('Supabase not configured for Slack token lookup');
-    return null;
-  }
-  
-  const supabase = createClient(supabaseUrl, serviceKey);
-  
-  const { data, error } = await supabase
-    .from('integration_connections')
-    .select('access_token, credentials, user_id')
-    .eq('provider', 'slack')
-    .eq('active', true)
-    .filter('metadata->>team_id', 'eq', teamId)
-    .single();
-  
-  if (error || !data) {
-    console.warn('No Slack connection found for team:', teamId);
-    return null;
-  }
-  
-  const creds = readCredentials(data.credentials);
-  const token = creds?.access_token || data.access_token;
-  return { token, userId: data.user_id };
+/** The connection an event is for, or null (logged) when there is none or we can't tell whose it is. */
+async function connectionForEvent(event: Record<string, unknown>, teamId: string) {
+  const connection = await findSlackConnection(teamId, { slackUserId: (event.user || event.user_id) as string | undefined });
+  if (connection && connection !== 'ambiguous') return connection;
+  console.warn(connection ? 'Several HostFi accounts share this Slack workspace:' : 'No Slack connection found for team:', teamId);
+  return null;
 }
 
 /**
@@ -94,10 +70,10 @@ export async function POST(request: NextRequest) {
       // Acknowledge immediately (Slack wants a 200 within 3 seconds)
       // Process asynchronously
       if (event.type === 'file_shared' || (event.type === 'message' && event.files?.length > 0)) {
-        // Handle file upload — fire and forget (Slack retries if we don't respond fast)
-        processFileEvent(event, body.team_id).catch(err =>
+        // after() keeps the server running for this once the reply is sent
+        after(() => processFileEvent(event, body.team_id).catch(err =>
           console.error('Slack file processing error:', err)
-        );
+        ));
       }
 
       // Slack commands via message
@@ -105,9 +81,9 @@ export async function POST(request: NextRequest) {
         const text = (event.text || '').toLowerCase().trim();
         
         if (text.includes('/hostfi spending') || text.includes('spending summary')) {
-          processSpendingQuery(event, body.team_id).catch(err =>
+          after(() => processSpendingQuery(event, body.team_id).catch(err =>
             console.error('Slack spending query error:', err)
-          );
+          ));
         }
       }
 
@@ -129,11 +105,8 @@ async function processFileEvent(
   event: Record<string, unknown>,
   teamId: string
 ): Promise<void> {
-  const connection = await getBotTokenByTeam(teamId);
-  if (!connection) {
-    console.warn('No Slack connection found for team:', teamId);
-    return;
-  }
+  const connection = await connectionForEvent(event, teamId);
+  if (!connection) return;
 
   // Handle both file_shared and message-with-files events
   const files = event.files as Array<Record<string, unknown>> | undefined;
@@ -162,7 +135,7 @@ async function processSpendingQuery(
   event: Record<string, unknown>,
   teamId: string
 ): Promise<void> {
-  const connection = await getBotTokenByTeam(teamId);
+  const connection = await connectionForEvent(event, teamId);
   if (!connection) return;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchAll } from '@/lib/fetch-all';
 import { sendEmail } from '@/lib/email';
 import { unsubscribeLinks } from '@/lib/unsubscribe-token';
 import { tipsEmail, checkInEmail, weeklyDigestEmail, monthlyPnLEmail } from '@/lib/email-templates';
@@ -76,6 +78,27 @@ export async function POST(request: NextRequest) {
   }
 }
 
+interface NewHost {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  email_preferences: EmailPrefs | null;
+}
+
+/** Hosts who signed up on the UTC day `days` days ago. The job runs daily, so each host is picked once. */
+async function signedUpDaysAgo(supabase: SupabaseClient, days: number): Promise<NewHost[]> {
+  const dayMs = 86_400_000;
+  const start = new Date(Math.floor(Date.now() / dayMs) * dayMs - days * dayMs);
+  const { rows } = await fetchAll<NewHost>((from, to) => supabase
+    .from('profiles')
+    .select('id, full_name, email, email_preferences')
+    .gte('created_at', start.toISOString())
+    .lt('created_at', new Date(start.getTime() + dayMs).toISOString())
+    .order('id')
+    .range(from, to));
+  return rows;
+}
+
 async function handleCron(type: string) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -92,86 +115,48 @@ async function handleCron(type: string) {
 
     switch (type) {
       case 'tips': {
-        // Find users who signed up exactly 2 days ago
-        const twoDaysAgo = new Date();
-        twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-        const dayStart = twoDaysAgo.toISOString().split('T')[0] + 'T00:00:00Z';
-        const dayEnd = twoDaysAgo.toISOString().split('T')[0] + 'T23:59:59Z';
+        for (const profile of await signedUpDaysAgo(supabase, 2)) {
+          if (!profile.email || !isEmailEnabled(profile.email_preferences, 'email_tips')) { skipped++; continue; }
 
-        const { data: users } = await supabase.auth.admin.listUsers();
-        const targetUsers = users?.users?.filter(u => 
-          u.created_at >= dayStart && u.created_at <= dayEnd
-        ) || [];
-
-        for (const user of targetUsers) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('full_name, email, email_preferences')
-            .eq('id', user.id)
-            .single();
-
-          if (!profile?.email || !isEmailEnabled(profile.email_preferences as EmailPrefs, "email_tips")) { skipped++; continue; }
-
-          const unsub = unsubscribeLinks(user.id);
+          const unsub = unsubscribeLinks(profile.id);
           const template = tipsEmail(profile.full_name || '', { unsubscribeUrl: unsub.unsubscribeUrl });
-          await sendEmail({
+          const ok = await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'onboarding-tips',
             headers: unsub.headers,
           });
-          sent++;
+          if (ok) sent++; else skipped++;
         }
         break;
       }
 
       case 'check-in': {
-        // Find users who signed up exactly 3 days ago
-        const threeDaysAgo = new Date();
-        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-        const dayStart = threeDaysAgo.toISOString().split('T')[0] + 'T00:00:00Z';
-        const dayEnd = threeDaysAgo.toISOString().split('T')[0] + 'T23:59:59Z';
+        for (const profile of await signedUpDaysAgo(supabase, 3)) {
+          if (!profile.email || !isEmailEnabled(profile.email_preferences, 'email_tips')) { skipped++; continue; }
 
-        const { data: users } = await supabase.auth.admin.listUsers();
-        const targetUsers = users?.users?.filter(u => 
-          u.created_at >= dayStart && u.created_at <= dayEnd
-        ) || [];
+          const [properties, expenses] = await Promise.all(['properties', 'expenses'].map(table =>
+            supabase.from(table).select('id', { count: 'exact', head: true }).eq('user_id', profile.id)
+          ));
+          // The email tells the host what they have set up so far, so don't guess zero.
+          if (properties.error || expenses.error) { skipped++; continue; }
 
-        for (const user of targetUsers) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('full_name, email, email_preferences')
-            .eq('id', user.id)
-            .single();
-
-          if (!profile?.email || !isEmailEnabled(profile.email_preferences as EmailPrefs, "email_tips")) { skipped++; continue; }
-
-          const { count: propertyCount } = await supabase
-            .from('properties')
-            .select('*', { count: 'exact', head: true })
-            .eq('user_id', user.id);
-
-          const { count: expenseCount } = await supabase
-            .from('expenses')
-            .select('*', { count: 'exact', head: true })
-            .eq('user_id', user.id);
-
-          const unsub = unsubscribeLinks(user.id);
+          const unsub = unsubscribeLinks(profile.id);
           const template = checkInEmail(
             profile.full_name || '',
-            propertyCount || 0,
-            expenseCount || 0,
+            properties.count || 0,
+            expenses.count || 0,
             { unsubscribeUrl: unsub.unsubscribeUrl },
           );
-          await sendEmail({
+          const ok = await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'onboarding-checkin',
             headers: unsub.headers,
           });
-          sent++;
+          if (ok) sent++; else skipped++;
         }
         break;
       }
@@ -234,14 +219,14 @@ async function handleCron(type: string) {
             })()
           }, { unsubscribeUrl: unsub.unsubscribeUrl });
 
-          await sendEmail({
+          const ok = await sendEmail({
             to: profile.email,
             subject: template.subject,
             html: template.htmlBody,
             tag: 'weekly-digest',
             headers: unsub.headers,
           });
-          sent++;
+          if (ok) sent++; else skipped++;
         }
         break;
       }

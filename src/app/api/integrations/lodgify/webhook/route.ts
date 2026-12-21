@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import {
   mapPropertyToHostFi,
   mapReservationToRevenue,
   type LodgifyProperty,
   type LodgifyReservation,
 } from '@/lib/integrations/lodgify';
-import { insertPropertyWithBilling } from '@/lib/property-billing';
 
 /**
  * Lodgify Webhook Handler
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         const reservation = data as unknown as LodgifyReservation;
         const lodgifyReservationId = String(reservation.id);
 
-        if (event.includes('created') || event.includes('updated')) {
+        if ((event.includes('created') || event.includes('updated')) && !isCancelledStatus(reservation.status)) {
           const { data: prop } = await supabase
             .from('properties')
             .select('id')
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
           } else {
             await supabase.from('revenue').insert({ user_id: hostfiUserId, ...mapped });
           }
-        } else if (event.includes('cancelled')) {
+        } else if (event.includes('cancelled') || isCancelledStatus(reservation.status)) {
           await supabase.from('revenue').delete()
             .eq('user_id', hostfiUserId)
             .eq('lodgify_reservation_id', lodgifyReservationId);
@@ -118,24 +118,9 @@ export async function POST(request: NextRequest) {
         const property = data as unknown as LodgifyProperty;
         const lodgifyPropertyId = String(property.id);
 
-        if (event.includes('created')) {
-          const { data: existingProp } = await supabase
-            .from('properties')
-            .select('id')
-            .eq('user_id', hostfiUserId)
-            .eq('lodgify_property_id', lodgifyPropertyId)
-            .single();
-
-          if (!existingProp) {
-            // Enforces the plan allowance and bills any property above the included count.
-            // If the Stripe update fails the property is kept (logged) and billed on the next reconcile.
-            const mapped = mapPropertyToHostFi(property);
-            const inserted = await insertPropertyWithBilling(supabase, hostfiUserId, mapped, { rollbackOnBillingFailure: false });
-            if (inserted.status === 'limit') {
-              console.warn('Skipped auto-import: property limit reached for user', hostfiUserId);
-            }
-          }
-        } else if (event.includes('updated')) {
+        // The payload doesn't say which account it belongs to, so a new property is never
+        // added here (it could be another host's). The daily sync imports it.
+        if (event.includes('updated')) {
           const mapped = mapPropertyToHostFi(property);
           await supabase.from('properties').update({
             name: mapped.name,

@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { encryptCredentials } from '@/lib/crypto';
+import { getServiceClient } from '@/lib/supabase/service';
+import { tokenColumns } from '@/lib/crypto';
+import { authenticateRequest } from '@/lib/auth';
+import { loginUrlFor } from '@/lib/safe-next';
 import { fetchUser } from '@/lib/integrations/hospitable';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 /**
  * Hospitable OAuth Step 2: Exchange temporary code for access token
@@ -51,6 +46,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(`${redirectBase}?hospitable=error&reason=invalid_state`);
     }
 
+    // The signed-in user must be the one who started this connection
+    let signedInUserId: string;
+    try {
+      signedInUserId = (await authenticateRequest()).userId;
+    } catch {
+      return NextResponse.redirect(`${appUrl}${loginUrlFor('/dashboard/integrations')}`);
+    }
+    if (signedInUserId !== state.userId) {
+      console.error('Hospitable OAuth session mismatch');
+      return NextResponse.redirect(`${redirectBase}?hospitable=error&reason=session_mismatch`);
+    }
+
     // Check state isn't too old (15 min)
     if (Date.now() - state.ts > 15 * 60 * 1000) {
       return NextResponse.redirect(`${redirectBase}?hospitable=error&reason=expired`);
@@ -87,7 +94,7 @@ export async function GET(request: NextRequest) {
     const refreshToken = tokenData.refresh_token;
 
     if (!accessToken || !refreshToken) {
-      console.error('Hospitable token response missing tokens:', tokenData);
+      console.error('Hospitable token response missing tokens');
       return NextResponse.redirect(`${redirectBase}?hospitable=error&reason=no_token`);
     }
 
@@ -122,10 +129,7 @@ export async function GET(request: NextRequest) {
       user_id: state.userId,
       provider: 'hospitable',
       status: 'connected',
-      credentials: process.env.CREDENTIALS_ENCRYPTION_KEY 
-        ? encryptCredentials(credentials) 
-        : credentials,
-      access_token: accessToken,
+      ...tokenColumns(credentials),
       connected_at: new Date().toISOString(),
       metadata: { 
         oauth: true,

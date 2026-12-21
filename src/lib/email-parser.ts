@@ -1,6 +1,7 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
 import {
   callClaudeForJson,
+  fileBlock,
   jsonCategory,
   jsonDate,
   jsonNumber,
@@ -95,7 +96,7 @@ export async function parseBillFromText(
     apiKey,
     system,
     usage,
-    maxTokens: 1024,
+    maxTokens: 2048,
     content: `Parse this forwarded bill/invoice email and extract the billing data. Return only JSON.\n\n---\n${emailBody.slice(0, 8000)}`,
   });
 
@@ -113,47 +114,13 @@ export async function parseBillFromAttachment(
     throw new Error('AI not configured: ANTHROPIC_API_KEY is required for bill parsing');
   }
 
-  // For PDFs, we extract text and parse. For images, use vision.
-  if (contentType === "application/pdf") {
-    // Claude can handle PDFs via document type
-    const parsed = await callClaudeForJson({
-      apiKey,
-      system,
-      usage,
-      maxTokens: 1024,
-      content: [
-        {
-          type: "document",
-          source: {
-            type: "base64",
-            media_type: "application/pdf",
-            data: base64Content,
-          },
-        },
-        {
-          type: "text",
-          text: "Parse this bill/invoice document and extract the billing data. Return only JSON.",
-        },
-      ],
-    });
-    return toParsedBill(parsed, categorize);
-  }
-
-  // Image attachments (PNG, JPEG)
   const parsed = await callClaudeForJson({
     apiKey,
     system,
     usage,
-    maxTokens: 1024,
+    maxTokens: 2048,
     content: [
-      {
-        type: "image",
-        source: {
-          type: "base64",
-          media_type: contentType,
-          data: base64Content,
-        },
-      },
+      fileBlock(base64Content, contentType),
       {
         type: "text",
         text: "Parse this bill/invoice and extract the billing data. Return only JSON.",

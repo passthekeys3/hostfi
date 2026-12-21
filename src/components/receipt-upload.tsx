@@ -6,6 +6,7 @@ import type { ParsedReceipt } from "@/lib/receipt-parser";
 import type { ExpenseCategory } from "@/lib/expense-categories";
 import { EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses } from "@/lib/expense-categories";
 import { cn, todayDateInput } from "@/lib/utils";
+import { prepareForScan } from "@/lib/shrink-image";
 import { Camera, Upload, X, ChevronDown, ChevronUp, Check, AlertCircle, Loader2 } from "lucide-react";
 
 interface ReceiptUploadProps {
@@ -48,7 +49,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = useCallback((file: File) => {
+  const handleFile = useCallback(async (file: File) => {
     if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
       setError("Please upload an image (JPG, PNG, HEIC) or PDF");
       setState("error");
@@ -60,17 +61,25 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
       return;
     }
 
+    let toScan: Blob;
+    try {
+      toScan = await prepareForScan(file);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "This file couldn't be opened.");
+      setState("error");
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       const result = e.target?.result as string;
       setPreviewUrl(result);
       // Extract base64 data (remove data:...;base64, prefix)
       const base64 = result.split(",")[1];
-      const mimeType = file.type || "image/jpeg";
-      setImageData({ base64, mimeType, file });
+      setImageData({ base64, mimeType: toScan.type, file });
       setState("preview");
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(toScan);
   }, []);
 
   const handleDrop = useCallback(
@@ -99,8 +108,8 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
       });
 
       if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.error || "Failed to parse receipt");
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.error || "Failed to parse receipt");
       }
 
       const data: ScanResponse = await response.json();
@@ -162,7 +171,7 @@ export default function ReceiptUpload({ onDataReady }: ReceiptUploadProps) {
             Drop a receipt image or click to browse
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            JPG, PNG, HEIC, or PDF — up to 10MB
+            JPG, PNG, HEIC, or PDF — photos up to 10MB, PDFs up to 3MB
           </p>
           <input
             ref={fileInputRef}

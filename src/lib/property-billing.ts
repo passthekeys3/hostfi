@@ -32,11 +32,14 @@ export interface UserAllowance extends PropertyAllowance {
 }
 
 export async function getUserAllowance(supabase: SupabaseClient, userId: string): Promise<UserAllowance> {
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from('profiles')
     .select('plan, stripe_subscription_id, subscription_status')
     .eq('id', userId)
     .single();
+  // A failed read is not the same as having no plan: guessing "free" could drop a paid extra
+  // property. PGRST116 means there is no profile row.
+  if (error && error.code !== 'PGRST116') throw new Error(`Could not read the plan: ${error.message}`);
   const plan = (profile?.plan || 'free') as Plan;
   const hasLiveSubscription = profileHasLiveSubscription(profile);
   return {
@@ -52,11 +55,12 @@ export async function getUserAllowance(supabase: SupabaseClient, userId: string)
  * does not free a slot to add another.
  */
 export async function countProperties(supabase: SupabaseClient, userId: string): Promise<number> {
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('properties')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId);
-  return count ?? 0;
+  if (error || count === null) throw new Error(`Could not count properties: ${error?.message ?? 'no count returned'}`);
+  return count;
 }
 
 /**
@@ -65,12 +69,13 @@ export async function countProperties(supabase: SupabaseClient, userId: string):
  * so an inactive property is not charged as an extra.
  */
 export async function countBilledProperties(supabase: SupabaseClient, userId: string): Promise<number> {
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('properties')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
     .or('status.is.null,status.neq.inactive');
-  return count ?? 0;
+  if (error || count === null) throw new Error(`Could not count properties: ${error?.message ?? 'no count returned'}`);
+  return count;
 }
 
 /**
@@ -130,9 +135,11 @@ export async function insertPropertyWithBilling(
   }
 
   const newRowBilled = (row.status ?? 'active') !== 'inactive';
-  if (allowance.billable && newRowBilled && (await countBilledProperties(supabase, userId)) > allowance.included) {
+  if (allowance.billable && newRowBilled) {
     try {
-      await reconcileBillingForUser(supabase, userId, allowance);
+      if ((await countBilledProperties(supabase, userId)) > allowance.included) {
+        await reconcileBillingForUser(supabase, userId, allowance);
+      }
     } catch (billingError) {
       console.error('Extra-property billing update failed:', billingError);
       if (options.rollbackOnBillingFailure) {

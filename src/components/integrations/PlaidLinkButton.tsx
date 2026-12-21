@@ -91,8 +91,8 @@ export function PlaidLinkButton({
             body: JSON.stringify({ public_token: publicToken }),
           });
 
-          if (!exchangeRes.ok) throw new Error("Failed to exchange token");
-          const exchangeData = await exchangeRes.json();
+          const exchangeData = await exchangeRes.json().catch(() => ({}));
+          if (!exchangeRes.ok) throw new Error(exchangeData.error || "Failed to connect your bank. Please try again.");
 
           setStatus("success");
           onSuccess?.(exchangeData.accounts, exchangeData.institution);

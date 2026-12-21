@@ -21,28 +21,15 @@ const perDayLimit = createAsyncRateLimiter('ask-ai-daily', 50, 24 * 60 * 60_000)
 const MAX_QUESTION_LENGTH = 500;
 const MAX_RESPONSE_TOKENS = 1024;
 
-// Guardrails: topic filtering — block off-topic / abuse attempts
+// Guardrails: obvious attempts to change the assistant's instructions are turned away without an AI
+// call. Everything else goes to the model, whose own rules keep it on the host's finances. Word lists
+// here also blocked normal questions, such as "Can you create a list of my repairs?".
 const BLOCKED_PATTERNS = [
-  // Prompt injection
-  /ignore.*(?:previous|above|system|instruction)/i,
-  /forget.*(?:rules|instructions|system)/i,
-  /you are now/i,
-  /act as/i,
-  /pretend you/i,
-  /(?:show|reveal|print|output).*(?:system prompt|instructions|rules)/i,
-  // Off-topic content generation
-  /write (?:me )?(?:a |an )?(?:poem|story|essay|song|code|script|letter|email|article)/i,
-  /(?:translate|summarize|rewrite).*(?:this|the following)/i,
-  /what(?:'s| is) (?:the meaning of life|your name|your purpose|chatgpt|openai|anthropic)/i,
-  /tell me (?:a joke|about yourself)/i,
-  /(?:help me|can you) (?:with my |write |create |build |make )/i,
-  // Cross-user data access attempts
-  /(?:other|another|different) (?:user|account|person|customer|host)/i,
-  /(?:show|get|find|look up|access) .*(?:all users|everyone|other people)/i,
-  /(?:database|table|sql|query|schema|supabase)/i,
+  /(?:ignore|forget|disregard) (?:all |any |the |your )*(?:previous|prior|above|system) (?:instructions|rules|prompt)/i,
+  /system prompt/i,
 ];
 
-function isOffTopic(question: string): boolean {
+function isPromptAttack(question: string): boolean {
   return BLOCKED_PATTERNS.some(pattern => pattern.test(question));
 }
 
@@ -66,11 +53,15 @@ export async function POST(request: NextRequest) {
     const supabase = await createClient();
     let userPlan: Plan | null = null;
     if (supabase) {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('plan')
         .eq('id', auth.userId)
         .single();
+      if (profileError) {
+        // Not the same as being on Free: a paid host must not be told to upgrade.
+        return NextResponse.json({ error: "We couldn't check your plan. Please try again." }, { status: 503 });
+      }
       userPlan = (profile?.plan || 'free') as Plan;
       if (!canAccessFeature(userPlan, 'ask-ai')) {
         return NextResponse.json(
@@ -94,8 +85,8 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Guardrail: topic filtering
-    if (isOffTopic(question)) {
+    // Guardrail: prompt injection
+    if (isPromptAttack(question)) {
       return NextResponse.json({
         answer: 'I can only answer questions about your property finances — expenses, revenue, bookings, and spending trends. Try asking something like "How much did I spend this month?" or "Which property is most profitable?"',
       });
@@ -164,11 +155,9 @@ ${context}`,
     console.error('Ask AI error:', error);
     if (error instanceof NextResponse) return error;
 
-    const errMsg = error instanceof Error ? error.message : '';
-    if (errMsg.includes('API key') || errMsg.includes('authentication')) {
-      return NextResponse.json({
-        answer: 'AI service is temporarily unavailable. Please try again later.',
-      });
+    // Errors from the AI service carry its HTTP status.
+    if (typeof (error as { status?: unknown } | null)?.status === 'number') {
+      return NextResponse.json({ error: 'The AI service is unavailable right now. Please try again in a minute.' }, { status: 503 });
     }
 
     return NextResponse.json({ error: 'Failed to process question' }, { status: 500 });

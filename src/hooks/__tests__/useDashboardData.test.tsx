@@ -26,6 +26,10 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { getSession }, from }),
 }));
 
+// In place before the hook wraps window.fetch.
+const originalFetch = vi.fn(async () => new Response("{}"));
+window.fetch = originalFetch as unknown as typeof window.fetch;
+
 import { DashboardDataProvider, useDashboardData } from "../useDashboardData";
 
 function makeQuery(rows: unknown[]) {
@@ -33,24 +37,30 @@ function makeQuery(rows: unknown[]) {
   q.select = () => q;
   q.eq = () => q;
   q.order = () => q;
-  q.limit = () => Promise.resolve({ data: rows });
-  (q as { then: unknown }).then = (res: (v: unknown) => unknown) => res({ data: rows });
+  q.limit = () => q;
+  q.range = (from: number, to: number) => makeQuery(rows.slice(from, to + 1));
+  (q as { then: unknown }).then = (res: (v: unknown) => unknown) => res(failing ? { data: null, error: { message: "down" } } : { data: rows, error: null });
   return q;
 }
 
 let propertyRows: { id: string; name: string }[] = [];
+let expenseRows: { id: string }[] = [];
+let failing = false;
 beforeEach(() => {
   act(() => root.unmount());
   root = createRoot(container);
   getSession.mockReset().mockResolvedValue({ data: { session: { user: {} } } });
-  from.mockReset().mockImplementation((t: string) => makeQuery(t === "properties" ? propertyRows : []));
+  from.mockReset().mockImplementation((t: string) => makeQuery(t === "properties" ? propertyRows : t === "expenses" ? expenseRows : []));
   propertyRows = [{ id: "1", name: "A" }];
   pathname = "/dashboard";
+  expenseRows = [];
+  failing = false;
+  vi.useRealTimers();
 });
 
 function Consumer({ id }: { id: string }) {
-  const { properties, loading } = useDashboardData();
-  return <div data-testid={id}>{loading ? "loading" : properties.map(p => p.name).join(",")}</div>;
+  const { properties, expenses, loading, error } = useDashboardData();
+  return <div data-testid={id} data-expenses={expenses.length} data-error={String(error)}>{loading ? "loading" : properties.map(p => p.name).join(",")}</div>;
 }
 
 describe("DashboardDataProvider", () => {
@@ -62,16 +72,45 @@ describe("DashboardDataProvider", () => {
     expect(from).toHaveBeenCalledTimes(6);
   });
 
-  it("re-fetches on pathname change without loading flashing back", async () => {
+  it("re-fetches on the next page after a save, without loading flashing back", async () => {
     const tree = () => <DashboardDataProvider><Consumer id="a" /></DashboardDataProvider>;
     const { rerender } = render(tree());
     await waitFor(() => expect(screen.getByTestId("a").textContent).toBe("A"));
     propertyRows = [{ id: "1", name: "A" }, { id: "2", name: "B" }];
+    await window.fetch("/api/properties", { method: "POST" });
     pathname = "/dashboard/expenses";
     rerender(tree());
     expect(screen.getByTestId("a").textContent).toBe("A"); // stale, not loading
     await waitFor(() => expect(screen.getByTestId("a").textContent).toBe("A,B"));
     expect(getSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses the loaded data when nothing was saved, until it gets old", async () => {
+    const tree = () => <DashboardDataProvider><Consumer id="a" /></DashboardDataProvider>;
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId("a").textContent).toBe("A"));
+    await window.fetch("/api/properties"); // a read
+    pathname = "/dashboard/expenses";
+    rerender(tree());
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(getSession).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+    pathname = "/dashboard/revenue";
+    rerender(tree());
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(2));
+  });
+
+  it("loads more than one page of rows", async () => {
+    expenseRows = Array.from({ length: 2500 }, (_, i) => ({ id: String(i) }));
+    render(<DashboardDataProvider><Consumer id="a" /></DashboardDataProvider>);
+    await waitFor(() => expect(screen.getByTestId("a").dataset.expenses).toBe("2500"));
+  });
+
+  it("reports a failed load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    failing = true;
+    render(<DashboardDataProvider><Consumer id="a" /></DashboardDataProvider>);
+    await waitFor(() => expect(screen.getByTestId("a").dataset.error).toBe("true"));
   });
 
   it("falls back to standalone fetching outside a provider", async () => {

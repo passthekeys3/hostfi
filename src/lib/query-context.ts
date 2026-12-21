@@ -4,6 +4,7 @@
  */
 
 import { isCashExpense } from "./expense-categories";
+import { fetchAll, MAX_ROWS } from "./fetch-all";
 
 interface Property {
   id: string;
@@ -32,8 +33,9 @@ interface Revenue {
   amount: number;
   payout_amount: number | null;
   platform_fee: number | null;
-  check_in: string;
-  check_out: string;
+  check_in: string | null;
+  check_out: string | null;
+  date: string;
   nights: number | null;
 }
 
@@ -52,17 +54,17 @@ export async function buildUserContext(userId: string): Promise<string> {
   twelveMonthsAgo.setFullYear(twelveMonthsAgo.getFullYear() - 1);
   const since = twelveMonthsAgo.toISOString().split('T')[0];
 
-  const [propertiesRes, expensesRes, revenueRes] = await Promise.all([
-    supabase.from('properties').select('id, name, property_type, city, state').eq('user_id', userId),
-    supabase.from('expenses').select('id, property_id, category, description, vendor, amount, date, status')
-      .eq('user_id', userId).gte('date', since).order('date', { ascending: false }).limit(500),
-    supabase.from('revenue').select('id, property_id, platform, guest_name, amount, payout_amount, platform_fee, check_in, check_out, nights')
-      .eq('user_id', userId).gte('date', since).order('date', { ascending: false }).limit(500),
+  // Every row, not a first page: the totals below are given to the host as facts. Throws if a read fails.
+  const [{ rows: properties }, expensesRead, revenueRead] = await Promise.all([
+    fetchAll<Property>((from, to) => supabase.from('properties').select('id, name, property_type, city, state')
+      .eq('user_id', userId).order('id').range(from, to)),
+    fetchAll<Expense>((from, to) => supabase.from('expenses').select('id, property_id, category, description, vendor, amount, date, status')
+      .eq('user_id', userId).gte('date', since).order('date', { ascending: false }).order('id').range(from, to)),
+    fetchAll<Revenue>((from, to) => supabase.from('revenue').select('id, property_id, platform, guest_name, amount, payout_amount, platform_fee, check_in, check_out, date, nights')
+      .eq('user_id', userId).gte('date', since).order('date', { ascending: false }).order('id').range(from, to)),
   ]);
-
-  const properties: Property[] = propertiesRes.data || [];
-  const expenses: Expense[] = expensesRes.data || [];
-  const revenue: Revenue[] = revenueRes.data || [];
+  const expenses = expensesRead.rows;
+  const revenue = revenueRead.rows;
 
   if (properties.length === 0) {
     return 'User has no properties set up yet. No financial data available.';
@@ -112,15 +114,19 @@ export async function buildUserContext(userId: string): Promise<string> {
     revByPlatform[plat].total += r.amount || 0;
     revByPlatform[plat].bookings++;
 
-    const month = r.check_in?.substring(0, 7);
+    const month = (r.check_in || r.date)?.substring(0, 7);
     if (month) revByMonth[month] = (revByMonth[month] || 0) + (r.amount || 0);
   }
 
   const fmt = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
   const propName = (id: string) => properties.find(p => p.id === id)?.name || 'Unknown';
 
+  const partial = expensesRead.truncated || revenueRead.truncated
+    ? `NOTE: only the newest ${MAX_ROWS.toLocaleString('en-US')} rows of each kind are included, so totals are partial. Say so.\n\n`
+    : '';
+
   return `
-PROPERTIES (${properties.length}):
+${partial}PROPERTIES (${properties.length}):
 ${properties.map(p => `- ${p.name}: ${p.property_type?.toUpperCase() || 'STR'}, ${p.city}, ${p.state}`).join('\n')}
 
 EXPENSE SUMMARY (${cashExpenses.length} expenses, ${fmt(totalExpenses)} total, last 12 months):
@@ -154,6 +160,6 @@ RECENT EXPENSES (last 20):
 ${expenses.slice(0, 20).map(e => `- ${e.date} | ${propName(e.property_id)} | ${e.category} | ${e.vendor || e.description} | ${fmt(e.amount)} | ${e.status}`).join('\n')}
 
 RECENT BOOKINGS (last 20):
-${revenue.slice(0, 20).map(r => `- ${r.check_in} to ${r.check_out} | ${propName(r.property_id)} | ${r.guest_name || 'Guest'} | ${r.platform} | ${fmt(r.amount)}${r.nights ? ` | ${r.nights} nights` : ''}`).join('\n')}
+${revenue.slice(0, 20).map(r => `- ${r.check_in ? `${r.check_in} to ${r.check_out}` : r.date} | ${propName(r.property_id)} | ${r.guest_name || 'Guest'} | ${r.platform} | ${fmt(r.amount)}${r.nights ? ` | ${r.nights} nights` : ''}`).join('\n')}
 `.trim();
 }

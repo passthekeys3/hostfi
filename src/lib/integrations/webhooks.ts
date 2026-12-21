@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { createClient } from '@/lib/supabase/server';
+import { getServiceClient } from '@/lib/supabase/service';
+import { postWebhook } from './webhook-delivery';
 import type { WebhookEventType, WebhookPayload, WebhookSubscription } from './types';
 
 /**
@@ -108,7 +110,8 @@ export async function fireWebhookEvent(
   event: WebhookEventType,
   data: Record<string, unknown>
 ): Promise<{ sent: number; errors: number }> {
-  const supabase = await createClient();
+  // Events also come from inbound email, where nobody is signed in, so this can't use the visitor's session.
+  const supabase = getServiceClient();
 
   if (!supabase) {
     console.error('Database not configured for webhooks');
@@ -156,18 +159,13 @@ export async function fireWebhookEvent(
           .update(body)
           .digest('hex');
 
-        const res = await fetch(sub.target_url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-HostFi-Signature': signature,
-            'X-HostFi-Event': event,
-          },
-          body,
-          signal: AbortSignal.timeout(10_000),
-        });
+        const status = await postWebhook(sub.target_url, {
+          'Content-Type': 'application/json',
+          'X-HostFi-Signature': signature,
+          'X-HostFi-Event': event,
+        }, body);
 
-        if (res.ok) sent++;
+        if (status >= 200 && status < 300) sent++;
         else errors++;
       } catch (error) {
         console.error('Webhook delivery failed:', error);
@@ -180,18 +178,12 @@ export async function fireWebhookEvent(
 }
 
 /**
- * List available webhook event types with descriptions
+ * The webhook events HostFi sends, with descriptions. Add one here only once something fires it.
  */
 export function getAvailableEvents(): Array<{ event: WebhookEventType; description: string }> {
   return [
     { event: 'expense.created', description: 'A new expense was added' },
-    { event: 'expense.updated', description: 'An expense was modified' },
-    { event: 'expense.deleted', description: 'An expense was removed' },
-    { event: 'bill.due_soon', description: 'A bill is due within 3 days' },
-    { event: 'bill.overdue', description: 'A bill is past its due date' },
     { event: 'anomaly.detected', description: 'AI detected an unusual charge' },
-    { event: 'receipt.parsed', description: 'A receipt was successfully parsed' },
-    { event: 'report.weekly', description: 'Weekly spending summary generated' },
-    { event: 'report.monthly', description: 'Monthly P&L report generated' },
+    { event: 'receipt.parsed', description: 'A bill forwarded by email was read' },
   ];
 }

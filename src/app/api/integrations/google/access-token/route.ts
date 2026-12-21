@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/auth";
 import { createClient } from "@supabase/supabase-js";
 import { refreshGoogleToken } from "@/lib/integrations/google";
-import { readCredentials, encryptCredentials } from "@/lib/crypto";
+import { readCredentials, tokenColumns } from "@/lib/crypto";
 
 /**
  * GET /api/integrations/google/access-token
@@ -82,20 +82,15 @@ export async function GET() {
         const refreshed = await refreshGoogleToken(refreshToken);
         accessToken = refreshed.access_token;
 
-        // Update stored token (both plaintext column for legacy + encrypted credentials)
         const newExpiresAt = new Date(Date.now() + refreshed.expires_in * 1000).toISOString();
-        const newCreds = { access_token: refreshed.access_token, refresh_token: refreshToken };
-        const encryptedCreds = process.env.CREDENTIALS_ENCRYPTION_KEY
-          ? encryptCredentials(newCreds)
-          : newCreds;
+        const stored = tokenColumns({ access_token: refreshed.access_token, refresh_token: refreshToken });
 
         // Update both connections (they share tokens)
         await Promise.all([
           supabaseAdmin
             .from("integration_connections")
             .update({
-              access_token: refreshed.access_token,
-              credentials: encryptedCreds,
+              ...stored,
               token_expires_at: newExpiresAt,
             })
             .eq("user_id", user.id)
@@ -103,8 +98,7 @@ export async function GET() {
           supabaseAdmin
             .from("integration_connections")
             .update({
-              access_token: refreshed.access_token,
-              credentials: encryptedCreds,
+              ...stored,
               token_expires_at: newExpiresAt,
             })
             .eq("user_id", user.id)

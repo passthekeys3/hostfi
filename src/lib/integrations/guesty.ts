@@ -200,6 +200,9 @@ export function mapListingToProperty(listing: GuestyListing) {
   };
 }
 
+/** Statuses of a stay that is going ahead, so its payout counts as revenue. */
+export const GUESTY_CONFIRMED = ['confirmed', 'checked_in', 'checked_out'];
+
 /**
  * Map a Guesty reservation to HostFi revenue fields
  */

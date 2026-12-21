@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { encryptCredentials } from '@/lib/crypto';
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
+import { getServiceClient } from '@/lib/supabase/service';
+import { tokenColumns } from '@/lib/crypto';
+import { authenticateRequest } from '@/lib/auth';
+import { loginUrlFor } from '@/lib/safe-next';
 
 /**
  * OwnerRez OAuth Step 2: Exchange temporary code for access token
@@ -49,6 +44,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(`${redirectBase}?ownerrez=error&reason=invalid_state`);
     }
 
+    // The signed-in user must be the one who started this connection
+    let signedInUserId: string;
+    try {
+      signedInUserId = (await authenticateRequest()).userId;
+    } catch {
+      return NextResponse.redirect(`${appUrl}${loginUrlFor('/dashboard/integrations')}`);
+    }
+    if (signedInUserId !== state.userId) {
+      console.error('OwnerRez OAuth session mismatch');
+      return NextResponse.redirect(`${redirectBase}?ownerrez=error&reason=session_mismatch`);
+    }
+
     // Check state isn't too old (15 min)
     if (Date.now() - state.ts > 15 * 60 * 1000) {
       return NextResponse.redirect(`${redirectBase}?ownerrez=error&reason=expired`);
@@ -81,11 +88,6 @@ export async function GET(request: NextRequest) {
     if (!tokenRes.ok) {
       const err = await tokenRes.text();
       console.error('OwnerRez token exchange failed:', tokenRes.status, err);
-      console.error('OwnerRez token exchange details:', {
-        clientIdPrefix: clientId?.substring(0, 4),
-        redirectUri,
-        codePrefix: code?.substring(0, 8),
-      });
       return NextResponse.redirect(`${redirectBase}?ownerrez=error&reason=token_exchange`);
     }
 
@@ -93,7 +95,7 @@ export async function GET(request: NextRequest) {
     const accessToken = tokenData.access_token;
 
     if (!accessToken) {
-      console.error('OwnerRez token response missing access_token:', tokenData);
+      console.error('OwnerRez token response missing access_token');
       return NextResponse.redirect(`${redirectBase}?ownerrez=error&reason=no_token`);
     }
 
@@ -107,8 +109,7 @@ export async function GET(request: NextRequest) {
       user_id: state.userId,
       provider: 'ownerrez',
       status: 'connected',
-      credentials: process.env.CREDENTIALS_ENCRYPTION_KEY ? encryptCredentials({ auth_type: 'oauth', access_token: accessToken }) : { auth_type: 'oauth', access_token: accessToken },
-      access_token: accessToken,
+      ...tokenColumns({ auth_type: 'oauth', access_token: accessToken }),
       connected_at: new Date().toISOString(),
       metadata: { oauth: true, ownerrez_user_id: tokenData.user_id || null },
       active: true,

@@ -610,7 +610,6 @@ export default function InboxPage() {
                 account_number: row.account_number ?? null,
                 service_address: serviceAddress,
                 confidence: row.confidence ?? 0.8,
-                raw_extraction: {},
               },
               match: {
                 property_id: matchedPropertyId,
