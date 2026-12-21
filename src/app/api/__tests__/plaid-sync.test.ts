@@ -135,4 +135,11 @@ describe('plaid sync', () => {
     expect(h.tables.revenue).toHaveLength(1);
     expect(h.tables.revenue[0].notes).toBe('Imported from Plaid (post)');
   });
+
+  it('reports an unknown deposit instead of adding it as income', async () => {
+    h.sync.added = [txn('r1', { amount: -25, name: 'HOME DEPOT REFUND', merchant_name: 'Home Depot' })];
+    const { body } = await sync();
+    expect(h.tables.revenue).toHaveLength(0);
+    expect(body.unknownDeposits).toEqual([{ name: 'HOME DEPOT REFUND', amount: 25, date: '2026-12-10' }]);
+  });
 });

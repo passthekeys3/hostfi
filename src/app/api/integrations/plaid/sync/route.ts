@@ -31,6 +31,8 @@ interface SyncResult {
   needsReview: number;
   /** Transactions the database refused, which a retry won't fix. */
   rejected: number;
+  /** Money in from somewhere other than a booking platform. Not imported: the host decides. */
+  unknownDeposits: { name: string; amount: number; date: string }[];
 }
 
 /**
@@ -119,6 +121,7 @@ export async function POST(request: NextRequest) {
       errors: [],
       needsReview: 0,
       rejected: 0,
+      unknownDeposits: [],
     };
 
     // Process each Plaid item
@@ -269,8 +272,25 @@ async function saveTransaction(
 
   switch (result.action) {
     case 'skip_ignored':
-    case 'skip_duplicate':
       results.skipped++;
+      return;
+
+    case 'skip_duplicate':
+      // A charge can change while it is still pending (a tip, a gas pre-authorization).
+      check(await supabase
+        .from('expenses')
+        .update({ amount: Math.abs(txn.amount), date: txn.date })
+        .eq('id', result.expense_id)
+        .eq('source', 'plaid')
+        .eq('notes', PENDING_NOTE));
+      results.skipped++;
+      return;
+
+    case 'unknown_deposit':
+      results.skipped++;
+      if (txn.amount < 0) {
+        results.unknownDeposits.push({ name: txn.name || txn.merchant_name || 'Deposit', amount: Math.abs(txn.amount), date: txn.date });
+      }
       return;
 
     case 'matched': {

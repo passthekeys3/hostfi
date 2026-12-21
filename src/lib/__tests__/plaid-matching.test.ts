@@ -52,4 +52,17 @@ describe('bank transaction matching', () => {
   it('still matches a bill paid a couple of weeks later', () => {
     expect(processTransaction(txn('t', '2026-12-15'), context([expense({ date: '2026-12-01' })])).action).toBe('matched');
   });
+
+  it('counts only booking platform payouts as revenue', () => {
+    const action = (name: string, amount = -300) => processTransaction(txn('t', '2026-12-15', { name, merchant_name: null, amount }), context([])).action;
+    expect(action('AIRBNB PAYMENTS')).toBe('revenue');
+    expect(action('HOME DEPOT REFUND')).toBe('unknown_deposit');
+    expect(action('Transfer from savings')).toBe('unknown_deposit');
+  });
+
+  it('skips Target the store but not other businesses with that word', () => {
+    const action = (name: string) => processTransaction(txn('t', '2026-12-15', { name, merchant_name: null }), context([])).action;
+    for (const n of ['Target', 'TARGET T-1234', 'Target.com', 'TARGET 00012345']) expect(action(n)).toBe('skip_ignored');
+    for (const n of ['Target Plumbing', 'Peacock Pools']) expect(action(n)).toBe('created');
+  });
 });

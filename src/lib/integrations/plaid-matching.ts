@@ -86,6 +86,9 @@ export const DEFAULT_IGNORED_MERCHANTS = [
   'audible',
 ];
 
+// Everyday words above that are also part of other business names ("Target Plumbing").
+const AMBIGUOUS_MERCHANTS = ['target', 'peacock'];
+
 // Revenue platforms (short-term rental / property management)
 const REVENUE_PLATFORMS = [
   { pattern: 'airbnb', platform: 'airbnb' },
@@ -99,8 +102,6 @@ const REVENUE_PLATFORMS = [
   { pattern: 'lodgify', platform: 'other' },
   { pattern: 'hospitable', platform: 'other' },
   { pattern: 'smartbnb', platform: 'other' },
-  { pattern: 'beyond pricing', platform: 'other' },
-  { pattern: 'pricelabs', platform: 'other' },
 ];
 
 /** An expense further than this from the bank date is a different payment (e.g. last month's). */
@@ -289,7 +290,12 @@ function isIgnoredMerchant(
   
   // Check default ignored list
   for (const ignored of DEFAULT_IGNORED_MERCHANTS) {
-    if (normalized.includes(normalizeName(ignored))) return true;
+    const name = normalizeName(ignored);
+    if (AMBIGUOUS_MERCHANTS.includes(name)) {
+      if (new RegExp(`^${name}(tv|com|stores?|t?\\d.*)*$`).test(normalized)) return true;
+    } else if (normalized.includes(name)) {
+      return true;
+    }
   }
   
   return false;
@@ -305,7 +311,7 @@ export function detectRevenue(transaction: PlaidTransaction): RevenueResult {
     return { isRevenue: false, platform: null };
   }
 
-  const merchantName = (transaction.merchant_name || transaction.name || '').toLowerCase();
+  const merchantName = `${transaction.merchant_name || ''} ${transaction.name || ''}`.toLowerCase();
 
   for (const { pattern, platform } of REVENUE_PLATFORMS) {
     if (merchantName.includes(pattern)) {
@@ -313,8 +319,8 @@ export function detectRevenue(transaction: PlaidTransaction): RevenueResult {
     }
   }
 
-  // Generic revenue (unknown platform)
-  return { isRevenue: true, platform: 'other' };
+  // Money in from anywhere else could be a refund, a transfer, a loan or a paycheck.
+  return { isRevenue: false, platform: null };
 }
 
 /**
@@ -381,7 +387,7 @@ function findPendingMatch(
  */
 export interface ProcessedTransaction {
   transaction: PlaidTransaction;
-  action: 'skip_ignored' | 'skip_duplicate' | 'matched' | 'created' | 'revenue' | 'pending_update';
+  action: 'skip_ignored' | 'skip_duplicate' | 'matched' | 'created' | 'revenue' | 'unknown_deposit' | 'pending_update';
   expense_id?: string;
   revenue_id?: string;
   matched_expense?: Expense;
@@ -461,6 +467,8 @@ export function processTransaction(
       property_id: context.accountMappings[transaction.account_id] || context.defaultPropertyId,
     };
   }
+
+  if (transaction.amount <= 0) return { transaction, action: 'unknown_deposit' };
 
   // 4. Apply recurring rules
   const ruleResult = applyRecurringRule(transaction, context.recurringRules);

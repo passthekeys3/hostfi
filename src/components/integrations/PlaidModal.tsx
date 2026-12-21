@@ -41,6 +41,7 @@ interface SyncResult {
   revenue: number;
   errors: string[];
   rejected: number;
+  unknownDeposits: { name: string; amount: number; date: string }[];
 }
 
 /** Imports new bank transactions. Throws with a message to show when the sync can't run. */
@@ -60,6 +61,7 @@ async function runSync(): Promise<SyncResult> {
     revenue: data.revenue ?? 0,
     errors: data.errors ?? [],
     rejected: data.rejected ?? 0,
+    unknownDeposits: data.unknownDeposits ?? [],
   };
 }
 
@@ -72,6 +74,26 @@ function syncSummary(r: SyncResult): string {
     r.rejected > 0 && `${r.rejected} couldn't be imported`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : "No new transactions";
+}
+
+/** Deposits left out because they may be refunds or transfers. Listed so the host can add any that are income. */
+function UnknownDeposits({ deposits }: { deposits: SyncResult["unknownDeposits"] }) {
+  if (deposits.length === 0) return null;
+  return (
+    <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-left text-xs text-amber-800">
+      <p>
+        We didn&apos;t add {deposits.length === 1 ? "this deposit" : `these ${deposits.length} deposits`} because {deposits.length === 1 ? "it isn't" : "they aren't"} from a booking platform. If any are rental income, add them on the Revenue page.
+      </p>
+      <ul className="mt-2 space-y-1 max-h-32 overflow-y-auto">
+        {deposits.map((d, i) => (
+          <li key={i} className="flex justify-between gap-3">
+            <span className="truncate">{d.date} · {d.name}</span>
+            <span className="tabular-nums shrink-0">${d.amount.toFixed(2)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?: () => void }) {
@@ -386,6 +408,8 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 </div>
               )}
 
+              {syncResult && <UnknownDeposits deposits={syncResult.unknownDeposits} />}
+
               {/* Actions */}
               <div className="space-y-3">
                 <button
@@ -646,6 +670,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 </div>
               </div>
               <p className="text-xs text-gray-500">{importError ?? (syncResult ? `${syncSummary(syncResult)}.` : "")}</p>
+              {syncResult && <UnknownDeposits deposits={syncResult.unknownDeposits} />}
               <button onClick={onClose} className="w-full py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-xl transition-colors">
                 Done
               </button>
