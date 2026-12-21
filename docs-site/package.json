@@ -2,8 +2,8 @@
   "name": "hostfi-docs",
   "private": true,
   "scripts": {
-    "build": "next build --webpack",
-    "postbuild": "node scripts/build-search.mjs",
+    "build": "npm run build:search && next build --webpack",
+    "build:search": "NEXT_ADAPTER_PATH= next build --webpack && pagefind --site .next/server/app --output-path public/_pagefind",
     "dev": "next",
     "start": "next start"
   },
