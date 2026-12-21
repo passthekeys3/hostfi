@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { encryptCredentials } from '@/lib/crypto';
+import { tokenColumns } from '@/lib/crypto';
 import { authenticateRequest } from '@/lib/auth';
 import { loginUrlFor } from '@/lib/safe-next';
 
@@ -116,8 +116,7 @@ export async function GET(request: NextRequest) {
       user_id: state.userId,
       provider: 'ownerrez',
       status: 'connected',
-      credentials: process.env.CREDENTIALS_ENCRYPTION_KEY ? encryptCredentials({ auth_type: 'oauth', access_token: accessToken }) : { auth_type: 'oauth', access_token: accessToken },
-      access_token: accessToken,
+      ...tokenColumns({ auth_type: 'oauth', access_token: accessToken }),
       connected_at: new Date().toISOString(),
       metadata: { oauth: true, ownerrez_user_id: tokenData.user_id || null },
       active: true,

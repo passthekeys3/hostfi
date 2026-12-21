@@ -5,7 +5,7 @@
 
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { appendRows, refreshGoogleToken, uploadToDrive, createDriveFolder } from './google';
-import { readCredentials, encryptCredentials } from '@/lib/crypto';
+import { readCredentials, tokenColumns } from '@/lib/crypto';
 
 type GoogleProvider = 'google_sheets' | 'google_drive';
 
@@ -66,18 +66,12 @@ async function getGoogleConnection(
       const refreshed = await refreshGoogleToken(refreshToken);
       accessToken = refreshed.access_token;
 
-      // Update stored token (both plaintext + encrypted)
       const newExpiresAt = new Date(Date.now() + refreshed.expires_in * 1000).toISOString();
-      const newCreds = { access_token: refreshed.access_token, refresh_token: refreshToken };
-      const encryptedCreds = process.env.CREDENTIALS_ENCRYPTION_KEY
-        ? encryptCredentials(newCreds)
-        : newCreds;
 
       await supabase
         .from('integration_connections')
         .update({
-          access_token: refreshed.access_token,
-          credentials: encryptedCreds,
+          ...tokenColumns({ access_token: refreshed.access_token, refresh_token: refreshToken }),
           token_expires_at: newExpiresAt,
         })
         .eq('user_id', userId)

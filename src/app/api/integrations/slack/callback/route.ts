@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { exchangeSlackCode } from '@/lib/integrations/slack';
-import { encryptCredentials } from '@/lib/crypto';
+import { tokenColumns } from '@/lib/crypto';
 import { authenticateRequest } from '@/lib/auth';
 import { loginUrlFor } from '@/lib/safe-next';
 
@@ -72,10 +72,7 @@ export async function GET(request: NextRequest) {
       await supabase.from('integration_connections').upsert({
         user_id: stateData.userId,
         provider: 'slack',
-        access_token: slackData.access_token,
-        credentials: process.env.CREDENTIALS_ENCRYPTION_KEY
-          ? encryptCredentials({ access_token: slackData.access_token })
-          : { access_token: slackData.access_token },
+        ...tokenColumns({ access_token: slackData.access_token }),
         metadata: {
           team_id: slackData.team.id,
           team_name: slackData.team.name,

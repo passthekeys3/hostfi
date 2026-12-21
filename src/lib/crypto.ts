@@ -38,6 +38,21 @@ export function encryptCredentials(data: Record<string, unknown>): string {
   return packed.toString('base64');
 }
 
+/** What the plain token column holds once the real token is encrypted in `credentials`. */
+export const TOKEN_ENCRYPTED = 'encrypted';
+
+/**
+ * Columns for saving OAuth tokens on integration_connections. The tokens go in `credentials`,
+ * encrypted, and the older plain columns stay empty. Without an encryption key (local
+ * development) they are stored as they are.
+ */
+export function tokenColumns(tokens: { access_token: string; refresh_token?: string; [key: string]: unknown }) {
+  if (!process.env.CREDENTIALS_ENCRYPTION_KEY) {
+    return { credentials: tokens, access_token: tokens.access_token, refresh_token: tokens.refresh_token ?? null };
+  }
+  return { credentials: encryptCredentials(tokens), access_token: TOKEN_ENCRYPTED, refresh_token: null };
+}
+
 /**
  * Decrypt a previously encrypted credential string.
  * Returns the original JSON object.
