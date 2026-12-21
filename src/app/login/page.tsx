@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { loginErrorMessage, signupOutcome } from "@/lib/signup-flow";
 import { safeNextPath } from "@/lib/safe-next";
+import { HEARD_OPTIONS, heardMetadata, isAiSource } from "@/lib/heard";
 import { ArrowRight } from "lucide-react";
 
 export function LoginForm({ initialMode = "login", urlError = null, next = null }: { initialMode?: "login" | "signup"; urlError?: string | null; next?: string | null }) {
@@ -22,6 +23,8 @@ export function LoginForm({ initialMode = "login", urlError = null, next = null 
   const [resetting, setResetting] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [rememberMe, setRememberMe] = useState(true);
+  const [heardFrom, setHeardFrom] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
   const emailRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const supabase = createClient();
@@ -97,7 +100,11 @@ export function LoginForm({ initialMode = "login", urlError = null, next = null 
     const result = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(afterSignIn)}` : ""}` },
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(afterSignIn)}` : ""}`,
+        // Optional "How did you hear about HostFi?" answer (src/lib/heard.ts).
+        data: heardMetadata(heardFrom, aiPrompt),
+      },
     });
     const outcome = signupOutcome({
       errorMessage: result.error?.message,
@@ -250,6 +257,36 @@ export function LoginForm({ initialMode = "login", urlError = null, next = null 
                 required
               />
             </div>
+            {mode === "signup" && (
+              <div>
+                <label htmlFor="heard-from" className="block text-sm font-medium text-gray-700 mb-2">How did you hear about HostFi? (optional)</label>
+                <select
+                  id="heard-from"
+                  value={heardFrom}
+                  onChange={(e) => setHeardFrom(e.target.value)}
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all"
+                >
+                  <option value="">Choose one</option>
+                  {HEARD_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {mode === "signup" && isAiSource(heardFrom) && (
+              <div>
+                <label htmlFor="ai-prompt" className="block text-sm font-medium text-gray-700 mb-2">What did you ask it? (optional, roughly is fine)</label>
+                <input
+                  id="ai-prompt"
+                  type="text"
+                  maxLength={500}
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 text-sm transition-all placeholder:text-gray-400"
+                  placeholder="e.g. best bookkeeping app for Airbnb hosts"
+                />
+              </div>
+            )}
             {mode === "login" && (
               <div className="flex items-center gap-2">
                 <input

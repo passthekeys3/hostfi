@@ -96,6 +96,10 @@ export function ComparePage({
         <div className="mb-12">
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">{`HostFi vs ${name}`}</h1>
           <p className="text-gray-600 text-lg leading-relaxed max-w-2xl">{intro}</p>
+          <p className="text-sm text-gray-500 mt-3 max-w-2xl">
+            We make HostFi, so read this with that in mind. {name} details come from its public pages; check its site for
+            current prices and features.
+          </p>
         </div>
 
         <div className="bg-gray-50 rounded-2xl p-6 mb-12">
@@ -167,6 +171,7 @@ export function ComparePage({
           <div className="flex gap-1">
             <Link href="/privacy" className="min-h-11 inline-flex items-center px-2 hover:text-gray-600">Privacy</Link>
             <Link href="/terms" className="min-h-11 inline-flex items-center px-2 hover:text-gray-600">Terms</Link>
+            <Link href="/ai-info" className="min-h-11 inline-flex items-center px-2 hover:text-gray-600">AI info</Link>
           </div>
         </div>
       </footer>

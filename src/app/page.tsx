@@ -667,6 +667,7 @@ export default function LandingPage() {
                 <Link href="/privacy" className="min-h-11 inline-flex items-center text-sm text-gray-600 hover:text-gray-900">Privacy</Link>
                 <Link href="/terms" className="min-h-11 inline-flex items-center text-sm text-gray-600 hover:text-gray-900">Terms</Link>
                 <Link href="/security" className="min-h-11 inline-flex items-center text-sm text-gray-600 hover:text-gray-900">Security</Link>
+                <Link href="/ai-info" className="min-h-11 inline-flex items-center text-sm text-gray-600 hover:text-gray-900">AI info</Link>
               </div>
             </nav>
           </div>

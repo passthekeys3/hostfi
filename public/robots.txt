@@ -28,6 +28,26 @@ Allow: /
 Disallow: /dashboard/
 Disallow: /api/
 
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /api/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /dashboard/
+Disallow: /api/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /dashboard/
+Disallow: /api/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /dashboard/
+Disallow: /api/
+
 User-agent: Applebot-Extended
 Allow: /
 Disallow: /dashboard/
