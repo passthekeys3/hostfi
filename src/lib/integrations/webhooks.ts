@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { createClient } from '@/lib/supabase/server';
+import { postWebhook } from './webhook-delivery';
 import type { WebhookEventType, WebhookPayload, WebhookSubscription } from './types';
 
 /**
@@ -156,18 +157,13 @@ export async function fireWebhookEvent(
           .update(body)
           .digest('hex');
 
-        const res = await fetch(sub.target_url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-HostFi-Signature': signature,
-            'X-HostFi-Event': event,
-          },
-          body,
-          signal: AbortSignal.timeout(10_000),
-        });
+        const status = await postWebhook(sub.target_url, {
+          'Content-Type': 'application/json',
+          'X-HostFi-Signature': signature,
+          'X-HostFi-Event': event,
+        }, body);
 
-        if (res.ok) sent++;
+        if (status >= 200 && status < 300) sent++;
         else errors++;
       } catch (error) {
         console.error('Webhook delivery failed:', error);

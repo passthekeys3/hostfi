@@ -7,6 +7,7 @@ import {
   getSubscriptions,
   getAvailableEvents,
 } from '@/lib/integrations/webhooks';
+import { webhookUrlProblem } from '@/lib/integrations/webhook-delivery';
 import type { WebhookEventType } from '@/lib/integrations/types';
 
 const rateLimiter = createRateLimiter('webhooks', 30, 60_000);
@@ -54,10 +55,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate URL
-    try { new URL(target_url); } catch (error) {
-      console.error('Invalid webhook target URL:', error);
-      return NextResponse.json({ error: 'Invalid target_url' }, { status: 400 });
-    }
+    const problem = webhookUrlProblem(target_url);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     if (!Array.isArray(event_types) || event_types.length === 0) {
       return NextResponse.json({ error: 'event_types must be a non-empty array' }, { status: 400 });
