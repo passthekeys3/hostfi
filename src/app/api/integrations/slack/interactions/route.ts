@@ -2,38 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { sendSlackMessage } from '@/lib/integrations/slack';
-import { readCredentials } from '@/lib/crypto';
+import { findSlackConnection } from '@/lib/integrations/slack-connection';
+import { jsonCategory } from '@/lib/claude-json';
 
-/**
- * Get bot token and user info from Supabase by Slack team ID
- */
-async function getConnectionByTeam(teamId: string): Promise<{ token: string; userId: string } | null> {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  
-  if (!supabaseUrl || !serviceKey) {
-    console.warn('Supabase not configured for Slack token lookup');
-    return null;
-  }
-  
-  const supabase = createClient(supabaseUrl, serviceKey);
-  
-  const { data, error } = await supabase
-    .from('integration_connections')
-    .select('access_token, credentials, user_id')
-    .eq('provider', 'slack')
-    .eq('active', true)
-    .filter('metadata->>team_id', 'eq', teamId)
-    .single();
-  
-  if (error || !data) {
-    console.warn('No Slack connection found for team:', teamId);
-    return null;
-  }
-  
-  const creds = readCredentials(data.credentials);
-  const token = creds?.access_token || data.access_token;
-  return { token, userId: data.user_id };
+/** The HostFi account our button belongs to; older messages don't name it, so use whoever clicked. */
+async function connectionForAction(teamId: string | undefined, value: Record<string, unknown>, slackUserId: string) {
+  const connection = teamId
+    ? await findSlackConnection(teamId, { slackUserId, hostId: typeof value.host === 'string' ? value.host : undefined })
+    : null;
+  if (connection && connection !== 'ambiguous') return connection;
+  console.warn('No single Slack connection for this action, team:', teamId);
+  return null;
 }
 
 function verifySlackSignature(body: string, timestamp: string | null, signature: string | null): boolean {
@@ -99,21 +78,21 @@ export async function POST(request: NextRequest) {
     const action = actions[0];
     const teamId = payload.team?.id;
 
+    // What our button carries: the receipt, and whose it is
+    let receiptData: Record<string, unknown> = {};
+    try {
+      receiptData = JSON.parse(action.value || '{}');
+    } catch (error) {
+      console.error('Failed to parse receipt data from Slack action:', error);
+    }
+
     switch (action.action_id) {
       case 'approve_receipt': {
         // Look up connection from Supabase
-        const connection = teamId ? await getConnectionByTeam(teamId) : null;
+        const connection = await connectionForAction(teamId, receiptData, user.id);
         if (!connection) {
           console.warn('No Slack connection for approve_receipt');
           break;
-        }
-
-        // Parse the receipt data from the button value
-        let receiptData: Record<string, unknown> = {};
-        try {
-          receiptData = JSON.parse(action.value || '{}');
-        } catch (error) {
-          console.error('Failed to parse receipt data from Slack action:', error);
         }
 
         // Save to Supabase
@@ -139,14 +118,7 @@ export async function POST(request: NextRequest) {
               expenseDate = new Date().toISOString().split('T')[0];
             }
 
-            // Map category to valid enum value
-            const validCategories = [
-              'utility', 'cleaning', 'insurance', 'maintenance', 'mortgage', 'mortgage_interest',
-              'supplies', 'taxes', 'management', 'subscription', 'improvement', 'other'
-            ];
-            const category = validCategories.includes(receiptData.category as string)
-              ? receiptData.category as string
-              : 'other';
+            const category = jsonCategory(receiptData.category);
 
             const { error: insertError } = await supabase
               .from('expenses')
@@ -235,7 +207,7 @@ export async function POST(request: NextRequest) {
       }
 
       case 'discard_receipt': {
-        const connection = teamId ? await getConnectionByTeam(teamId) : null;
+        const connection = await connectionForAction(teamId, receiptData, user.id);
         if (!connection) break;
 
         await sendSlackMessage(

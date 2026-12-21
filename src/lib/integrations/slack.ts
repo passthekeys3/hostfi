@@ -39,6 +39,8 @@ export async function exchangeSlackCode(code: string): Promise<{
   access_token: string;
   team: { id: string; name: string };
   bot_user_id: string;
+  /** The Slack user who connected HostFi. */
+  slack_user_id: string | null;
 }> {
   const res = await fetch('https://slack.com/api/oauth.v2.access', {
     method: 'POST',
@@ -59,6 +61,7 @@ export async function exchangeSlackCode(code: string): Promise<{
     access_token: data.access_token,
     team: data.team,
     bot_user_id: data.bot_user_id,
+    slack_user_id: data.authed_user?.id ?? null,
   };
 }
 
@@ -165,7 +168,7 @@ export async function handleSlackFileUpload(
     await addSlackReaction(botToken, channel_id, ts, 'white_check_mark');
 
     // Reply in thread with parsed details
-    const blocks = buildReceiptResponseBlocks(parsed, file.name);
+    const blocks = buildReceiptResponseBlocks(parsed, file.name, userId);
     await sendSlackMessage(
       botToken,
       channel_id,
@@ -234,7 +237,8 @@ async function removeSlackReaction(
  */
 function buildReceiptResponseBlocks(
   receipt: ParsedReceipt,
-  fileName: string
+  fileName: string,
+  hostId: string | null
 ): Record<string, unknown>[] {
   return [
     {
@@ -286,6 +290,7 @@ function buildReceiptResponseBlocks(
             amount: receipt.amount,
             category: receipt.category_suggestion,
             date: receipt.date,
+            host: hostId,
           }),
         },
         {
@@ -298,6 +303,7 @@ function buildReceiptResponseBlocks(
           text: { type: 'plain_text', text: '🗑️ Discard', emoji: true },
           style: 'danger',
           action_id: 'discard_receipt',
+          value: JSON.stringify({ host: hostId }),
         },
       ],
     },

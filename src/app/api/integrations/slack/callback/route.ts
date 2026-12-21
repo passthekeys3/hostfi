@@ -78,6 +78,7 @@ export async function GET(request: NextRequest) {
           team_id: slackData.team.id,
           team_name: slackData.team.name,
           bot_user_id: slackData.bot_user_id,
+          slack_user_id: slackData.slack_user_id,
         },
         active: true,
       }, { onConflict: 'user_id,provider' });

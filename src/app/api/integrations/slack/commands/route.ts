@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { buildWeeklyDigestBlocks } from '@/lib/integrations/slack';
-import { readCredentials } from '@/lib/crypto';
+import { findSlackConnection } from '@/lib/integrations/slack-connection';
 import { CASH_EXCLUDED_IN_FILTER } from '@/lib/expense-categories';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -31,29 +31,6 @@ function verifySignature(body: string, timestamp: string | null, signature: stri
 }
 
 /**
- * Get Slack connection by team ID
- */
-async function getConnection(teamId: string) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) return null;
-
-  const supabase = createClient(supabaseUrl, serviceKey);
-  const { data } = await supabase
-    .from('integration_connections')
-    .select('access_token, credentials, user_id')
-    .eq('provider', 'slack')
-    .eq('active', true)
-    .filter('metadata->>team_id', 'eq', teamId)
-    .single();
-
-  if (!data) return null;
-  const creds = readCredentials(data.credentials);
-  const token = creds?.access_token || data.access_token;
-  return { token, userId: data.user_id };
-}
-
-/**
  * POST /api/integrations/slack/commands — Handle /hostfi slash command
  *
  * Usage:
@@ -79,7 +56,13 @@ export async function POST(request: NextRequest) {
     const channelId = params.get('channel_id') || '';
     const slackUserId = params.get('user_id') || '';
 
-    const connection = await getConnection(teamId);
+    const connection = await findSlackConnection(teamId, { slackUserId });
+    if (connection === 'ambiguous') {
+      return NextResponse.json({
+        response_type: 'ephemeral',
+        text: '⚠️ More than one HostFi account uses this workspace. Open HostFi → Integrations and connect Slack again so we know which one is yours.',
+      });
+    }
     if (!connection) {
       return NextResponse.json({
         response_type: 'ephemeral',
@@ -171,13 +154,15 @@ async function handleSpending(
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
   const today = new Date();
 
-  const { data: expenses } = await supabase
+  const { data: expenses, error } = await supabase
     .from('expenses')
     .select('amount, category, property_id, properties(name)')
     .eq('user_id', connection.userId)
     .gte('date', sevenDaysAgo.toISOString().split('T')[0])
     .lte('date', today.toISOString().split('T')[0])
     .not('category', 'in', CASH_EXCLUDED_IN_FILTER);
+
+  if (error) throw error;
 
   const totalSpent = expenses?.reduce((sum, e) => sum + Number(e.amount || 0), 0) || 0;
   const expenseCount = expenses?.length || 0;
@@ -226,12 +211,13 @@ async function handleProperties(
   supabase: Supabase,
   connection: { token: string; userId: string }
 ) {
-  const { data: properties } = await supabase
+  const { data: properties, error } = await supabase
     .from('properties')
-    .select('id, name, address')
+    .select('id, name, address_line1')
     .eq('user_id', connection.userId)
     .order('name');
 
+  if (error) throw error; // not the same as having none
   if (!properties || properties.length === 0) {
     return NextResponse.json({
       response_type: 'ephemeral',
@@ -257,7 +243,7 @@ async function handleProperties(
   }
 
   const propList = properties
-    .map((p, i) => `${i + 1}. *${p.name}*${p.address ? `\n    📍 ${p.address}` : ''}`)
+    .map((p, i) => `${i + 1}. *${p.name}*${p.address_line1 ? `\n    📍 ${p.address_line1}` : ''}`)
     .join('\n');
 
   return NextResponse.json({
@@ -297,7 +283,7 @@ async function handleAlerts(
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  const { data: expenses } = await supabase
+  const { data: expenses, error } = await supabase
     .from('expenses')
     .select('vendor, amount, category, date, property_id, properties(name)')
     .eq('user_id', connection.userId)
@@ -305,6 +291,7 @@ async function handleAlerts(
     .order('amount', { ascending: false })
     .limit(5);
 
+  if (error) throw error;
   if (!expenses || expenses.length === 0) {
     return NextResponse.json({
       response_type: 'ephemeral',
