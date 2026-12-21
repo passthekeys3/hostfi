@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
+import { fetchAll } from '@/lib/fetch-all';
 import { decryptPlaidToken } from '@/lib/integrations/plaid-crypto';
 import {
   fetchAllTransactions,
@@ -12,12 +13,12 @@ import {
   orderForMatching,
   processTransaction,
   ProcessingContext,
+  ProcessedTransaction,
   Expense,
   RecurringRule,
   detectRevenue,
 } from '@/lib/integrations/plaid-matching';
 import { getServiceClient } from '@/lib/supabase/service';
-import { createClient } from '@/lib/supabase/server';
 
 const rateLimiter = createRateLimiter('plaid-sync', 5, 60_000);
 
@@ -28,6 +29,8 @@ interface SyncResult {
   revenue: number;
   errors: string[];
   needsReview: number;
+  /** Transactions the database refused, which a retry won't fix. */
+  rejected: number;
 }
 
 /**
@@ -58,19 +61,22 @@ export async function POST(request: NextRequest) {
       .eq('user_id', auth.userId)
       .eq('status', 'active');
 
-    if (itemsError || !plaidItems?.length) {
+    if (itemsError) throw itemsError;
+    if (!plaidItems?.length) {
       // Fallback to integration_connections for backwards compatibility
       return handleLegacySync(auth.userId, supabase);
     }
 
     // Load context data
-    const [expensesRes, ignoredRes, rulesRes, mappingsRes, propsRes] = await Promise.all([
-      supabase
+    const [existing, ignoredRes, rulesRes, mappingsRes, propsRes] = await Promise.all([
+      fetchAll<Expense>((from, to) => supabase
         .from('expenses')
         .select('id, user_id, property_id, category, description, vendor, amount, date, plaid_transaction_id, verification_status, source')
         .eq('user_id', auth.userId)
         .gte('date', getDateAgo(120)) // Covers the 90 days Plaid sends first, plus the matching window
-        .order('date', { ascending: false }),
+        .order('date', { ascending: false })
+        .order('id')
+        .range(from, to)),
       supabase
         .from('plaid_ignored_merchants')
         .select('merchant_name')
@@ -90,7 +96,9 @@ export async function POST(request: NextRequest) {
         .limit(1),
     ]);
 
-    const existingExpenses = (expensesRes.data || []) as Expense[];
+    // Without this data the sync could add duplicates or use the wrong property, so stop here.
+    for (const res of [ignoredRes, rulesRes, mappingsRes, propsRes]) check(res);
+    const existingExpenses = existing.rows;
     const ignoredMerchants = (ignoredRes.data || []).map(i => i.merchant_name);
     const recurringRules = (rulesRes.data || []) as RecurringRule[];
     const accountMappings: Record<string, string> = {};
@@ -98,6 +106,10 @@ export async function POST(request: NextRequest) {
       if (m.property_id) accountMappings[m.plaid_account_id] = m.property_id;
     }
     const defaultPropertyId = propsRes.data?.[0]?.id;
+    if (!defaultPropertyId) {
+      // Nothing can be saved yet. Leave the bank's bookmark alone so nothing is lost.
+      return NextResponse.json({ error: 'Add a property first, then sync your transactions.', code: 'no_property' }, { status: 409 });
+    }
 
     const results: SyncResult = {
       added: 0,
@@ -106,6 +118,7 @@ export async function POST(request: NextRequest) {
       revenue: 0,
       errors: [],
       needsReview: 0,
+      rejected: 0,
     };
 
     // Process each Plaid item
@@ -131,69 +144,14 @@ export async function POST(request: NextRequest) {
         };
 
         for (const txn of allTransactions) {
-          const result = processTransaction(txn, context);
-
-          switch (result.action) {
-            case 'skip_ignored':
-            case 'skip_duplicate':
-              results.skipped++;
-              break;
-
-            case 'matched':
-              if (result.expense_id) {
-                await supabase
-                  .from('expenses')
-                  .update({
-                    plaid_transaction_id: txn.transaction_id,
-                    verification_status: 'verified',
-                  })
-                  .eq('id', result.expense_id);
-                if (result.matched_expense) result.matched_expense.plaid_transaction_id = txn.transaction_id;
-                results.matched++;
-                if (result.needs_review) results.needsReview++;
-              }
-              break;
-
-            case 'pending_update': {
-              const expense = result.matched_expense;
-              if (result.expense_id && expense) {
-                // Bank figures replace our own import. An expense the host logged keeps theirs.
-                const ours = expense.source === 'plaid';
-                await supabase
-                  .from('expenses')
-                  .update({
-                    plaid_transaction_id: txn.transaction_id,
-                    ...(ours && { amount: Math.abs(txn.amount), date: txn.date }),
-                  })
-                  .eq('id', result.expense_id);
-                await supabase
-                  .from('expenses')
-                  .update({ notes: null })
-                  .eq('id', result.expense_id)
-                  .eq('notes', PENDING_NOTE);
-                expense.plaid_transaction_id = txn.transaction_id;
-                results.matched++;
-              }
-              break;
-            }
-
-            case 'revenue':
-              await createRevenue(supabase, auth.userId, txn, result.property_id || defaultPropertyId);
-              results.revenue++;
-              break;
-
-            case 'created':
-              if (txn.amount > 0 && (result.property_id || defaultPropertyId)) {
-                await createExpense(
-                  supabase,
-                  auth.userId,
-                  txn,
-                  result.property_id || defaultPropertyId!,
-                  result.category
-                );
-                results.added++;
-              }
-              break;
+          try {
+            await saveTransaction(supabase, txn, processTransaction(txn, context), context, results);
+          } catch (error) {
+            // A row the database will never accept can't be fixed by retrying: report it and go on.
+            // Anything else stops here, before the cursor moves, so the next sync picks it up.
+            if (!isRejectedRow(error)) throw error;
+            console.error(`Plaid transaction ${txn.transaction_id} was rejected:`, error);
+            results.rejected++;
           }
         }
 
@@ -202,7 +160,7 @@ export async function POST(request: NextRequest) {
         // import, and unlink it if the host logged or changed it.
         if (removed.length > 0) {
           const removedIds = removed.map(r => r.transaction_id);
-          await supabase
+          check(await supabase
             .from('expenses')
             .delete()
             .eq('user_id', auth.userId)
@@ -210,31 +168,30 @@ export async function POST(request: NextRequest) {
             .eq('verification_status', 'no_receipt')
             .eq('notes', PENDING_NOTE)
             .is('receipt_url', null)
-            .in('plaid_transaction_id', removedIds);
-          await supabase
+            .in('plaid_transaction_id', removedIds));
+          check(await supabase
             .from('revenue')
             .delete()
             .eq('user_id', auth.userId)
-            .in('notes', removedIds.map(revenueNote));
-          await supabase
+            .in('notes', removedIds.map(revenueNote)));
+          check(await supabase
             .from('expenses')
             .update({ plaid_transaction_id: null, verification_status: 'unverified' })
             .eq('user_id', auth.userId)
-            .in('plaid_transaction_id', removedIds);
+            .in('plaid_transaction_id', removedIds));
         }
 
-        // Update cursor
-        await supabase
+        // Every transaction above was saved, so move the cursor
+        check(await supabase
           .from('plaid_items')
           .update({
             sync_cursor: nextCursor,
             last_synced_at: new Date().toISOString(),
           })
-          .eq('id', item.id);
+          .eq('id', item.id));
 
       } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Unknown error';
-        results.errors.push(`${item.institution_name || item.item_id}: ${msg}`);
+        results.errors.push(`${item.institution_name || 'Your bank'}: the sync didn't finish. Try again, and reconnect the bank if it keeps failing.`);
         console.error(`Plaid sync error for item ${item.item_id}:`, error);
       }
     }
@@ -255,6 +212,19 @@ export async function POST(request: NextRequest) {
 // Helper Functions
 // ──────────────────────────────────────────────
 
+type ServiceClient = NonNullable<ReturnType<typeof getServiceClient>>;
+
+/** Returns a query's data, or throws its error (Supabase reports failures instead of throwing). */
+function check<T>(res: { data: T; error: { message: string; code?: string } | null }): T {
+  if (res.error) throw Object.assign(new Error(res.error.message), { code: res.error.code });
+  return res.data;
+}
+
+/** Postgres class 22 (bad value) and 23 (broken constraint): the row itself is the problem. */
+function isRejectedRow(error: unknown): boolean {
+  return /^2[23]/.test(String((error as { code?: unknown } | null)?.code ?? ''));
+}
+
 /** Note on an expense imported while the bank still showed it as pending. */
 const PENDING_NOTE = 'Pending transaction';
 
@@ -268,13 +238,11 @@ function getDateAgo(days: number): string {
 }
 
 async function saveAccountMappings(
-  supabase: ReturnType<typeof getServiceClient>,
+  supabase: ServiceClient,
   userId: string,
   accounts: Array<{ account_id: string; name: string; mask: string | null }>,
   existingMappings: Record<string, string>
 ) {
-  if (!supabase) return;
-  
   for (const acc of accounts) {
     if (!existingMappings[acc.account_id]) {
       await supabase
@@ -289,78 +257,126 @@ async function saveAccountMappings(
   }
 }
 
-async function createExpense(
-  supabase: ReturnType<typeof getServiceClient>,
-  userId: string,
+/** Save one processed transaction. Throws if a write fails. */
+async function saveTransaction(
+  supabase: ServiceClient,
   txn: PlaidTransaction,
-  propertyId: string,
-  category?: string
+  result: ProcessedTransaction,
+  context: ProcessingContext,
+  results: SyncResult
 ) {
-  if (!supabase) return;
-  
-  await supabase.from('expenses').insert({
-    user_id: userId,
-    property_id: propertyId,
-    category: category || mapPlaidCategory(txn),
-    description: txn.name || txn.merchant_name || 'Bank transaction',
-    vendor: txn.merchant_name || txn.name || null,
-    amount: Math.abs(txn.amount),
-    date: txn.date,
-    source: 'plaid',
-    status: 'paid',
-    plaid_transaction_id: txn.transaction_id,
-    verification_status: 'no_receipt',
-    notes: txn.pending ? PENDING_NOTE : null,
-  });
+  const propertyId = result.property_id || context.defaultPropertyId;
+
+  switch (result.action) {
+    case 'skip_ignored':
+    case 'skip_duplicate':
+      results.skipped++;
+      return;
+
+    case 'matched': {
+      const expense = result.matched_expense!;
+      check(await supabase
+        .from('expenses')
+        .update({ plaid_transaction_id: txn.transaction_id, verification_status: 'verified' })
+        .eq('id', expense.id));
+      expense.plaid_transaction_id = txn.transaction_id;
+      results.matched++;
+      if (result.needs_review) results.needsReview++;
+      return;
+    }
+
+    case 'pending_update': {
+      const expense = result.matched_expense!;
+      // Bank figures replace our own import. An expense the host logged keeps theirs.
+      const ours = expense.source === 'plaid';
+      if (!txn.pending) {
+        check(await supabase
+          .from('expenses')
+          .update({ notes: null })
+          .eq('id', expense.id)
+          .eq('notes', PENDING_NOTE));
+      }
+      check(await supabase
+        .from('expenses')
+        .update({
+          plaid_transaction_id: txn.transaction_id,
+          ...(ours && { amount: Math.abs(txn.amount), date: txn.date }),
+        })
+        .eq('id', expense.id));
+      expense.plaid_transaction_id = txn.transaction_id;
+      results.matched++;
+      return;
+    }
+
+    case 'revenue':
+      if (propertyId && await createRevenue(supabase, context.userId, txn, propertyId)) results.revenue++;
+      else results.skipped++;
+      return;
+
+    case 'created':
+      if (txn.amount > 0 && propertyId) {
+        check(await supabase.from('expenses').insert({
+          user_id: context.userId,
+          property_id: propertyId,
+          category: result.category || mapPlaidCategory(txn),
+          description: txn.name || txn.merchant_name || 'Bank transaction',
+          vendor: txn.merchant_name || txn.name || null,
+          amount: Math.abs(txn.amount),
+          date: txn.date,
+          source: 'plaid',
+          status: 'paid',
+          plaid_transaction_id: txn.transaction_id,
+          verification_status: 'no_receipt',
+          notes: txn.pending ? PENDING_NOTE : null,
+        }));
+        results.added++;
+      }
+      return;
+  }
 }
 
+/** Returns false when the deposit was already imported. */
 async function createRevenue(
-  supabase: ReturnType<typeof getServiceClient>,
+  supabase: ServiceClient,
   userId: string,
   txn: PlaidTransaction,
-  propertyId?: string
-) {
-  if (!supabase || !propertyId) return;
-  
+  propertyId: string
+): Promise<boolean> {
   // Deduplicate by transaction_id in notes (exact match on formatted string)
-  const expectedNote = revenueNote(txn.transaction_id);
-  const { count } = await supabase
+  const note = revenueNote(txn.transaction_id);
+  const existing = check(await supabase
     .from('revenue')
-    .select('id', { count: 'exact', head: true })
+    .select('id')
     .eq('user_id', userId)
-    .eq('notes', expectedNote);
-  if ((count ?? 0) > 0) return; // Already imported
+    .eq('notes', note)
+    .limit(1));
+  if (existing?.length) return false;
 
   // Imported while pending: move it to the posted id instead of adding it again.
   if (txn.pending_transaction_id) {
-    const { data: moved } = await supabase
+    const moved = check(await supabase
       .from('revenue')
-      .update({ notes: expectedNote, amount: Math.abs(txn.amount), date: txn.date })
+      .update({ notes: note, amount: Math.abs(txn.amount), date: txn.date })
       .eq('user_id', userId)
       .eq('notes', revenueNote(txn.pending_transaction_id))
-      .select('id');
-    if (moved?.length) return;
+      .select('id'));
+    if (moved?.length) return false;
   }
 
-  const revenueResult = detectRevenue(txn);
-  
-  await supabase.from('revenue').insert({
+  check(await supabase.from('revenue').insert({
     user_id: userId,
     property_id: propertyId,
-    platform: revenueResult.platform || 'other',
+    platform: detectRevenue(txn).platform || 'other',
     description: txn.name || txn.merchant_name || 'Bank deposit',
     amount: Math.abs(txn.amount),
     date: txn.date,
     source: 'api_sync',
-    notes: expectedNote,
-  });
+    notes: note,
+  }));
+  return true;
 }
 
-async function handleLegacySync(userId: string, supabase: ReturnType<typeof getServiceClient>) {
-  if (!supabase) {
-    return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
-  }
-
+async function handleLegacySync(userId: string, supabase: ServiceClient) {
   // Check for legacy connection
   const { data: connection } = await supabase
     .from('integration_connections')
@@ -376,23 +392,17 @@ async function handleLegacySync(userId: string, supabase: ReturnType<typeof getS
     }, { status: 404 });
   }
 
-  // Migrate to plaid_items table
+  // Migrate to plaid_items table. The token is copied as stored, so an encrypted one stays encrypted.
   const metadata = connection.metadata as Record<string, unknown>;
-  await supabase.from('plaid_items').upsert({
+  check(await supabase.from('plaid_items').upsert({
     user_id: userId,
     item_id: metadata.item_id as string,
-    access_token: decryptPlaidToken(connection.access_token),
+    access_token: connection.access_token,
     institution_name: metadata.institution_name as string,
     institution_id: metadata.institution_id as string,
     sync_cursor: metadata.sync_cursor as string || null,
     status: 'active',
-  }, { onConflict: 'user_id,item_id' });
-
-  // Retry with the new item
-  const userSupabase = await createClient();
-  if (!userSupabase) {
-    return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
-  }
+  }, { onConflict: 'user_id,item_id' }));
 
   // Return success and prompt another sync
   return NextResponse.json({
