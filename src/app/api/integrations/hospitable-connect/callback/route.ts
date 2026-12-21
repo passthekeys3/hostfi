@@ -40,8 +40,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(`${appUrl}/dashboard/integrations?hospitable_connect=error&reason=db_error`);
     }
 
-    // Hospitable may include these params (from their docs)
-    const customerId = searchParams.get('customer_id');
+    // Hospitable may include these params (from their docs). Its customer_id is ignored on purpose:
+    // anyone can edit this address, and the id decides whose bookings are imported.
     const channelId = searchParams.get('channel_id');
     const error = searchParams.get('error');
 
@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
         connected_at: new Date().toISOString(),
         metadata: {
           ...existingMeta,
-          hospitable_connect_customer_id: customerId || existingMeta.hospitable_connect_customer_id || user.id,
+          hospitable_connect_customer_id: existingMeta.hospitable_connect_customer_id || user.id,
           ...(channelId && { last_channel_id: channelId }),
           connected_at: new Date().toISOString(),
         },
