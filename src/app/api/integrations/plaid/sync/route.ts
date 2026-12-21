@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { fetchAll } from '@/lib/fetch-all';
-import { decryptPlaidToken } from '@/lib/integrations/plaid-crypto';
+import { decryptPlaidToken, PLAID_TOKEN_ELSEWHERE } from '@/lib/integrations/plaid-crypto';
 import {
   fetchAllTransactions,
   mapPlaidCategory,
@@ -410,6 +410,13 @@ async function handleLegacySync(userId: string, supabase: ServiceClient) {
     return NextResponse.json({
       error: 'No Plaid connection found. Connect your bank first.',
     }, { status: 404 });
+  }
+
+  // Already on plaid_items, but no bank there is active: it was disconnected or needs a new sign-in.
+  if (connection.access_token === PLAID_TOKEN_ELSEWHERE) {
+    return NextResponse.json({
+      error: 'Your bank needs to be reconnected before it can sync.',
+    }, { status: 409 });
   }
 
   // Migrate to plaid_items table. The token is copied as stored, so an encrypted one stays encrypted.

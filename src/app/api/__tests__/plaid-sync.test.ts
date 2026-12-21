@@ -14,6 +14,7 @@ function makeDb() {
     from(table: string) {
       const rows = (h.tables[table] ??= []);
       let op = 'select';
+      let one = false;
       let payload: Row = {};
       const tests: ((r: Row) => boolean)[] = [];
       const run = () => {
@@ -22,10 +23,11 @@ function makeDb() {
         if (op === 'insert') rows.push({ id: `${table}-${rows.length}`, receipt_url: null, ...payload });
         if (op === 'update') hit.forEach(r => Object.assign(r, payload));
         if (op === 'delete') h.tables[table] = rows.filter(r => !hit.includes(r));
-        return { data: op === 'insert' ? null : hit.map(r => ({ ...r })), error: null };
+        const data = hit.map(r => ({ ...r }));
+        return { data: op === 'insert' ? null : one ? data[0] ?? null : data, error: null };
       };
       const q: Record<string, unknown> = {
-        select: () => q, order: () => q, range: () => q, limit: () => q, gte: () => q,
+        select: () => q, single: () => { one = true; return q; }, order: () => q, range: () => q, limit: () => q, gte: () => q,
         insert: (r: Row) => { op = 'insert'; payload = r; return q; },
         update: (r: Row) => { op = 'update'; payload = r; return q; },
         upsert: () => { op = 'upsert'; return q; },
@@ -141,5 +143,12 @@ describe('plaid sync', () => {
     const { body } = await sync();
     expect(h.tables.revenue).toHaveLength(0);
     expect(body.unknownDeposits).toEqual([{ name: 'HOME DEPOT REFUND', amount: 25, date: '2026-12-10' }]);
+  });
+
+  it('asks to reconnect instead of overwriting the saved bank token', async () => {
+    h.tables.plaid_items[0].status = 'error';
+    h.tables.integration_connections = [{ user_id: 'u1', provider: 'plaid', active: true, access_token: 'stored_in_plaid_items', metadata: {} }];
+    expect((await sync()).status).toBe(409);
+    expect(h.tables.plaid_items[0].access_token).toBe('access-x');
   });
 });
