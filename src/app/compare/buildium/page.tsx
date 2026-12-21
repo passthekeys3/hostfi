@@ -3,7 +3,7 @@ import { ComparePage } from "@/components/marketing/compare-page";
 
 export const metadata: Metadata = {
   title: "HostFi vs Buildium: STR Expense Management Comparison 2026 | HostFi",
-  description: "Compare HostFi and Buildium for rental property management. Buildium is full-service PM software starting at $58/mo. HostFi is focused AI expense tracking for STR operators at $15/mo.",
+  description: "HostFi vs Buildium: full property management software from $65/mo vs short-term rental bookkeeping from free. Checked against Buildium's own site in December 2026.",
   alternates: { canonical: "https://hostfi.ai/compare/buildium" },
   openGraph: {
     title: "HostFi vs Buildium: STR Expense Management Comparison 2026",
@@ -17,45 +17,48 @@ export default function CompareBuildiumPage() {
     <ComparePage
       name="Buildium"
       slug="buildium"
-      jsonLdName="HostFi vs Buildium: STR Expense Management Comparison 2026"
+      jsonLdName="HostFi vs Buildium for short-term rental hosts (2026)"
+      jsonLdDescription="HostFi vs Buildium: full property management software vs short-term rental bookkeeping. Prices and AI features checked against Buildium's site on December 21, 2026."
       backLink="all"
-      intro="Buildium is a full-service property management platform designed for professional property managers with 50+ units. HostFi is focused expense management for STR operators who need smart financial tracking, not a full PM suite."
-      summary={{ competitor: " is an all-in-one property management platform that handles leasing, maintenance requests, tenant portals, accounting, and more. It starts at $58/month and scales to $375+/month. It's built for property managers running large portfolios of long-term rentals.", hostfi: " does one thing exceptionally well: expense management for STR operators. AI-powered bill parsing, receipt scanning, Schedule E auto-mapping, anomaly detection, and PMS integration. Starts free, Pro is $15/month. If you already have a PMS handling your bookings, HostFi handles the financial side." }}
+      checked="December 21, 2026"
+      intro="Short answer: Buildium is full property management software (leasing, screening, maintenance, owner accounting) starting at $65/month. HostFi is only the bookkeeping and tax side for short-term rentals, starting free, and sits next to the PMS you already use for bookings."
+      summary={{ competitor: " is an all-in-one property management platform: leasing, screening, resident portal, maintenance work orders and accounting. Essential starts at $65/mo, Growth at $202/mo and Premium at $420/mo, with a 14-day trial and no free plan. It has AI features too, including AI Bill Scan, which builds bills from emailed or uploaded invoices.", hostfi: " does the money side for short-term rentals: it syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify, reads bills and receipts, maps expenses to Schedule E for owners or arbitrage operators, and flags unusual charges. Free for 3 properties; Pro is $15/mo." }}
       features={[
-        { feature: "AI Receipt Scanning", hostfi: true, competitor: false },
-        { feature: "AI Bill Parsing (Email)", hostfi: true, competitor: false },
-        { feature: "Schedule E Auto-Mapping", hostfi: true, competitor: false },
-        { feature: "Owner vs Arbitrage Support", hostfi: true, competitor: false },
-        { feature: "PMS Integrations", hostfi: "6 platforms", competitor: "N/A (is a PMS)" },
-        { feature: "Anomaly Detection", hostfi: true, competitor: false },
-        { feature: "Ask AI Assistant", hostfi: true, competitor: false },
-        { feature: "Tenant Portal", hostfi: false, competitor: true },
-        { feature: "Maintenance Requests", hostfi: false, competitor: true },
-        { feature: "Leasing & Screening", hostfi: false, competitor: true },
-        { feature: "Per-Property P&L", hostfi: true, competitor: true },
-        { feature: "Starting Price", hostfi: "Free", competitor: "$58/mo" },
-        { feature: "Built For", hostfi: "STR Expense Tracking", competitor: "Full Property Management" },
+        { feature: "Bills read from email or uploads", hostfi: true, competitor: "AI Bill Scan" },
+        { feature: "Receipt photo scanning", hostfi: true, competitor: "Not listed" },
+        { feature: "AI assistant", hostfi: true, competitor: true },
+        { feature: "Schedule E report", hostfi: true, competitor: "Not listed" },
+        { feature: "Owner vs arbitrage line mapping", hostfi: true, competitor: "Not listed" },
+        { feature: "STR PMS sync", hostfi: "Guesty, Hostaway, OwnerRez, Hospitable, Lodgify", competitor: "It is a PMS (long-term focus)" },
+        { feature: "Tenant portal", hostfi: false, competitor: true },
+        { feature: "Maintenance work orders", hostfi: false, competitor: true },
+        { feature: "Leasing and screening", hostfi: false, competitor: true },
+        { feature: "Per-property P&L", hostfi: true, competitor: true },
+        { feature: "Starting price", hostfi: "Free", competitor: "$65/mo" },
+        { feature: "Built for", hostfi: "STR bookkeeping and tax", competitor: "Full property management" },
       ]}
       differences={[
-        { title: "Scope and Complexity", description: "Buildium is a full property management suite -- leasing, tenant screening, maintenance workflows, accounting, owner portals. That's powerful if you're managing 100+ apartments. But if you're an STR host with 5-15 properties already using a PMS like Guesty or Hostaway, Buildium is massive overkill. HostFi slots in beside your existing PMS to handle the expense side." },
-        { title: "Price", description: "Buildium starts at $58/month (Essential) and goes to $375/month (Premium). HostFi starts free and Pro is $15/month. For an STR operator who just needs smart expense tracking and tax prep, that's a 75%+ savings." },
-        { title: "AI Automation", description: "Buildium's accounting is traditional -- manual entry or bank feed categorization. HostFi uses AI to read your bills, scan receipts, detect anomalies, and answer questions about your financial data in plain English. Different era of technology." },
-        { title: "STR Focus", description: "Buildium is built for the LTR world: lease agreements, tenant communication, move-in checklists. HostFi understands STR operations: high guest turnover, cleaning after every stay, platform fees from Airbnb and VRBO, seasonal revenue swings, and the specific tax implications for both owners and arbitrage operators." },
+        { title: "Where Buildium wins", description: "It runs the whole long-term rental operation: listings, applications, screening, leases, a resident portal, maintenance and owner accounting. Its Premium plan adds a full AI and automations suite." },
+        { title: "Scope", description: "If you already take bookings through Guesty, Hostaway or another STR PMS, you don't need a second property management system. HostFi adds the bookkeeping and Schedule E side next to it." },
+        { title: "Price", description: "Buildium starts at $65/mo (Essential) and runs to $420/mo and up (Premium). HostFi is free for 3 properties, $15/mo for 10 and $49/mo for 25." },
+        { title: "Short-term rental tax", description: "HostFi maps expenses to Schedule E lines and handles rental arbitrage, where rent you pay goes to Line 19 (Other). We didn't find a Schedule E report on Buildium's site; it focuses on owner statements and 1099s." },
       ]}
       chooseCompetitor={[
-        "Manage 50+ long-term rental units",
-        "Need tenant portals and lease management",
-        "Want maintenance request workflows",
-        "Are a professional property manager",
-        "Need tenant screening built in",
+        "Manage many long-term units, often for other owners",
+        "Need tenant portals, leases and screening",
+        "Want maintenance work orders",
+        "Need owner statements and 1099 e-filing",
       ]}
       chooseHostfi={[
-        "Run Airbnb, VRBO, or other STR properties",
-        "Already have a PMS handling bookings",
-        "Want AI-powered expense automation",
-        "Need Schedule E tax prep without the accounting degree",
-        "Want focused expense tracking, not a full PM suite",
-        "Prefer $15/mo over $58+/mo",
+        "Run Airbnb, Vrbo or other short-term rentals",
+        "Already take bookings through an STR PMS",
+        "Want Schedule E prep, including rental arbitrage",
+        "Want to start free rather than at $65/mo",
+      ]}
+      faq={[
+        { q: "Is Buildium good for Airbnb hosts?", a: "Buildium is built for long-term property management and we found no short-term rental PMS integrations on its site. Most Airbnb hosts with a PMS like Guesty or Hostaway only need the bookkeeping side, which HostFi covers." },
+        { q: "How much does Buildium cost?", a: "As of December 2026, Essential starts at $65/mo, Growth at $202/mo and Premium at $420/mo, with a 14-day free trial and no free plan." },
+        { q: "Does Buildium have AI?", a: "Yes. Its site lists an AI Assistant and AI Bill Scan, which builds bills from emailed or uploaded invoices; more AI features are on Premium." },
       ]}
     />
   );

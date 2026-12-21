@@ -3,7 +3,7 @@ import { ComparePage } from "@/components/marketing/compare-page";
 
 export const metadata: Metadata = {
   title: "HostFi vs Stessa: Best STR Expense Tracker 2026 | HostFi",
-  description: "Compare HostFi and Stessa for rental property expense tracking. See why STR hosts choose HostFi for AI bill parsing, Schedule E auto-mapping, and short-term rental features.",
+  description: "HostFi vs Stessa for Airbnb and Vrbo hosts: prices, Schedule E, receipt scanning and PMS sync, checked against Stessa's own site in December 2026.",
   alternates: { canonical: "https://hostfi.ai/compare/stessa" },
   openGraph: {
     title: "HostFi vs Stessa: Best STR Expense Tracker 2026",
@@ -17,45 +17,52 @@ export default function CompareStessaPage() {
     <ComparePage
       name="Stessa"
       slug="stessa"
-      jsonLdName="HostFi vs Stessa: Best STR Expense Tracker 2026"
-      jsonLdDescription="Compare HostFi and Stessa for rental property expense tracking. See why STR hosts choose HostFi for AI bill parsing, Schedule E auto-mapping, and short-term rental features."
+      jsonLdName="HostFi vs Stessa for Airbnb hosts (2026)"
+      jsonLdDescription="HostFi vs Stessa for short-term rental bookkeeping: prices, Schedule E, receipt scanning and PMS sync, checked against Stessa's site on December 21, 2026."
       backLink="home"
-      intro="Both HostFi and Stessa help landlords track rental income and expenses. But they're built for different types of investors. Here's an honest comparison."
-      summary={{ competitor: " is great for buy-and-hold investors with long-term rentals. It's free (owned by Roofstock), focuses on basic expense tracking and portfolio metrics, and works well if you're collecting monthly rent checks from traditional tenants.", hostfi: " is built specifically for short-term rental operators — Airbnb hosts, VRBO managers, and rental arbitrage operators. It has AI-powered expense categorization, automatic Schedule E mapping, and understands the high-volume, high-complexity nature of STR operations." }}
+      checked="December 21, 2026"
+      intro="Short answer: Stessa is the better free choice for long-term landlords who want unlimited properties and built-in banking. HostFi fits Airbnb and Vrbo hosts who want their PMS synced, bills read from email, and expenses mapped for owners or rental arbitrage."
+      summary={{ competitor: " is owned by Roofstock and built mainly for buy-and-hold landlords. Its free Essentials plan covers unlimited properties and bank feeds, with 5 receipt scans a month. Manage ($12/mo billed yearly, $15 monthly) adds a Schedule E report, and Pro ($28/mo yearly, $35 monthly) adds unlimited receipt scanning. Airbnb income comes in by CSV import.", hostfi: " is built for short-term rentals. It syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify, reads bills you forward by email, and maps expenses to Schedule E lines differently for owners and arbitrage operators. Free for 3 properties; Pro is $15/mo for 10." }}
       responsiveRows
       features={[
-        { feature: "AI Receipt Scanning", hostfi: true, competitor: false },
-        { feature: "AI Bill Parsing (Email)", hostfi: true, competitor: false },
-        { feature: "Schedule E Auto-Mapping", hostfi: true, competitor: false },
-        { feature: "Owner vs Arbitrage Support", hostfi: true, competitor: false },
-        { feature: "PMS Integrations", hostfi: "Guesty, Hostaway, OwnerRez", competitor: false },
-        { feature: "Anomaly Detection", hostfi: true, competitor: false },
-        { feature: "Ask AI Assistant", hostfi: true, competitor: false },
-        { feature: "Bank Account Linking", hostfi: true, competitor: true },
-        { feature: "Per-Property P&L", hostfi: true, competitor: true },
-        { feature: "Free Tier", hostfi: "3 properties", competitor: "Unlimited" },
-        { feature: "Built For", hostfi: "Short-Term Rentals", competitor: "Long-Term Rentals" },
+        { feature: "Receipt scanning", hostfi: "Unlimited on Pro", competitor: "5/mo free, unlimited on Pro" },
+        { feature: "Automatic categorization", hostfi: true, competitor: true },
+        { feature: "Bills read from forwarded email", hostfi: true, competitor: "Not listed" },
+        { feature: "Schedule E report", hostfi: true, competitor: "Manage and Pro plans" },
+        { feature: "Owner vs arbitrage line mapping", hostfi: true, competitor: "Not listed" },
+        { feature: "STR PMS sync", hostfi: "Guesty, Hostaway, OwnerRez, Hospitable, Lodgify", competitor: "Airbnb via CSV import" },
+        { feature: "Ask questions about your books in plain English", hostfi: true, competitor: "Not listed" },
+        { feature: "Bank account linking", hostfi: true, competitor: true },
+        { feature: "Built-in banking", hostfi: false, competitor: true },
+        { feature: "Rent collection and screening", hostfi: false, competitor: true },
+        { feature: "Per-property P&L", hostfi: true, competitor: true },
+        { feature: "Free plan", hostfi: "3 properties", competitor: "Unlimited properties" },
+        { feature: "Paid plans", hostfi: "$15 and $49/mo", competitor: "$12–15 and $28–35/mo" },
       ]}
       differences={[
-        { title: "AI-Powered Expense Processing", description: "HostFi uses AI to automatically extract and categorize expenses from receipts and forwarded bills. Snap a photo of a cleaning invoice, and it's categorized, assigned to the right property, and mapped to the correct Schedule E line. Stessa requires manual entry or basic bank sync categorization." },
-        { title: "Schedule E Automation", description: "Every expense in HostFi automatically maps to the correct IRS Schedule E line item. At tax time, you export a report that's ready for your CPA. Stessa uses generic categories that don't align with tax forms — you'll still need to reorganize everything for filing." },
-        { title: "Short-Term Rental Focus", description: "Stessa was built for traditional landlords: one lease, one tenant, monthly rent. HostFi understands STR complexity — multiple bookings per month, cleaning after every guest, platform fees, seasonal pricing, and the high transaction volume that comes with Airbnb hosting." },
-        { title: "Arbitrage Operator Support", description: "If you're doing rental arbitrage (leasing a property and subletting on Airbnb), HostFi handles your tax situation correctly — rent paid goes to Line 19 (Other), not Line 12. Line 14 is repairs. Stessa doesn't distinguish between owners and operators." },
+        { title: "Where Stessa wins", description: "Its free plan has no property limit and includes unlimited bank feeds, rent collection and screening, plus banking that pays interest on cash balances. If you mostly have long-term tenants, it does a lot for free." },
+        { title: "Schedule E for owners and arbitrage", description: "Both tools produce a Schedule E report (Stessa on its Manage and Pro plans). HostFi also handles rental arbitrage: rent you pay a landlord goes to Line 19 (Other) instead of the owner's lines. We didn't find owner vs operator mapping on Stessa's site." },
+        { title: "Getting bookings and bills in", description: "Stessa takes Airbnb income by CSV upload. HostFi syncs reservations and payouts from your PMS and reads utility and cleaning bills you forward by email, so less is typed or uploaded by hand." },
+        { title: "Price for a small STR portfolio", description: "For 3 properties both can be free. For a Schedule E report, Stessa's Manage is $12/mo billed yearly and HostFi Pro is $15/mo ($12/mo billed yearly) for up to 10 properties." },
       ]}
       chooseCompetitor={[
-        "Only have long-term rentals (12-month leases)",
-        "Want basic expense tracking for free",
-        "Don't need AI categorization",
-        "Are comfortable doing manual tax prep",
-        "Prioritize Roofstock integration",
+        "Mostly have long-term rentals",
+        "Want unlimited properties on a free plan",
+        "Want banking, rent collection and screening in one place",
+        "Are happy importing Airbnb income by CSV",
+        "Use Roofstock's marketplace or management",
       ]}
       chooseHostfi={[
-        "Run Airbnb, VRBO, or other STR properties",
-        "Want AI to handle receipt and bill processing",
-        "Need expenses auto-mapped to Schedule E",
+        "Run Airbnb, Vrbo or other short-term rentals",
+        "Use Guesty, Hostaway, OwnerRez, Hospitable or Lodgify",
+        "Want bills read from forwarded emails",
         "Do rental arbitrage",
-        "Use a PMS like Guesty or Hostaway",
-        "Want anomaly detection for unusual charges",
+        "Want to ask questions about your numbers in plain English",
+      ]}
+      faq={[
+        { q: "Is Stessa good for Airbnb hosts?", a: "It can work: Stessa has a short-term rental unit type and imports Airbnb income by CSV. It doesn't sync with STR property management systems like Guesty or Hostaway, which HostFi does." },
+        { q: "Does Stessa do Schedule E?", a: "Yes, on its paid Manage ($12/mo billed yearly) and Pro plans. The free Essentials plan has a basic tax package without the Schedule E report." },
+        { q: "Is Stessa free?", a: "Stessa's Essentials plan is free with unlimited properties and 5 receipt scans a month. Manage and Pro are paid. HostFi is free for 3 properties." },
       ]}
     />
   );

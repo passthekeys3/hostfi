@@ -3,7 +3,7 @@ import { ComparePage } from "@/components/marketing/compare-page";
 
 export const metadata: Metadata = {
   title: "HostFi vs Landlord Studio: Best STR Expense Tracker 2026 | HostFi",
-  description: "Compare HostFi and Landlord Studio for rental property expense tracking. See why STR hosts choose HostFi's AI categorization and Schedule E auto-mapping over basic receipt scanning.",
+  description: "HostFi vs Landlord Studio for Airbnb and Vrbo hosts: free plans, Schedule E, receipt scanning and PMS sync, checked against Landlord Studio's own site in December 2026.",
   alternates: { canonical: "https://hostfi.ai/compare/landlord-studio" },
   openGraph: {
     title: "HostFi vs Landlord Studio: Best STR Expense Tracker 2026",
@@ -17,73 +17,49 @@ export default function CompareLandlordStudioPage() {
     <ComparePage
       name="Landlord Studio"
       slug="landlord-studio"
-      jsonLdName="HostFi vs Landlord Studio: Best STR Expense Tracker 2026"
+      jsonLdName="HostFi vs Landlord Studio for Airbnb hosts (2026)"
+      jsonLdDescription="HostFi vs Landlord Studio: free plans, Schedule E, receipt scanning and PMS sync, checked against Landlord Studio's site on December 21, 2026."
       backLink="home"
-      intro="Landlord Studio is a solid mobile-first tool for traditional landlords. HostFi is built for the higher complexity of short-term rentals. Here's how they compare."
-      summary={{ competitor: " ($12/month) is a mobile-first app for landlords. Good receipt scanning, basic expense tracking, and simple reports. Targets traditional landlords with long-term tenants. Limited STR features, no AI categorization, no Schedule E auto-mapping.", hostfi: " (free for 3 properties) is built specifically for STR operators. AI-powered categorization, automatic Schedule E line mapping, email bill parsing, anomaly detection, and integrations with property management systems. More features at a lower cost." }}
+      checked="December 21, 2026"
+      intro="Short answer: both have a free plan for 3 units and both map expenses to Schedule E. Landlord Studio has the stronger mobile app and landlord tools like rent collection. HostFi adds what short-term rentals need: PMS sync, bills read from email, and mapping for rental arbitrage."
+      summary={{ competitor: " is a mobile-first landlord app. Its free Go plan covers 3 units with receipt scanning and mileage. Pro is $12/mo billed yearly for 3 units, then $1 per extra unit, and adds bank feeds, Schedule E and AI category suggestions (in beta). It records Airbnb and Vrbo payouts per property but doesn't sync bookings.", hostfi: " is built for short-term rentals: it syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify, reads bills you forward by email, maps expenses for owners or arbitrage operators, and flags unusual charges. Free for 3 properties; Pro is $15/mo ($12 billed yearly) for 10." }}
       responsiveRows
       features={[
-        { feature: "AI Receipt Scanning", hostfi: true, competitor: "Basic OCR" },
-        { feature: "AI Expense Categorization", hostfi: true, competitor: false },
-        { feature: "Email Bill Parsing", hostfi: true, competitor: false },
-        { feature: "Schedule E Auto-Mapping", hostfi: true, competitor: false },
-        { feature: "Owner vs Arbitrage Support", hostfi: true, competitor: false },
-        { feature: "PMS Integrations", hostfi: "Guesty, Hostaway, OwnerRez", competitor: false },
-        { feature: "Anomaly Detection", hostfi: true, competitor: false },
-        { feature: "Ask AI Assistant", hostfi: true, competitor: false },
-        { feature: "Basic Receipt Scanning", hostfi: true, competitor: true },
-        { feature: "Per-Property P&L", hostfi: true, competitor: true },
-        { feature: "Mobile App", hostfi: "Coming Q2", competitor: true },
-        { feature: "Free Tier", hostfi: "3 properties", competitor: "14-day trial" },
-        { feature: "Paid Pricing", hostfi: "$15-49/mo", competitor: "$12/mo" },
+        { feature: "Receipt scanning", hostfi: true, competitor: true },
+        { feature: "AI category suggestions", hostfi: true, competitor: "Pro (beta)" },
+        { feature: "Bills read from forwarded email", hostfi: true, competitor: "Not listed" },
+        { feature: "Schedule E report", hostfi: true, competitor: "Pro and Pro Plus" },
+        { feature: "Owner vs arbitrage line mapping", hostfi: true, competitor: "Not listed" },
+        { feature: "STR PMS sync", hostfi: "Guesty, Hostaway, OwnerRez, Hospitable, Lodgify", competitor: "No booking sync" },
+        { feature: "Rent collection and screening", hostfi: false, competitor: true },
+        { feature: "Per-property P&L", hostfi: true, competitor: true },
+        { feature: "Native mobile app", hostfi: false, competitor: true },
+        { feature: "Free plan", hostfi: "3 properties", competitor: "3 units" },
+        { feature: "Paid plans", hostfi: "$15 and $49/mo", competitor: "$12 and $28/mo (yearly)" },
       ]}
       differences={[
-        { title: "AI vs Basic Scanning", description: "Landlord Studio has receipt scanning, but it's basic OCR — it reads the text but doesn't understand it. HostFi's AI actually categorizes expenses, assigns them to properties, and maps them to Schedule E lines automatically. The difference is minutes vs. seconds per expense." },
-        { title: "Schedule E Automation", description: "This is the big one. HostFi auto-maps every expense to the correct IRS Schedule E line item. Cleaning → Line 7. Utilities → Line 17. Platform fees → Line 19. At tax time, export and hand to your CPA. Landlord Studio uses generic categories that require manual reorganization for taxes." },
-        { title: "Email Bill Parsing", description: "Forward your utility bills to HostFi, and they're automatically extracted, categorized, and assigned. Landlord Studio doesn't have this — you'll need to manually enter bill amounts or scan paper copies." },
-        { title: "STR-Specific Features", description: "HostFi integrates with property management systems (Guesty, Hostaway, OwnerRez), detects anomalies in your expenses, and handles the owner vs. arbitrage distinction for taxes. Landlord Studio is built for traditional landlords with long-term leases — it doesn't understand STR complexity." },
-        { title: "Better Free Tier", description: "HostFi is completely free for up to 3 properties with all features. Landlord Studio only offers a 14-day trial, then it's $12/month. If you have 1-3 properties, HostFi costs nothing." },
+        { title: "Where Landlord Studio wins", description: "A polished iOS and Android app with receipt scanning and mileage on the free plan, plus rent collection, listings, screening and a Xero integration." },
+        { title: "Short-term rental data", description: "Landlord Studio says it handles the money side and doesn't sync bookings or calendars. HostFi pulls reservations and payouts from your PMS, so income per property comes in without typing." },
+        { title: "Bills by email", description: "Forward a utility or cleaning bill to HostFi and it's read, categorized and assigned to the right property. We didn't find email bill reading on Landlord Studio's site." },
+        { title: "Rental arbitrage", description: "Both map expenses to Schedule E. HostFi also handles leasing a property and subletting it, where rent you pay goes to Line 19 (Other)." },
       ]}
       chooseCompetitor={[
-        "Only have long-term rental properties",
-        "Want a mobile-first experience today",
-        "Don't need AI categorization",
-        "Are comfortable with manual tax prep",
-        "Don't use a PMS",
+        "Mostly have long-term tenants",
+        "Want a native mobile app today",
+        "Need rent collection, listings and screening",
+        "Use Xero",
       ]}
       chooseHostfi={[
-        "Run Airbnb, VRBO, or other STR properties",
-        "Want AI to categorize and map expenses",
-        "Need automatic Schedule E preparation",
-        "Do rental arbitrage (not just ownership)",
-        "Use Guesty, Hostaway, or OwnerRez",
-        "Want a real free tier, not just a trial",
+        "Run Airbnb, Vrbo or other short-term rentals",
+        "Use Guesty, Hostaway, OwnerRez, Hospitable or Lodgify",
+        "Want bills read from forwarded emails",
+        "Do rental arbitrage",
       ]}
-      extra={(
-        <>
-  <div className="bg-gray-50 rounded-xl p-6 mb-12">
-            <h3 className="font-semibold text-gray-900 mb-4">Price Breakdown</h3>
-            <div className="grid md:grid-cols-2 gap-6 text-sm">
-              <div>
-                <p className="font-medium text-gray-900 mb-2">HostFi</p>
-                <ul className="space-y-1 text-gray-600">
-                  <li>• Free: 3 properties, all features</li>
-                  <li>• Pro ($15/mo): 10 properties</li>
-                  <li>• Business ($49/mo): Unlimited</li>
-                </ul>
-              </div>
-              <div>
-                <p className="font-medium text-gray-900 mb-2">Landlord Studio</p>
-                <ul className="space-y-1 text-gray-600">
-                  <li>• 14-day free trial only</li>
-                  <li>• $12/month after trial</li>
-                  <li>• Limited features vs HostFi</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
+      faq={[
+        { q: "Is Landlord Studio good for Airbnb hosts?", a: "It records Airbnb and Vrbo payouts per property, but it doesn't sync bookings or calendars. HostFi syncs with STR property management systems." },
+        { q: "Does Landlord Studio have a free plan?", a: "Yes. Its Go plan is free for 3 units. The 14-day trial is for the paid Pro plan, which is $12/mo billed yearly for 3 units." },
+        { q: "Does Landlord Studio do Schedule E?", a: "Yes, on its Pro and Pro Plus plans; it says every expense is mapped to Schedule E." },
+      ]}
     />
   );
 }

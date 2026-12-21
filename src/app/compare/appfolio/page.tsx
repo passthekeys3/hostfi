@@ -3,7 +3,7 @@ import { ComparePage } from "@/components/marketing/compare-page";
 
 export const metadata: Metadata = {
   title: "HostFi vs AppFolio — Best Alternative for Airbnb Hosts | HostFi",
-  description: "Compare HostFi and AppFolio for rental property expense tracking. AppFolio targets 50+ unit long-term PMs. HostFi is built for Airbnb hosts with AI bill parsing, Schedule E tax prep, and STR integrations.",
+  description: "HostFi vs AppFolio for Airbnb hosts: a 50-unit-minimum property management suite vs short-term rental bookkeeping from free. Checked against AppFolio's own site in December 2026.",
   alternates: { canonical: "https://hostfi.ai/compare/appfolio" },
   openGraph: {
     title: "HostFi vs AppFolio — Best Alternative for Airbnb Hosts",
@@ -17,71 +17,65 @@ export default function CompareAppfolioPage() {
     <ComparePage
       name="AppFolio"
       slug="appfolio"
-      jsonLdName="HostFi vs AppFolio: Best for STR Expense Tracking 2026"
+      jsonLdName="HostFi vs AppFolio for Airbnb hosts (2026)"
+      jsonLdDescription="HostFi vs AppFolio: property management software with a 50-unit minimum vs short-term rental bookkeeping from free. Checked against AppFolio's site on December 21, 2026."
       backLink="home"
-      intro="AppFolio is an enterprise property management platform built for traditional long-term rental managers. HostFi is built for short-term rental operators. Here's why they serve completely different markets."
-      summary={{ competitor: " is enterprise property management software for large-scale long-term rental operators — think apartment complexes, commercial buildings, and property management companies with 50+ units. It starts around $400-500/month minimum, includes full accounting, leasing, tenant screening, and maintenance workflows. It has zero Airbnb or short-term rental integrations.", hostfi: " is built specifically for Airbnb hosts and short-term rental operators with 1-50 properties. It focuses on AI-powered expense tracking, receipt scanning, and Schedule E tax prep — not leasing or tenant management. It integrates with OwnerRez, Guesty, and Hostaway. Free for up to 3 properties, $15-49/month beyond that." }}
+      checked="December 21, 2026"
+      intro="Short answer: AppFolio is property management software for managers with 50 or more units, sold by quote, with strong AI on every plan. HostFi is self-serve bookkeeping and Schedule E prep for short-term rental hosts with any number of properties, free for 3."
+      summary={{ competitor: " is property management software for professional managers: leasing, screening, maintenance, full accounting and a resident app. Pricing is per unit ($1.49, $3.20 or $5.00 a month on Core, Plus and Max), Core needs at least 50 units, a minimum spend applies, and you get a quote through a demo. Its AI, Realm-X, is on all plans, and Plus and Max read and code invoices automatically.", hostfi: " is built for Airbnb and Vrbo hosts: it syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify, reads bills and receipts, maps expenses to Schedule E for owners or arbitrage operators, and flags unusual charges. Free for 3 properties, $15/mo for 10 and $49/mo for 25, with no sales call." }}
       alwaysShowHeader
       features={[
-        { feature: "AI Receipt Scanning", hostfi: true, competitor: false },
-        { feature: "AI Bill Parsing (Email)", hostfi: true, competitor: false },
-        { feature: "Schedule E Auto-Mapping", hostfi: true, competitor: false },
-        { feature: "Airbnb/VRBO Integration", hostfi: true, competitor: false },
-        { feature: "STR PMS Integrations", hostfi: "Guesty, Hostaway, OwnerRez", competitor: "None" },
-        { feature: "Anomaly Detection", hostfi: true, competitor: false },
-        { feature: "Ask AI Assistant", hostfi: true, competitor: "Coming Soon" },
-        { feature: "Per-Property P&L", hostfi: true, competitor: true },
-        { feature: "Full GL Accounting", hostfi: false, competitor: true },
-        { feature: "Tenant Screening", hostfi: false, competitor: true },
-        { feature: "Lease Management", hostfi: false, competitor: true },
-        { feature: "Maintenance Workflows", hostfi: false, competitor: true },
-        { feature: "Minimum Units", hostfi: "No minimum", competitor: "50 units" },
-        { feature: "Pricing", hostfi: "Free – $49/mo", competitor: "$400+/mo" },
-        { feature: "Self-Serve Signup", hostfi: true, competitor: "Sales demo required" },
-        { feature: "Built For", hostfi: "Short-Term Rentals", competitor: "Long-Term Rentals" },
+        { feature: "Bills read and coded automatically", hostfi: true, competitor: "Plus and Max plans" },
+        { feature: "Receipt photo scanning", hostfi: true, competitor: "Not listed" },
+        { feature: "AI assistant", hostfi: true, competitor: "Realm-X, all plans" },
+        { feature: "Schedule E report", hostfi: true, competitor: "Not listed" },
+        { feature: "STR PMS sync", hostfi: "Guesty, Hostaway, OwnerRez, Hospitable, Lodgify", competitor: "None found" },
+        { feature: "Per-property P&L", hostfi: true, competitor: true },
+        { feature: "Full general ledger accounting", hostfi: false, competitor: true },
+        { feature: "Tenant screening and leases", hostfi: false, competitor: true },
+        { feature: "Maintenance workflows", hostfi: false, competitor: true },
+        { feature: "Minimum units", hostfi: "None", competitor: "50 (Core)" },
+        { feature: "Pricing", hostfi: "Free, $15, $49/mo", competitor: "Per unit, by quote" },
+        { feature: "Self-serve signup", hostfi: true, competitor: "Demo first" },
       ]}
       differences={[
-        { title: "Different Markets, Different Problems", description: "AppFolio solves the problems of traditional property managers: leasing apartments, screening tenants, handling maintenance requests, collecting monthly rent. HostFi solves problems specific to Airbnb operators: tracking high-volume expenses across multiple properties, parsing cleaning invoices, catching utility anomalies between guests, and preparing for Schedule E tax filing. They're simply different products for different customers." },
-        { title: "No STR Integrations in AppFolio", description: "AppFolio has zero integrations with short-term rental platforms. No Airbnb. No VRBO. No OwnerRez, Guesty, or Hostaway. If you run STRs, you can't sync your bookings or automate revenue tracking. HostFi was built from day one for STR operators, with deep PMS integrations that pull in reservations, guest fees, and platform payouts automatically." },
-        { title: "AI-Powered Expense Processing vs Enterprise Workflows", description: "AppFolio's AI focuses on workflow automation for large teams — routing maintenance requests, automating lease renewals, etc. HostFi's AI is laser-focused on expense management: scanning receipts, parsing forwarded bills, auto-categorizing transactions, and mapping everything to the correct IRS Schedule E line item. Different AI for different problems." },
-        { title: "Pricing: 10x–30x More Expensive", description: "AppFolio requires a 50-unit minimum and costs roughly $400-1000+/month depending on features. For a small STR operator with 5 properties, that's absurd — you'd be paying for tenant screening, lease management, and enterprise support you don't need. HostFi is free for up to 3 properties, $15/month for Pro, and $49/month for Business. No minimums, no sales calls." },
+        { title: "Different customers", description: "AppFolio serves property management companies: leasing apartments, screening tenants, maintenance and owner accounting. HostFi serves hosts who already take bookings through an STR PMS and need the bookkeeping and tax side." },
+        { title: "Short-term rental connections", description: "We found no Airbnb, Vrbo or STR PMS integrations on AppFolio's site. HostFi pulls reservations and payouts from Guesty, Hostaway, OwnerRez, Hospitable and Lodgify." },
+        { title: "AI on both sides", description: "AppFolio's Realm-X assistant is on every plan, and its Plus and Max plans read and code invoices and flag duplicate or irregular bills. HostFi's AI is aimed at a host's books: receipts, forwarded bills, categories mapped to Schedule E and plain-English questions." },
+        { title: "Getting started", description: "AppFolio prices per unit with a 50-unit minimum on Core and an unpublished minimum spend, through a demo. HostFi is free for up to 3 properties and you can sign up yourself today." },
       ]}
       chooseCompetitor={[
-        "Manage 50+ long-term rental units",
-        "Need tenant screening and lease management",
-        "Run a property management company",
-        "Require full double-entry GL accounting",
-        "Have budget for $400+/month software",
-        "Don't operate any short-term rentals",
+        "Manage 50+ units, usually for other owners",
+        "Need leasing, screening and maintenance in one system",
+        "Require full general ledger and trust accounting",
+        "Want AI that runs property management workflows",
       ]}
       chooseHostfi={[
-        "Run Airbnb, VRBO, or other STR properties",
-        "Have 1-50 properties (no minimum)",
-        "Want AI to handle receipt and bill processing",
-        "Need expenses auto-mapped to Schedule E",
-        "Use a PMS like Guesty, Hostaway, or OwnerRez",
-        "Want to get started today without a sales demo",
+        "Run Airbnb, Vrbo or other short-term rentals",
+        "Have fewer than 50 properties",
+        "Use Guesty, Hostaway, OwnerRez, Hospitable or Lodgify",
+        "Want Schedule E prep, including rental arbitrage",
+        "Want to start today without a demo",
       ]}
       extra={(
-        <>
-  <div className="mb-12">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">Where AppFolio Wins</h2>
-            <div className="bg-gray-50 rounded-xl p-6">
-              <p className="text-gray-600 text-sm leading-relaxed mb-4">
-                To be fair, AppFolio is excellent at what it does. If you're a traditional property manager with a large portfolio of long-term rentals, AppFolio offers:
-              </p>
-              <ul className="space-y-2 text-gray-600 text-sm">
-                <li>• <strong>20+ years in market</strong> — trusted by thousands of property management companies</li>
-                <li>• <strong>Full-featured accounting</strong> — double-entry GL, financial statements, trust accounting</li>
-                <li>• <strong>End-to-end leasing</strong> — listing syndication, applications, tenant screening, lease signing</li>
-                <li>• <strong>Maintenance management</strong> — work order tracking, vendor coordination, inspections</li>
-                <li>• <strong>Enterprise support</strong> — dedicated CSMs, phone support, onboarding assistance</li>
-                <li>• <strong>Public company stability</strong> — NASDAQ listed, ~$800M revenue, not going anywhere</li>
-              </ul>
-            </div>
+        <div className="mb-12">
+          <h2 className="text-xl font-bold text-gray-900 mb-6">Where AppFolio wins</h2>
+          <div className="bg-gray-50 rounded-xl p-6">
+            <ul className="space-y-2 text-gray-600 text-sm">
+              <li>• <strong>Full accounting</strong>: double-entry general ledger, financial statements, trust accounting</li>
+              <li>• <strong>End-to-end leasing</strong>: listings, applications, screening, lease signing</li>
+              <li>• <strong>Maintenance</strong>: work orders and vendor coordination</li>
+              <li>• <strong>AI on every plan</strong>: Realm-X, plus automatic bill entry on Plus and Max</li>
+              <li>• <strong>Scale</strong>: a NASDAQ-listed company (APPF) with $951M in revenue for fiscal 2025</li>
+            </ul>
           </div>
-        </>
+        </div>
       )}
+      faq={[
+        { q: "Can I use AppFolio for Airbnb?", a: "AppFolio is built for long-term property management, and we found no Airbnb, Vrbo or STR PMS integrations on its site as of December 2026." },
+        { q: "Does AppFolio have a minimum number of units?", a: "Yes. Its Core plan needs at least 50 units, a minimum spend applies, and pricing is per unit by quote. HostFi has no minimum." },
+        { q: "What is AppFolio's AI?", a: "Realm-X, AppFolio's AI assistant, is included on all plans. The Plus and Max plans also read and code invoices automatically." },
+      ]}
     />
   );
 }

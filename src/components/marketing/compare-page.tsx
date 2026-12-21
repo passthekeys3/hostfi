@@ -38,6 +38,10 @@ export interface ComparePageProps {
   chooseHostfi: string[];
   /** Optional page-specific section rendered between "Who Should Use What?" and the CTA. */
   extra?: ReactNode;
+  /** Date the competitor's details were last checked against its own site, e.g. "December 21, 2026". */
+  checked?: string;
+  /** Questions phrased the way hosts ask AI assistants; rendered at the end and published as FAQPage data. */
+  faq?: { q: string; a: string }[];
 }
 
 export function ComparePage({
@@ -56,10 +60,11 @@ export function ComparePage({
   chooseCompetitor,
   chooseHostfi,
   extra,
+  checked,
+  faq = [],
 }: ComparePageProps) {
   const url = `https://hostfi.ai/compare/${slug}`;
-  const jsonLd = {
-    "@context": "https://schema.org",
+  const webPage = {
     "@type": "WebPage",
     name: jsonLdName,
     ...(jsonLdDescription !== undefined ? { description: jsonLdDescription } : {}),
@@ -73,13 +78,25 @@ export function ComparePage({
       ],
     },
   };
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      webPage,
+      ...(faq.length
+        ? [{
+            "@type": "FAQPage",
+            mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+          }]
+        : []),
+    ],
+  };
   const headerClass = alwaysShowHeader
     ? "grid grid-cols-3 bg-gray-50 border-b border-gray-200"
     : "hidden sm:grid grid-cols-3 bg-gray-50 border-b border-gray-200";
 
   return (
     <div className="min-h-screen bg-white">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <nav className="border-b border-gray-100 bg-white/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
@@ -97,8 +114,10 @@ export function ComparePage({
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">{`HostFi vs ${name}`}</h1>
           <p className="text-gray-600 text-lg leading-relaxed max-w-2xl">{intro}</p>
           <p className="text-sm text-gray-500 mt-3 max-w-2xl">
-            We make HostFi, so read this with that in mind. {name} details come from its public pages; check its site for
-            current prices and features.
+            Written by the HostFi team. We make HostFi, so read this with that in mind.{" "}
+            {checked
+              ? `${name} details were checked against its own website on ${checked}; check its site for anything newer.`
+              : `${name} details come from its public pages; check its site for current prices and features.`}
           </p>
         </div>
 
@@ -155,6 +174,20 @@ export function ComparePage({
         </div>
 
         {extra}
+
+        {faq.length ? (
+          <div className="mb-12">
+            <h2 className="text-xl font-bold text-gray-900 mb-6">Questions</h2>
+            <div className="space-y-6">
+              {faq.map((f) => (
+                <div key={f.q}>
+                  <h3 className="font-semibold text-gray-900 mb-2">{f.q}</h3>
+                  <p className="text-gray-600 text-sm leading-relaxed">{f.a}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <div className="bg-gray-900 rounded-2xl p-8 text-center">
           <h2 className="text-2xl font-bold text-white mb-3">Ready to try HostFi?</h2>

@@ -3,7 +3,7 @@ import { ComparePage } from "@/components/marketing/compare-page";
 
 export const metadata: Metadata = {
   title: "HostFi vs TurboTenant: STR Expense Tracker vs Tenant Management 2026 | HostFi",
-  description: "Compare HostFi and TurboTenant for rental property management. TurboTenant handles tenant screening and rent collection. HostFi handles AI expense tracking for STR operators.",
+  description: "HostFi vs TurboTenant for Airbnb hosts: landlord software with Schedule E accounting vs short-term rental bookkeeping. Checked against TurboTenant's own site in December 2026.",
   alternates: { canonical: "https://hostfi.ai/compare/turbotenant" },
   openGraph: {
     title: "HostFi vs TurboTenant: STR Expense Tracker vs Tenant Management 2026",
@@ -17,46 +17,47 @@ export default function CompareTurboTenantPage() {
     <ComparePage
       name="TurboTenant"
       slug="turbotenant"
-      jsonLdName="HostFi vs TurboTenant: STR Expense Tracker vs Tenant Management 2026"
+      jsonLdName="HostFi vs TurboTenant for Airbnb hosts (2026)"
+      jsonLdDescription="HostFi vs TurboTenant: landlord software with accounting vs short-term rental bookkeeping. Prices and Schedule E checked against TurboTenant's site on December 21, 2026."
       backLink="all"
-      intro="These tools solve completely different problems. TurboTenant helps landlords find and manage tenants. HostFi helps STR operators track and optimize expenses. Here's the breakdown."
-      summary={{ competitor: " is a tenant management platform for long-term landlords. It handles rental listings, tenant screening, lease signing, rent collection, and basic accounting. Free for landlords (tenants pay screening fees). Great if you have traditional tenants on 12-month leases.", hostfi: " is AI-powered expense management for short-term rental operators. It doesn't do tenant screening (STR hosts don't have tenants in the traditional sense). Instead, it uses AI to parse bills, scan receipts, auto-categorize expenses for Schedule E, detect spending anomalies, and integrate with PMS platforms like Guesty, Hostaway, and Hospitable." }}
+      checked="December 21, 2026"
+      intro="Short answer: TurboTenant is landlord software for finding and managing long-term tenants, with a full accounting add-on that does Schedule E. HostFi is bookkeeping for short-term rentals, with PMS sync, bills read from email and rental arbitrage mapping. Hosts with both kinds of rental can use both."
+      summary={{ competitor: " handles listings, tenant screening, leases and rent collection on a free plan. Paid plans start at $12.42/mo (Essentials) and $16.58/mo (Pro), rising with units, plus a custom Business plan. Its accounting has bank feeds, rules that sort transactions, P&L by unit or property, balance sheet, cash flow and Schedule E reports, and it says it supports short-term rental accounting.", hostfi: " is built for short-term rentals: it syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify, scans receipts, reads bills you forward by email, maps expenses for owners or arbitrage operators, and flags unusual charges. Free for 3 properties; Pro is $15/mo." }}
       features={[
-        { feature: "AI Receipt Scanning", hostfi: true, competitor: false },
-        { feature: "AI Bill Parsing (Email)", hostfi: true, competitor: false },
-        { feature: "Schedule E Auto-Mapping", hostfi: true, competitor: false },
-        { feature: "PMS Integrations", hostfi: "6 platforms", competitor: false },
-        { feature: "Anomaly Detection", hostfi: true, competitor: false },
-        { feature: "Ask AI Assistant", hostfi: true, competitor: false },
-        { feature: "Tenant Screening", hostfi: false, competitor: true },
-        { feature: "Rental Listings", hostfi: false, competitor: true },
-        { feature: "Lease Signing", hostfi: false, competitor: true },
-        { feature: "Rent Collection", hostfi: false, competitor: true },
-        { feature: "Expense Tracking", hostfi: "AI-powered", competitor: "Basic" },
-        { feature: "Per-Property P&L", hostfi: true, competitor: "Basic" },
-        { feature: "Price", hostfi: "Free-$49/mo", competitor: "Free-$12.42/mo" },
-        { feature: "Built For", hostfi: "Short-Term Rentals", competitor: "Long-Term Rentals" },
+        { feature: "Receipt scanning (reads the receipt)", hostfi: true, competitor: "Upload only" },
+        { feature: "Bills read from forwarded email", hostfi: true, competitor: "Not listed" },
+        { feature: "Automatic categorization", hostfi: "AI", competitor: "Rules" },
+        { feature: "Schedule E report", hostfi: true, competitor: true },
+        { feature: "Owner vs arbitrage line mapping", hostfi: true, competitor: "Not listed" },
+        { feature: "STR PMS sync", hostfi: "Guesty, Hostaway, OwnerRez, Hospitable, Lodgify", competitor: false },
+        { feature: "Tenant screening and listings", hostfi: false, competitor: true },
+        { feature: "Lease signing and rent collection", hostfi: false, competitor: true },
+        { feature: "Per-property P&L", hostfi: true, competitor: true },
+        { feature: "Balance sheet and cash flow", hostfi: false, competitor: true },
+        { feature: "Price", hostfi: "Free, $15, $49/mo", competitor: "Free, from $12.42 and $16.58/mo" },
       ]}
       differences={[
-        { title: "Different Problems Entirely", description: "TurboTenant's core is finding tenants: listing properties, screening applicants, signing leases, collecting monthly rent. HostFi's core is tracking expenses: parsing bills with AI, scanning receipts, mapping to tax forms, catching anomalies. If you run STRs, you don't have tenants to screen -- you have expenses to manage." },
-        { title: "Expense Tracking Depth", description: "TurboTenant added basic expense tracking as an add-on feature. It works for logging a few monthly expenses. HostFi is expense tracking as the core product -- AI bill parsing, receipt OCR, automated categorization, anomaly detection, cross-property benchmarking, and natural language queries about your spending." },
-        { title: "Tax Preparation", description: "TurboTenant doesn't map expenses to IRS Schedule E. HostFi auto-maps every expense to the correct line item, supports both property owner and arbitrage operator mappings, and generates tax-ready exports." },
-        { title: "Can You Use Both?", description: "If you have both LTR and STR properties, you could use TurboTenant for your long-term tenants and HostFi for your short-term rental expenses. They solve different problems and don't overlap much." },
+        { title: "Where TurboTenant wins", description: "Free tools for finding and managing tenants (listings, screening, leases, rent collection), plus fuller accounting reports than a bookkeeping app: balance sheet, cash flow, Form 8825 and a tax packet." },
+        { title: "Short-term rental data", description: "We found no STR PMS integrations on TurboTenant's site. HostFi pulls reservations and payouts from your PMS and reads bills you forward by email, so less is entered by hand." },
+        { title: "Rental arbitrage", description: "Both produce Schedule E reports. HostFi also handles leasing a property and subletting it, where rent you pay goes to Line 19 (Other)." },
+        { title: "Using both", description: "If you have long-term tenants and short-term rentals, TurboTenant can run the tenant side and HostFi the short-term rental books." },
       ]}
       chooseCompetitor={[
         "Need to find and screen tenants",
-        "Have long-term rental properties",
         "Want lease signing and rent collection",
-        "Only need basic expense logging",
-        "Don't do short-term rentals",
+        "Mostly have long-term rentals",
+        "Want balance sheet and cash flow reports",
       ]}
       chooseHostfi={[
-        "Run Airbnb, VRBO, or other STR properties",
-        "Want AI-powered expense automation",
-        "Need Schedule E tax prep",
-        "Use a PMS like Guesty, Hostaway, or Hospitable",
-        "Want anomaly detection and smart alerts",
+        "Run Airbnb, Vrbo or other short-term rentals",
+        "Use Guesty, Hostaway, OwnerRez, Hospitable or Lodgify",
+        "Want receipts and emailed bills read for you",
         "Do rental arbitrage",
+      ]}
+      faq={[
+        { q: "Can I use TurboTenant for an Airbnb?", a: "TurboTenant's accounting says it supports short-term rental properties, but we found no STR PMS integrations on its site. HostFi syncs bookings and payouts from Guesty, Hostaway, OwnerRez, Hospitable and Lodgify." },
+        { q: "Does TurboTenant do Schedule E?", a: "Yes. Its accounting aligns expenses to Schedule E categories and makes Schedule E reports." },
+        { q: "How much does TurboTenant cost?", a: "There's a free plan; Essentials starts at $12.42/mo and Pro at $16.58/mo as of December 2026, rising with units." },
       ]}
     />
   );

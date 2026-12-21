@@ -3,7 +3,7 @@ import { ComparePage } from "@/components/marketing/compare-page";
 
 export const metadata: Metadata = {
   title: "HostFi vs Baselane: Best STR Expense Tracker 2026 | HostFi",
-  description: "Compare HostFi and Baselane for rental property expense tracking. Baselane bundles banking with bookkeeping for landlords. HostFi is built for short-term rental operators with AI expense automation.",
+  description: "HostFi vs Baselane for Airbnb and Vrbo hosts: banking, Schedule E, AI categorization and PMS sync, checked against Baselane's own site in December 2026.",
   alternates: { canonical: "https://hostfi.ai/compare/baselane" },
   openGraph: {
     title: "HostFi vs Baselane: Best STR Expense Tracker 2026",
@@ -17,46 +17,51 @@ export default function CompareBaselanePage() {
     <ComparePage
       name="Baselane"
       slug="baselane"
-      jsonLdName="HostFi vs Baselane: Best STR Expense Tracker 2026"
+      jsonLdName="HostFi vs Baselane for Airbnb hosts (2026)"
+      jsonLdDescription="HostFi vs Baselane for short-term rental bookkeeping: banking, Schedule E, AI categorization and PMS sync, checked against Baselane's site on December 21, 2026."
       backLink="all"
-      intro="Baselane bundles banking, bookkeeping, and rent collection for landlords. HostFi focuses on AI-powered expense management for short-term rental operators. Different tools for different businesses."
-      summary={{ competitor: " is a banking-first platform for landlords. It offers integrated checking accounts, debit cards, rent collection, and bookkeeping. It works well if you want your banking and property management in one place with long-term tenants paying monthly rent.", hostfi: " is expense-management-first for STR operators. It uses AI to parse bills and receipts, auto-maps everything to IRS Schedule E, connects to your PMS (Guesty, Hostaway, Hospitable), and catches expense anomalies. It doesn't try to be your bank -- it focuses on being the best at tracking and categorizing your rental expenses." }}
+      checked="December 21, 2026"
+      intro="Short answer: choose Baselane if you want your rental bank account, debit cards and bookkeeping in one place, including next-day Airbnb payouts. Choose HostFi if you want to keep your bank and have your PMS, bills and receipts flow into Schedule E for owners or arbitrage operators."
+      summary={{ competitor: " is banking-first. Its free Core plan includes property bank accounts, debit cards, rent collection, Schedule E reports and an accountant tax package. Smart ($20/mo on an annual plan) adds AI auto-tagging and receipt matching. It markets to Airbnb hosts with next-day payouts from Airbnb, Vrbo and Booking.com.", hostfi: " doesn't try to be your bank. It syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify, reads bills you forward by email, scans receipts, flags unusual charges, and maps expenses for owners or arbitrage operators. Free for 3 properties; Pro is $15/mo." }}
       features={[
-        { feature: "AI Receipt Scanning", hostfi: true, competitor: false },
-        { feature: "AI Bill Parsing (Email)", hostfi: true, competitor: false },
-        { feature: "Schedule E Auto-Mapping", hostfi: true, competitor: "Basic" },
-        { feature: "Owner vs Arbitrage Support", hostfi: true, competitor: false },
-        { feature: "PMS Integrations", hostfi: "6 platforms", competitor: false },
-        { feature: "Anomaly Detection", hostfi: true, competitor: false },
-        { feature: "Ask AI Assistant", hostfi: true, competitor: false },
-        { feature: "Integrated Banking", hostfi: false, competitor: true },
-        { feature: "Rent Collection", hostfi: false, competitor: true },
-        { feature: "Debit Cards", hostfi: false, competitor: true },
-        { feature: "Bank Sync (Plaid)", hostfi: true, competitor: "Native banking" },
-        { feature: "Per-Property P&L", hostfi: true, competitor: true },
-        { feature: "Price", hostfi: "Free-$49/mo", competitor: "Free" },
-        { feature: "Built For", hostfi: "Short-Term Rentals", competitor: "Long-Term Rentals" },
+        { feature: "Receipt scanning (reads the receipt)", hostfi: true, competitor: "Upload and matching" },
+        { feature: "Automatic categorization", hostfi: true, competitor: "Smart plan" },
+        { feature: "Bills read from forwarded email", hostfi: true, competitor: "Not listed" },
+        { feature: "Schedule E report", hostfi: true, competitor: true },
+        { feature: "Owner vs arbitrage line mapping", hostfi: true, competitor: "Not listed" },
+        { feature: "STR PMS sync", hostfi: "Guesty, Hostaway, OwnerRez, Hospitable, Lodgify", competitor: false },
+        { feature: "Unusual-charge alerts", hostfi: true, competitor: "Not listed" },
+        { feature: "Built-in bank accounts and debit cards", hostfi: false, competitor: true },
+        { feature: "Next-day Airbnb, Vrbo, Booking.com payouts", hostfi: false, competitor: true },
+        { feature: "Rent collection", hostfi: false, competitor: true },
+        { feature: "Link your existing bank", hostfi: true, competitor: true },
+        { feature: "Per-property P&L", hostfi: true, competitor: true },
+        { feature: "Price", hostfi: "Free, $15, $49/mo", competitor: "Free, $20/mo (annual)" },
       ]}
       differences={[
-        { title: "Banking vs Expense Management", description: "Baselane wants to be your bank. HostFi wants to be your expense brain. Baselane offers checking accounts, debit cards, and wire transfers. HostFi uses AI to parse your bills, scan your receipts, and auto-categorize everything. Different philosophies -- Baselane centralizes money flow, HostFi automates expense intelligence." },
-        { title: "STR Complexity", description: "Baselane's bookkeeping works great for one tenant paying $2,000/month. But STR operators deal with 20+ guests per month, cleaning fees after every stay, platform commissions, seasonal pricing swings, and supply restocking. HostFi is built for that transaction volume and complexity." },
-        { title: "Tax Prep", description: "Baselane offers basic categorization. HostFi maps every expense to the exact IRS Schedule E line item, with separate mappings for property owners and arbitrage operators. At tax time, you get an export that's ready for your CPA." },
-        { title: "PMS Integration", description: "Baselane doesn't connect to property management systems. HostFi integrates with Guesty, Hostaway, OwnerRez, Hospitable, and Lodgify to sync properties, reservations, and revenue automatically." },
+        { title: "Where Baselane wins", description: "If you're happy to move your rental money to Baselane, bookkeeping starts from the bank itself: listing-specific accounts, debit cards and next-day Airbnb payouts. Its free plan already includes Schedule E reports." },
+        { title: "Keeping your own bank", description: "HostFi works with the bank you already use through Plaid, and adds the short-term rental side: reservations and payouts from your PMS, bills read from email, and receipts scanned into the right property." },
+        { title: "Owners and arbitrage operators", description: "HostFi maps expenses to Schedule E differently when you lease the property and sublet it, so rent you pay goes to Line 19 (Other). We didn't find owner vs operator mapping on Baselane's site." },
+        { title: "PMS sync", description: "We found no property management system integrations on Baselane's site; it lists QuickBooks and Xero. HostFi syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify on its Pro plan." },
       ]}
       chooseCompetitor={[
-        "Want banking and bookkeeping in one platform",
-        "Have long-term rental tenants paying monthly",
-        "Need rent collection and payment tracking",
-        "Want a free integrated debit card",
-        "Don't need AI-powered expense categorization",
+        "Want rental banking and bookkeeping in one account",
+        "Want next-day Airbnb or Vrbo payouts",
+        "Collect rent from long-term tenants",
+        "Want Schedule E reports on a free plan",
+        "Use QuickBooks or Xero",
       ]}
       chooseHostfi={[
-        "Run Airbnb, VRBO, or other STR properties",
-        "Want AI to handle receipt and bill processing",
-        "Need expenses auto-mapped to Schedule E",
-        "Use a PMS like Guesty, Hostaway, or Hospitable",
-        "Want anomaly detection and smart expense alerts",
+        "Want to keep your current bank",
+        "Use Guesty, Hostaway, OwnerRez, Hospitable or Lodgify",
+        "Want bills read from forwarded emails",
         "Do rental arbitrage",
+        "Want alerts when a bill looks unusual",
+      ]}
+      faq={[
+        { q: "Is Baselane good for Airbnb hosts?", a: "Yes, if you want to bank with it: Baselane offers listing-specific accounts and next-day payouts from Airbnb, Vrbo and Booking.com. It doesn't sync with STR property management systems." },
+        { q: "Is Baselane free?", a: "Baselane's Core plan is free and includes Schedule E reports. Smart, with AI auto-tagging, is $20/mo on an annual plan." },
+        { q: "Does Baselane integrate with Guesty or Hostaway?", a: "We found no PMS integrations on Baselane's site as of December 2026. HostFi syncs with Guesty, Hostaway, OwnerRez, Hospitable and Lodgify." },
       ]}
     />
   );
