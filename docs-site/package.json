@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "next build --webpack",
-    "postbuild": "pagefind --site .next/server/app --output-path public/_pagefind",
+    "postbuild": "node scripts/build-search.mjs",
     "dev": "next",
     "start": "next start"
   },
