@@ -20,6 +20,48 @@ export interface ParseOptions {
 export const SKIP_CATEGORY_INSTRUCTION =
   '\n\nDo not categorize. Set "category_suggestion" to "other" and ignore the category rules above.';
 
+/** Image types Claude can read. */
+export const READABLE_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
+/** The message block for an uploaded file: PDFs go as documents, photos as images. */
+export function fileBlock(base64: string, contentType: string) {
+  let mediaType = contentType.split(";")[0].trim().toLowerCase();
+  if (mediaType === "image/jpg") mediaType = "image/jpeg";
+  if (mediaType !== "application/pdf" && !READABLE_IMAGE_TYPES.includes(mediaType)) {
+    throw new Error("This file type can't be read. Use a JPG, PNG, WebP or PDF.");
+  }
+  return {
+    type: mediaType === "application/pdf" ? "document" : "image",
+    source: { type: "base64", media_type: mediaType, data: base64 },
+  };
+}
+
+const TIMEOUT_MS = 60_000;
+
+/** POST to Claude, trying once more if the service is busy or the connection drops. */
+async function postMessage(apiKey: string, body: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const lastTry = attempt > 0;
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (lastTry || (response.status !== 429 && response.status < 500)) return response;
+    } catch (error) {
+      // A second minute-long wait would outlast the caller, so a timeout isn't retried.
+      if (lastTry || (error instanceof Error && error.name === "TimeoutError")) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+
 /**
  * Send one user message to Claude (Haiku) and return the first JSON object
  * found in the text reply. Shared by the bill and receipt parsers.
@@ -32,34 +74,24 @@ export async function callClaudeForJson(opts: {
   /** Who the call is for and why, for the AI usage log. */
   usage: AiUsageContext;
 }): Promise<ModelJson> {
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": opts.apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: HAIKU_MODEL,
-      max_tokens: opts.maxTokens,
-      ...replyControls(HAIKU_MODEL),
-      system: opts.system,
-      messages: [
-        {
-          role: "user",
-          content: opts.content,
-        },
-      ],
-    }),
-  });
+  const response = await postMessage(opts.apiKey, JSON.stringify({
+    model: HAIKU_MODEL,
+    max_tokens: opts.maxTokens,
+    ...replyControls(HAIKU_MODEL),
+    system: opts.system,
+    messages: [{ role: "user", content: opts.content }],
+  }));
 
   if (!response.ok) {
     const err = await response.text();
-    throw new Error(`Anthropic API error: ${response.status} - ${err}`);
+    console.error(`Claude request failed (${response.status}):`, err.slice(0, 500));
+    throw new Error("The document reader is unavailable right now. Please try again.");
   }
 
   const data = await response.json();
   await recordAiUsage(opts.usage, HAIKU_MODEL, data?.usage);
+  if (data?.stop_reason === "refusal") throw new Error("The document reader declined this file.");
+  if (data?.stop_reason === "max_tokens") throw new Error("This document is too long to read in one go.");
   const text = anthropicText(data);
 
   const jsonMatch = text.match(/\{[\s\S]*\}/);

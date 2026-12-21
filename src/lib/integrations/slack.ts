@@ -96,19 +96,18 @@ export async function sendSlackMessage(
 async function downloadSlackFile(
   botToken: string,
   fileUrl: string
-): Promise<{ buffer: Buffer; mimeType: string }> {
+): Promise<Buffer> {
   const res = await fetch(fileUrl, {
     headers: { Authorization: `Bearer ${botToken}` },
   });
 
   if (!res.ok) throw new Error('Failed to download Slack file');
 
-  const mimeType = res.headers.get('content-type') || 'application/octet-stream';
-  const arrayBuffer = await res.arrayBuffer();
-  return {
-    buffer: Buffer.from(arrayBuffer),
-    mimeType,
-  };
+  // Slack answers with its sign-in page, not an error, when the app may not read the file.
+  if (res.headers.get('content-type')?.includes('text/html')) {
+    throw new Error('Slack did not share the file. Reconnect Slack in HostFi and try again.');
+  }
+  return Buffer.from(await res.arrayBuffer());
 }
 
 /**
@@ -155,11 +154,11 @@ export async function handleSlackFileUpload(
 
   try {
     // Download the file
-    const { buffer, mimeType } = await downloadSlackFile(botToken, file.url_private);
+    const buffer = await downloadSlackFile(botToken, file.url_private);
     const base64 = buffer.toString('base64');
 
     // Parse with our existing receipt parser
-    const parsed = await parseReceipt(base64, mimeType, { userId });
+    const parsed = await parseReceipt(base64, file.mimetype, { userId });
 
     // Remove eyes, add checkmark
     await removeSlackReaction(botToken, channel_id, ts, 'eyes');

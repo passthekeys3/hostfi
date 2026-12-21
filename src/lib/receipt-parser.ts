@@ -1,6 +1,7 @@
 import type { ExpenseCategory } from "@/lib/expense-categories";
 import {
   callClaudeForJson,
+  fileBlock,
   jsonCategory,
   jsonDate,
   jsonNumber,
@@ -80,17 +81,10 @@ export async function parseReceipt(
   const parsed = await callClaudeForJson({
     apiKey,
     system: categorize ? RECEIPT_SYSTEM_PROMPT : RECEIPT_SYSTEM_PROMPT + SKIP_CATEGORY_INSTRUCTION,
-    maxTokens: 2048,
+    maxTokens: 4096,
     usage: { userId: options.userId ?? null, feature: "receipt_scan" },
     content: [
-      {
-        type: "image",
-        source: {
-          type: "base64",
-          media_type: mimeType,
-          data: imageBase64,
-        },
-      },
+      fileBlock(imageBase64, mimeType),
       {
         type: "text",
         text: "Parse this receipt and extract all data. Return only JSON.",
