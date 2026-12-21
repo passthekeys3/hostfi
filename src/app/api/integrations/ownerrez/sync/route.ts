@@ -17,6 +17,7 @@ import {
   type OwnerRezProperty,
   type OwnerRezBooking,
 } from '@/lib/integrations/ownerrez';
+import { isCancelledStatus, loadPropertyMap, saveBookings, type BookingSyncResult, type SyncedBooking } from '@/lib/integrations/booking-sync';
 
 export async function POST(request: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
         skipped: number;
         properties?: { id: string; name: string; address?: string }[];
       };
-      reservations?: { imported: number; skipped: number; total: number; skipReasons?: Record<string, number> };
+      reservations?: Partial<BookingSyncResult>;
       limitReached?: boolean;
     } = {};
 
@@ -126,23 +127,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (syncType === 'reservations' || syncType === 'all') {
-      const { data: props } = await supabase.from('properties').select('id, ownerrez_property_id').eq('user_id', session.userId).not('ownerrez_property_id', 'is', null);
-      const propertyMap = new Map((props || []).map(p => [p.ownerrez_property_id, p.id]));
+      const propertyMap = await loadPropertyMap(supabase, session.userId, 'ownerrez_property_id');
+      const selected = selectedPropertyIds ? new Set<string>(selectedPropertyIds) : null;
 
-      // If selectedPropertyIds provided, only sync reservations for selected properties
-      const relevantPropertyIds = selectedPropertyIds
-        ? new Set(selectedPropertyIds)
-        : null;
-
-      if (propertyMap.size > 0) {
-        // Force mode: delete all existing OwnerRez revenue and re-import fresh
-        if (force) {
-          await supabase.from('revenue').delete().eq('user_id', session.userId).not('ownerrez_booking_id', 'is', null);
-        }
-
-        const { data: existing } = await supabase.from('revenue').select('ownerrez_booking_id').eq('user_id', session.userId).not('ownerrez_booking_id', 'is', null);
-        const existingIds = new Set((existing || []).map(r => r.ownerrez_booking_id));
-
+      if (propertyMap.size === 0) {
+        results.reservations = { imported: 0, skipped: 0, total: 0 };
+      } else {
         let allBookings: OwnerRezBooking[] = [];
         let page = 1;
         const pageSize = 50;
@@ -154,26 +144,17 @@ export async function POST(request: NextRequest) {
           page++;
         }
 
-        let imported = 0, skipped = 0;
-        const skipReasons: Record<string, number> = {};
-        for (const booking of allBookings) {
-          if (booking.is_block) { skipped++; skipReasons['is_block'] = (skipReasons['is_block'] || 0) + 1; continue; }
-          if (existingIds.has(String(booking.id))) { skipped++; skipReasons['already_exists'] = (skipReasons['already_exists'] || 0) + 1; continue; }
-          if (relevantPropertyIds && !relevantPropertyIds.has(String(booking.property_id))) { skipped++; skipReasons['not_selected'] = (skipReasons['not_selected'] || 0) + 1; continue; }
-          const propertyId = propertyMap.get(String(booking.property_id));
-          if (!propertyId) {
-            skipped++;
-            skipReasons['no_matching_property'] = (skipReasons['no_matching_property'] || 0) + 1;
-            continue;
-          }
-          const mapped = mapBookingToRevenue(booking, propertyId);
-          const { error } = await supabase.from('revenue').insert({ user_id: session.userId, ...mapped });
-          if (!error) { imported++; }
-          else { skipped++; skipReasons['db_error'] = (skipReasons['db_error'] || 0) + 1; console.error('Booking insert error:', error.message, 'Data:', JSON.stringify(mapped)); }
-        }
-        results.reservations = { imported, skipped, total: allBookings.length, skipReasons } as typeof results.reservations;
-      } else {
-        results.reservations = { imported: 0, skipped: 0, total: 0 };
+        const toBooking = (booking: OwnerRezBooking): SyncedBooking => {
+          const id = String(booking.id);
+          if (booking.is_block) return { id, state: 'skip', reason: 'is_block' };
+          const listingId = String(booking.property_id ?? '');
+          const propertyId = propertyMap.get(listingId);
+          if (selected && !selected.has(listingId)) return { id, state: 'skip', reason: 'not_selected' };
+          if (isCancelledStatus(booking.status)) return { id, state: 'cancelled' };
+          if (!propertyId) return { id, state: 'skip', reason: 'no_matching_property' };
+          return { id, state: 'active', row: mapBookingToRevenue(booking, propertyId) };
+        };
+        results.reservations = await saveBookings(supabase, session.userId, 'ownerrez_booking_id', allBookings.map(toBooking), { overwrite: force });
       }
     }
 

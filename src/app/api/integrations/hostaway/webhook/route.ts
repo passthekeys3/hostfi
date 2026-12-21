@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import { resolveWebhookTargets } from '@/lib/integrations/webhook-targets';
 import { readCredentials } from '@/lib/crypto';
 import { createHmac } from 'crypto';
 import {
   mapListingToProperty,
   mapReservationToRevenue,
+  HOSTAWAY_CONFIRMED,
   type HostawayListing,
   type HostawayReservation,
 } from '@/lib/integrations/hostaway';
@@ -107,7 +109,7 @@ export async function POST(request: NextRequest) {
         const reservation = data as unknown as HostawayReservation;
         const hostawayReservationId = String(reservation.id);
 
-        if (event === 'reservation_created' || event === 'reservation_updated') {
+        if ((event === 'reservation_created' || event === 'reservation_updated') && !isCancelledStatus(reservation.status)) {
           // Find matching HostFi property by hostaway_listing_id
           const { data: prop } = await supabase
             .from('properties')
@@ -144,8 +146,8 @@ export async function POST(request: NextRequest) {
                 confirmation_code: mapped.confirmation_code,
               })
               .eq('id', existing.id);
-          } else {
-            // Create new revenue entry
+          } else if (HOSTAWAY_CONFIRMED.includes(reservation.status)) {
+            // Create new revenue entry (an inquiry or request isn't income yet)
             const { error } = await supabase
               .from('revenue')
               .insert({ user_id: hostfiUserId, ...mapped });
@@ -153,7 +155,7 @@ export async function POST(request: NextRequest) {
               console.error(`Hostaway webhook: failed to create reservation ${hostawayReservationId}:`, error.message);
             }
           }
-        } else if (event === 'reservation_cancelled') {
+        } else if (event === 'reservation_cancelled' || isCancelledStatus(reservation.status)) {
           // Remove the revenue entry
           await supabase
             .from('revenue')

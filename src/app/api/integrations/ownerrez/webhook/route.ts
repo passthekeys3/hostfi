@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import { resolveWebhookTargets } from '@/lib/integrations/webhook-targets';
 import crypto from 'crypto';
 import {
@@ -113,7 +114,9 @@ export async function POST(request: NextRequest) {
         const booking = entity as unknown as OwnerRezBooking;
         const orBookingId = String(entity_id);
 
-        if (action === 'entity_create' || action === 'entity_update') {
+        if (booking.is_block) continue; // Dates the owner blocked off, not a stay
+
+        if ((action === 'entity_create' || action === 'entity_update') && !isCancelledStatus(booking.status)) {
           // Find matching HostFi property
           const { data: prop } = await supabase
             .from('properties')
@@ -157,7 +160,7 @@ export async function POST(request: NextRequest) {
               console.error(`OwnerRez webhook: failed to create booking ${orBookingId}:`, error.message);
             }
           }
-        } else if (action === 'entity_delete') {
+        } else if (action === 'entity_delete' || isCancelledStatus(booking.status)) {
           // Remove the revenue entry
           await supabase
             .from('revenue')

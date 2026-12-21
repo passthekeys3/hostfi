@@ -24,6 +24,7 @@ import {
   type HospitableConnectListing,
   type HospitableConnectReservation,
 } from '@/lib/integrations/hospitable-connect';
+import { isCancelledStatus, loadPropertyMap, saveBookings, type BookingSyncResult, type SyncedBooking } from '@/lib/integrations/booking-sync';
 
 export async function POST(request: NextRequest) {
   try {
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
         skipped: number;
         properties?: { id: string; name: string; address?: string }[];
       };
-      reservations?: { imported: number; skipped: number; total: number; skipReasons?: Record<string, number> };
+      reservations?: Partial<BookingSyncResult>;
       expenses?: { imported: number };
       limitReached?: boolean;
       channels?: { platform: string; name?: string | null }[];
@@ -184,114 +185,38 @@ export async function POST(request: NextRequest) {
     }
 
     if (syncType === 'reservations' || syncType === 'all') {
-      // Get properties with Hospitable Connect listing IDs
-      const { data: props } = await supabase
-        .from('properties')
-        .select('id, hospitable_connect_listing_id')
-        .eq('user_id', userId)
-        .not('hospitable_connect_listing_id', 'is', null);
+      const propertyMap = await loadPropertyMap(supabase, userId, 'hospitable_connect_listing_id');
+      const selected = selectedListingIds ? new Set<string>(selectedListingIds) : null;
 
-      // Map listing_id → property_id
-      const propertyMap = new Map(
-        (props || []).map(p => [p.hospitable_connect_listing_id, p.id])
-      );
-
-      // Filter to selected properties if provided
-      const relevantListingIds = selectedListingIds
-        ? new Set(selectedListingIds)
-        : null;
-
-      if (propertyMap.size > 0) {
-        // Force mode: delete all existing Hospitable Connect revenue and re-import
-        if (force) {
-          await supabase
-            .from('revenue')
-            .delete()
-            .eq('user_id', userId)
-            .not('hospitable_connect_reservation_id', 'is', null);
-          
-          // Also delete related expenses (cleaning fees, taxes)
-          // Note: We can't easily identify which expenses came from which sync
-          // For now, we just re-import and skip duplicates
-        }
-
-        // Get existing reservation IDs to skip duplicates
-        const { data: existing } = await supabase
-          .from('revenue')
-          .select('hospitable_connect_reservation_id')
-          .eq('user_id', userId)
-          .not('hospitable_connect_reservation_id', 'is', null);
-
-        const existingIds = new Set(
-          (existing || []).map(r => r.hospitable_connect_reservation_id)
-        );
-
-        // Fetch all reservations for this customer
-        const allReservations: HospitableConnectReservation[] = await fetchReservations(customerId);
-
-        let imported = 0;
-        let skipped = 0;
-        let expenseImported = 0;
-        const skipReasons: Record<string, number> = {};
-
-        for (const reservation of allReservations) {
-          // Skip if already exists
-          if (existingIds.has(reservation.id)) {
-            skipped++;
-            skipReasons['already_exists'] = (skipReasons['already_exists'] || 0) + 1;
-            continue;
-          }
-
-          // Get listing ID from reservation
-          const listingId = reservation.listing_id || reservation.listing?.id;
-
-          // Skip if listing not selected
-          if (relevantListingIds && listingId && !relevantListingIds.has(listingId)) {
-            skipped++;
-            skipReasons['not_selected'] = (skipReasons['not_selected'] || 0) + 1;
-            continue;
-          }
-
-          // Find matching HostFi property
-          const propertyId = listingId ? propertyMap.get(listingId) : null;
-          if (!propertyId) {
-            skipped++;
-            skipReasons['no_matching_property'] = (skipReasons['no_matching_property'] || 0) + 1;
-            continue;
-          }
-
-          const mapped = mapReservationToRevenue(reservation, propertyId);
-          const { error } = await supabase
-            .from('revenue')
-            .insert({ user_id: userId, ...mapped });
-
-          if (!error) {
-            imported++;
-
-            // Extract expenses (cleaning fees, taxes) from the reservation
-            const expenses = extractExpenses(reservation, propertyId);
-            for (const expense of expenses) {
-              const { error: expErr } = await supabase
-                .from('expenses')
-                .insert({ user_id: userId, ...expense });
-              
-              if (!expErr) {
-                expenseImported++;
-              } else {
-                console.warn('Hospitable Connect expense insert error:', expErr.message);
-              }
-            }
-          } else {
-            skipped++;
-            skipReasons['db_error'] = (skipReasons['db_error'] || 0) + 1;
-            console.error('Hospitable Connect reservation insert error:', error.message);
-          }
-        }
-
-        results.reservations = { imported, skipped, total: allReservations.length, skipReasons };
-        results.expenses = { imported: expenseImported };
-      } else {
+      if (propertyMap.size === 0) {
         results.reservations = { imported: 0, skipped: 0, total: 0 };
+      } else {
+        const allReservations: HospitableConnectReservation[] = await fetchReservations(customerId);
+        let expenseImported = 0;
+
+        const toBooking = (reservation: HospitableConnectReservation): SyncedBooking => {
+          const id = String(reservation.id);
+          const listingId = String((reservation.listing_id || reservation.listing?.id) ?? '');
+          const propertyId = propertyMap.get(listingId);
+          if (selected && !selected.has(listingId)) return { id, state: 'skip', reason: 'not_selected' };
+          if (isCancelledStatus(reservation.status)) return { id, state: 'cancelled' };
+          if (!propertyId) return { id, state: 'skip', reason: 'no_matching_property' };
+          return {
+            id,
+            state: 'active',
+            row: mapReservationToRevenue(reservation, propertyId),
+            // A newly imported stay brings its host-side taxes as expenses
+            onImported: async () => {
+              for (const expense of extractExpenses(reservation, propertyId)) {
+                const { error } = await supabase.from('expenses').insert({ user_id: userId, ...expense });
+                if (error) console.warn('Hospitable Connect expense insert error:', error.message);
+                else expenseImported++;
+              }
+            },
+          };
+        };
+        results.reservations = await saveBookings(supabase, userId, 'hospitable_connect_reservation_id', allReservations.map(toBooking), { overwrite: force });
+        results.expenses = { imported: expenseImported };
       }
     }
 

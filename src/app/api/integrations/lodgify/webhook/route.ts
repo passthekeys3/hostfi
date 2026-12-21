@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import {
   mapPropertyToHostFi,
   mapReservationToRevenue,
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
         const reservation = data as unknown as LodgifyReservation;
         const lodgifyReservationId = String(reservation.id);
 
-        if (event.includes('created') || event.includes('updated')) {
+        if ((event.includes('created') || event.includes('updated')) && !isCancelledStatus(reservation.status)) {
           const { data: prop } = await supabase
             .from('properties')
             .select('id')
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
           } else {
             await supabase.from('revenue').insert({ user_id: hostfiUserId, ...mapped });
           }
-        } else if (event.includes('cancelled')) {
+        } else if (event.includes('cancelled') || isCancelledStatus(reservation.status)) {
           await supabase.from('revenue').delete()
             .eq('user_id', hostfiUserId)
             .eq('lodgify_reservation_id', lodgifyReservationId);

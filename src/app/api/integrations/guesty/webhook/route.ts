@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/integrations/pms-route-helpers';
+import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import { resolveWebhookTargets } from '@/lib/integrations/webhook-targets';
 import { createHmac } from 'crypto';
 import {
   mapListingToProperty,
   mapReservationToRevenue,
+  GUESTY_CONFIRMED,
   type GuestyListing,
   type GuestyReservation,
 } from '@/lib/integrations/guesty';
@@ -106,7 +108,7 @@ export async function POST(request: NextRequest) {
         const reservation = data as unknown as GuestyReservation;
         const guestyReservationId = reservation._id;
 
-        if (event === 'reservation.new' || event === 'reservation.updated') {
+        if ((event === 'reservation.new' || event === 'reservation.updated') && !isCancelledStatus(reservation.status)) {
           // Find matching HostFi property by guesty_listing_id
           const { data: prop } = await supabase
             .from('properties')
@@ -143,8 +145,8 @@ export async function POST(request: NextRequest) {
                 confirmation_code: mapped.confirmation_code,
               })
               .eq('id', existing.id);
-          } else {
-            // Create new revenue entry
+          } else if (GUESTY_CONFIRMED.includes(reservation.status)) {
+            // Create new revenue entry (an inquiry or request isn't income yet)
             const { error } = await supabase
               .from('revenue')
               .insert({ user_id: hostfiUserId, ...mapped });
@@ -152,7 +154,7 @@ export async function POST(request: NextRequest) {
               console.error(`Guesty webhook: failed to create reservation ${guestyReservationId}:`, error.message);
             }
           }
-        } else if (event === 'reservation.cancelled') {
+        } else if (event === 'reservation.cancelled' || isCancelledStatus(reservation.status)) {
           // Remove the revenue entry
           await supabase
             .from('revenue')
