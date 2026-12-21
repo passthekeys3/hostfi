@@ -21,7 +21,7 @@ import {
   type HospitableProperty,
   type HospitableReservation,
 } from '@/lib/integrations/hospitable';
-import { encryptCredentials } from '@/lib/crypto';
+import { tokenColumns } from '@/lib/crypto';
 
 export async function POST(request: NextRequest) {
   let syncUserId: string | null = null;
@@ -50,20 +50,12 @@ export async function POST(request: NextRequest) {
 
     // If token was refreshed, save the new credentials
     if (tokenResult.refreshed) {
-      await supabase
+      const { error: saveError } = await supabase
         .from('integration_connections')
-        .update({
-          credentials: process.env.CREDENTIALS_ENCRYPTION_KEY
-            ? encryptCredentials(credentials as unknown as Record<string, unknown>)
-            : credentials,
-          access_token: credentials.access_token,
-          metadata: {
-            oauth: true,
-            token_expires_at: credentials.token_expires_at,
-          },
-        })
+        .update(tokenColumns({ ...credentials }))
         .eq('user_id', userId)
         .eq('provider', 'hospitable');
+      if (saveError) console.error('Failed to save refreshed Hospitable token:', saveError.message);
     }
 
     // Warn if refresh token is nearing 90-day expiry
