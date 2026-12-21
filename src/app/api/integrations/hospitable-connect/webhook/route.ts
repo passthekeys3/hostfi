@@ -122,7 +122,7 @@ async function findConnectedUser(
     .select('user_id')
     .eq('provider', 'hospitable_connect')
     .eq('active', true)
-    .filter('metadata->>customer_id', 'eq', String(customerId))
+    .filter('metadata->>hospitable_connect_customer_id', 'eq', String(customerId))
     .single();
 
   if (!connection) {
@@ -354,7 +354,7 @@ async function handleConnectionEvent(
       status: isDeactivated ? 'disconnected' : 'connected',
     })
     .eq('provider', 'hospitable_connect')
-    .filter('metadata->>customer_id', 'eq', String(customerId));
+    .filter('metadata->>hospitable_connect_customer_id', 'eq', String(customerId));
 
   console.info(`Hospitable Connect: customer ${customerId} ${isDeactivated ? 'disconnected' : 'connected'}`);
 }
