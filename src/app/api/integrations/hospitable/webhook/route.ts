@@ -282,6 +282,7 @@ export async function POST(request: NextRequest) {
             .update({
               amount: mapped.amount,
               platform_fee: mapped.platform_fee,
+              payout_amount: mapped.payout_amount,
               check_in: mapped.check_in,
               check_out: mapped.check_out,
               date: mapped.date,

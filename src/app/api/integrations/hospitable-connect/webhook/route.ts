@@ -293,6 +293,7 @@ async function handleReservationEvent(
     if (hasPayout) {
       update.amount = mapped.amount;
       update.platform_fee = mapped.platform_fee;
+      update.payout_amount = mapped.payout_amount;
     }
     if (hasDates) {
       update.check_in = mapped.check_in;

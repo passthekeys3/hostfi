@@ -6,6 +6,18 @@ export function isCancelledStatus(status: unknown): boolean {
   return typeof status === 'string' && /cancel|declin|denied|expired|not[ _-]?accepted/i.test(status);
 }
 
+/**
+ * Revenue amounts for a provider that reports what the host is paid, with the platform's fee
+ * already taken out. HostFi stores the booking before the fee in `amount`, so add the fee back;
+ * saving the payout there made reports take the fee out twice. Some providers send fees as negatives.
+ */
+export function amountsFromPayout(payout: number, fee: number) {
+  const platform_fee = Math.abs(fee);
+  // No payout means the provider sent no figures, not that the booking was worth its fee.
+  const amount = payout ? Math.round((payout + platform_fee) * 100) / 100 : 0;
+  return { amount, platform_fee, payout_amount: payout };
+}
+
 type RevenueRow = {
   property_id: string;
   amount: number;
@@ -30,7 +42,7 @@ export interface BookingSyncResult {
 
 /** Fields a sync refreshes on a booking it already imported. Notes, property and payout date stay the host's. */
 const REFRESHED = [
-  'amount', 'platform_fee', 'platform', 'date', 'check_in', 'check_out', 'nights', 'guest_name', 'description', 'confirmation_code',
+  'amount', 'platform_fee', 'payout_amount', 'platform', 'date', 'check_in', 'check_out', 'nights', 'guest_name', 'description', 'confirmation_code',
 ];
 
 /**
@@ -102,7 +114,7 @@ export async function saveBookings(
 
     const update = Object.fromEntries(REFRESHED.filter(f => row[f] !== undefined).map(f => [f, row[f]]));
     // A missing amount is a gap in the provider's answer, not a free stay.
-    if (row.amount === 0) { delete update.amount; delete update.platform_fee; }
+    if (row.amount === 0) { delete update.amount; delete update.platform_fee; delete update.payout_amount; }
     const { error } = await supabase.from('revenue').update(update).eq('id', current.id).eq('user_id', userId);
     if (error) failed('update', booking.id, error.message);
     else result.updated++;

@@ -202,8 +202,9 @@ describe('hospitable-connect webhook: reservation events', () => {
       property_id: 'p1',
       platform: 'airbnb',
       source: 'api_sync',
-      amount: 450,
+      amount: 463.5,
       platform_fee: 13.5,
+      payout_amount: 450,
       check_in: '2026-12-20',
       check_out: '2026-12-23',
       nights: 3,
@@ -222,7 +223,7 @@ describe('hospitable-connect webhook: reservation events', () => {
     const [update] = writes(state, 'revenue');
     expect(update.op).toBe('update');
     expect(update.filters).toEqual([['id', 'rev1']]);
-    expect(update.row).toMatchObject({ amount: 450, check_in: '2026-12-20', guest_name: 'Ana Diaz' });
+    expect(update.row).toMatchObject({ amount: 463.5, payout_amount: 450, check_in: '2026-12-20', guest_name: 'Ana Diaz' });
   });
 
   it('never zeroes the amount when an update has no financials', async () => {
@@ -231,6 +232,7 @@ describe('hospitable-connect webhook: reservation events', () => {
     await send('reservation.updated', { id: 'R1', listing_id: 'L1', arrival_date: '2026-12-21', departure_date: '2026-12-23' });
     const [update] = writes(state, 'revenue');
     expect(update.row).not.toHaveProperty('amount');
+    expect(update.row).not.toHaveProperty('payout_amount');
     expect(update.row).toMatchObject({ check_in: '2026-12-21' });
   });
 
