@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isCancelledStatus, saveBookings, type SyncedBooking } from '../integrations/booking-sync';
+import { amountsFromPayout, isCancelledStatus, saveBookings, type SyncedBooking } from '../integrations/booking-sync';
+import { mapReservationToRevenue as mapHospitable, type HospitableReservation } from '../integrations/hospitable';
+import { netPayout } from '../profit';
 
 type Row = Record<string, unknown>;
 let rows: Row[];
@@ -43,6 +45,21 @@ const save = (bookings: SyncedBooking[], o = {}) => saveBookings(db, 'u', 'booki
 
 beforeEach(() => { rows = []; readError = null; vi.spyOn(console, 'error').mockImplementation(() => {}); });
 
+describe('bookings from a provider that reports the payout', () => {
+  it('takes the host fee out once', () => {
+    const row = mapHospitable({
+      id: 'r', platform: 'airbnb', arrival_date: '2026-01-21', departure_date: '2026-01-23',
+      financials: { host: { revenue: { amount: 57460 }, host_fees: [{ amount: -10540, label: 'Host Service Fee' }] } },
+    } as unknown as HospitableReservation, 'p');
+    expect(row).toMatchObject({ amount: 680, platform_fee: 105.4, payout_amount: 574.6 });
+    expect(netPayout(row)).toBe(574.6);
+  });
+
+  it('never turns a missing payout into the fee', () => {
+    expect(amountsFromPayout(0, 20).amount).toBe(0);
+  });
+});
+
 describe('saveBookings', () => {
   it('adds new bookings once', async () => {
     expect(await save([booking('1'), booking('1')])).toMatchObject({ imported: 1, skipped: 1 });
@@ -65,9 +82,10 @@ describe('saveBookings', () => {
   });
 
   it('fills in an amount that was missing, and never replaces one with zero', async () => {
-    rows = [stored('1', { amount: 0 }), stored('2')];
-    await save([booking('1'), booking('2', { amount: 0, check_out: '2026-07-09' })]);
+    rows = [stored('1', { amount: 0 }), stored('2', { payout_amount: 485 })];
+    await save([booking('1', { payout_amount: 485 }), booking('2', { amount: 0, payout_amount: 0, check_out: '2026-07-09' })]);
     expect(rows.map(r => r.amount)).toEqual([500, 500]);
+    expect(rows.map(r => r.payout_amount)).toEqual([485, 485]);
   });
 
   it('removes cancelled bookings, and leaves ones the provider did not mention', async () => {

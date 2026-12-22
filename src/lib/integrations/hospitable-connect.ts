@@ -9,6 +9,8 @@
  * Amounts are in CENTS — divide by 100 for dollars.
  */
 
+import { amountsFromPayout } from './booking-sync';
+
 const HOSPITABLE_CONNECT_BASE = 'https://connect.hospitable.com/api/v1';
 
 export interface HospitableConnectCustomer {
@@ -418,7 +420,7 @@ export function mapListingToProperty(listing: HospitableConnectListing) {
 
 /**
  * Map Hospitable Connect reservation to HostFi revenue schema
- * Uses host.payout.amount for revenue (in cents, ÷100)
+ * Uses host.payout.amount (in cents, ÷100), which is after the host's service fee
  */
 export function mapReservationToRevenue(
   reservation: HospitableConnectReservation,
@@ -428,8 +430,7 @@ export function mapReservationToRevenue(
   const hostFinancials = reservation.financials?.host;
   
   // Amount is in CENTS — divide by 100
-  const payoutAmount = hostFinancials?.payout?.amount || 0;
-  const amount = payoutAmount / 100;
+  const payout = (hostFinancials?.payout?.amount || 0) / 100;
 
   // Service fee is also in cents
   const serviceFeeAmount = hostFinancials?.service_fee?.amount || 0;
@@ -461,8 +462,7 @@ export function mapReservationToRevenue(
     source: 'api_sync' as const,
     description: `Hospitable Connect Booking — ${checkIn || 'Reservation'}`,
     guest_name: guestName,
-    amount,
-    platform_fee: platformFee,
+    ...amountsFromPayout(payout, platformFee),
     check_in: checkIn,
     check_out: checkOut,
     date: checkIn || new Date().toISOString().split('T')[0],

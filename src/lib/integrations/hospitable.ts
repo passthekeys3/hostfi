@@ -8,6 +8,8 @@
  * Access tokens expire in 12 hours, refresh tokens in 90 days.
  */
 
+import { amountsFromPayout } from './booking-sync';
+
 const HOSPITABLE_API_BASE = 'https://public.api.hospitable.com';
 const HOSPITABLE_AUTH_BASE = 'https://auth.hospitable.com';
 
@@ -429,9 +431,8 @@ export function mapReservationToRevenue(
   reservation: HospitableReservation,
   propertyId: string
 ) {
-  // Amount is in CENTS — divide by 100
-  const revenueAmount = reservation.financials?.host?.revenue?.amount || 0;
-  const amount = revenueAmount / 100;
+  // What the host is paid, after host fees. Amounts are in CENTS — divide by 100
+  const payout = (reservation.financials?.host?.revenue?.amount || 0) / 100;
 
   // Sum host service fees (e.g. "Host Service Fee") — these are negative amounts in cents
   const hostFees = reservation.financials?.host?.host_fees || [];
@@ -448,8 +449,7 @@ export function mapReservationToRevenue(
     source: 'api_sync' as const,
     description: `Hospitable Booking — ${checkIn || 'Reservation'}`,
     guest_name: guestName,
-    amount,
-    platform_fee: totalPlatformFee,
+    ...amountsFromPayout(payout, totalPlatformFee),
     check_in: checkIn,
     check_out: checkOut,
     date: checkIn || new Date().toISOString().split('T')[0],
