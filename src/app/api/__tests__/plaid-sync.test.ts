@@ -145,6 +145,17 @@ describe('plaid sync', () => {
     expect(body.unknownDeposits).toEqual([{ name: 'HOME DEPOT REFUND', amount: 25, date: '2026-12-10' }]);
   });
 
+  it('lists a card payment instead of adding it as an expense', async () => {
+    h.sync.added = [
+      txn('c1', { amount: 900, name: 'Payment to Chase card ending in 1234', merchant_name: null }),
+      txn('c2', { amount: 40 }),
+    ];
+    const { body } = await sync();
+    expect(h.tables.expenses).toHaveLength(1);
+    expect(body).toMatchObject({ added: 1, ownTransfers: [{ name: 'Payment to Chase card ending in 1234', amount: 900, date: '2026-12-10' }] });
+    expect(cursor()).toBe('c2');
+  });
+
   it('asks to reconnect instead of overwriting the saved bank token', async () => {
     h.tables.plaid_items[0].status = 'error';
     h.tables.integration_connections = [{ user_id: 'u1', provider: 'plaid', active: true, access_token: 'stored_in_plaid_items', metadata: {} }];

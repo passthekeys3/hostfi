@@ -323,6 +323,28 @@ export function detectRevenue(transaction: PlaidTransaction): RevenueResult {
   return { isRevenue: false, platform: null };
 }
 
+/** Plaid categories for money that only moves between the host's own accounts. */
+const OWN_MONEY_CATEGORIES = [
+  'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT',
+  'TRANSFER_OUT_SAVINGS',
+  'TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS',
+];
+
+const CARD_PAYMENT_NAME = /\bcredit c(?:ar|r)d\b.*\b(?:payment|pmt|autopay|epay)\b|\bpayment to\b.*\bcard ending\b|\bamerican express\b.*\bach pmt\b/i;
+const OWN_TRANSFER_NAME = /\btransfer to (?:chk|checking|sav|savings)\b/i;
+const FEE_NAME = /\b(?:fee|fees|interest|finance charge)\b/i;
+
+/**
+ * A credit card payment or a transfer to the host's own account. Neither is a cost: the card's
+ * purchases are, and counting both would double them. Zelle, wires and other transfers to people
+ * are not included, because those are often how a host pays a cleaner or the rent.
+ */
+export function isOwnMoneyMovement(transaction: PlaidTransaction): boolean {
+  if (OWN_MONEY_CATEGORIES.includes(transaction.personal_finance_category?.detailed ?? '')) return true;
+  const name = `${transaction.merchant_name || ''} ${transaction.name || ''}`;
+  return (CARD_PAYMENT_NAME.test(name) || OWN_TRANSFER_NAME.test(name)) && !FEE_NAME.test(name);
+}
+
 /**
  * Apply recurring rules to categorize a transaction
  */
@@ -387,7 +409,7 @@ function findPendingMatch(
  */
 export interface ProcessedTransaction {
   transaction: PlaidTransaction;
-  action: 'skip_ignored' | 'skip_duplicate' | 'matched' | 'created' | 'revenue' | 'unknown_deposit' | 'pending_update';
+  action: 'skip_ignored' | 'skip_duplicate' | 'matched' | 'created' | 'revenue' | 'unknown_deposit' | 'own_transfer' | 'pending_update';
   expense_id?: string;
   revenue_id?: string;
   matched_expense?: Expense;
@@ -468,10 +490,14 @@ export function processTransaction(
     };
   }
 
+  // 4. Apply recurring rules
+  const ruleResult = transaction.amount > 0 ? applyRecurringRule(transaction, context.recurringRules) : null;
+
+  // A rule the host set for this payee wins over our guess that it isn't a cost.
+  if (!ruleResult && isOwnMoneyMovement(transaction)) return { transaction, action: 'own_transfer' };
+
   if (transaction.amount <= 0) return { transaction, action: 'unknown_deposit' };
 
-  // 4. Apply recurring rules
-  const ruleResult = applyRecurringRule(transaction, context.recurringRules);
   const category = ruleResult?.category;
   const rulePropertyId = ruleResult?.property_id;
 

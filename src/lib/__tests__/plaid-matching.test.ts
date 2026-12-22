@@ -60,6 +60,38 @@ describe('bank transaction matching', () => {
     expect(action('Transfer from savings')).toBe('unknown_deposit');
   });
 
+  describe('card payments and own-account transfers', () => {
+    const action = (o: Partial<PlaidTransaction>, ctx: Partial<ProcessingContext> = {}) =>
+      processTransaction(txn('t', '2026-12-15', { merchant_name: null, ...o }), { ...context([]), ...ctx }).action;
+    const pfc = (detailed: string) => ({ primary: detailed.split('_').slice(0, 2).join('_'), detailed });
+
+    it('does not import them as expenses', () => {
+      expect(action({ name: 'EPAY 1234', personal_finance_category: pfc('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') })).toBe('own_transfer');
+      for (const name of [
+        'AMERICAN EXPRESS Company Credit Card payment', 'Payment to Chase card ending in 1234 12/09',
+        'Bank of America Credit Card Bill Payment', 'AMERICAN EXPRESS DES:ACH PMT ID:M1234', 'CHASE CREDIT CRD AUTOPAY',
+        'Online Banking transfer to CHK 1234 Confirmation# 1', 'Online Transfer to SAV ...1234',
+      ]) expect(action({ name }), name).toBe('own_transfer');
+    });
+
+    it('covers the matching credit on the card, so it is not offered as income', () => {
+      expect(action({ name: 'PAYMENT THANK YOU', amount: -300, personal_finance_category: pfc('LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') })).toBe('own_transfer');
+    });
+
+    it('still imports payments to other people, fees, and loans', () => {
+      for (const o of [
+        { name: 'Zelle payment to Maria Cleaning Conf# 1', personal_finance_category: pfc('TRANSFER_OUT_ACCOUNT_TRANSFER') },
+        { name: 'TRANSFER ABC MANAGEMENT LLC:Rent' }, { name: 'External transfer fee - Next Day' }, { name: 'LATE PAYMENT FEE' },
+        { name: 'Credit card payment processing fee' }, { name: 'WELLS FARGO MORTGAGE', personal_finance_category: pfc('LOAN_PAYMENTS_MORTGAGE_PAYMENT') },
+      ]) expect(action(o), o.name).toBe('created');
+    });
+
+    it("follows the host's own rule for that payee", () => {
+      const rule = { id: 'r', user_id: 'u', merchant_pattern: 'chase card', category: 'supplies', property_id: null };
+      expect(action({ name: 'Payment to Chase card ending in 1234' }, { recurringRules: [rule] })).toBe('created');
+    });
+  });
+
   it('skips Target the store but not other businesses with that word', () => {
     const action = (name: string) => processTransaction(txn('t', '2026-12-15', { name, merchant_name: null }), context([])).action;
     for (const n of ['Target', 'TARGET T-1234', 'Target.com', 'TARGET 00012345']) expect(action(n)).toBe('skip_ignored');

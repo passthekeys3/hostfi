@@ -35,13 +35,20 @@ interface Property {
   name: string;
 }
 
+interface LeftOut {
+  name: string;
+  amount: number;
+  date: string;
+}
+
 interface SyncResult {
   added: number;
   matched: number;
   revenue: number;
   errors: string[];
   rejected: number;
-  unknownDeposits: { name: string; amount: number; date: string }[];
+  unknownDeposits: LeftOut[];
+  ownTransfers: LeftOut[];
 }
 
 /** Imports new bank transactions. Throws with a message to show when the sync can't run. */
@@ -62,6 +69,7 @@ async function runSync(): Promise<SyncResult> {
     errors: data.errors ?? [],
     rejected: data.rejected ?? 0,
     unknownDeposits: data.unknownDeposits ?? [],
+    ownTransfers: data.ownTransfers ?? [],
   };
 }
 
@@ -76,16 +84,14 @@ function syncSummary(r: SyncResult): string {
   return parts.length > 0 ? parts.join(", ") : "No new transactions";
 }
 
-/** Deposits left out because they may be refunds or transfers. Listed so the host can add any that are income. */
-function UnknownDeposits({ deposits }: { deposits: SyncResult["unknownDeposits"] }) {
-  if (deposits.length === 0) return null;
+/** Bank transactions a sync left out, with the reason, so the host can add any we got wrong. */
+function LeftOutList({ items, children }: { items: LeftOut[]; children: React.ReactNode }) {
+  if (items.length === 0) return null;
   return (
     <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-left text-xs text-amber-800">
-      <p>
-        We didn&apos;t add {deposits.length === 1 ? "this deposit" : `these ${deposits.length} deposits`} because {deposits.length === 1 ? "it isn't" : "they aren't"} from a booking platform. If any are rental income, add them on the Revenue page.
-      </p>
+      <p>{children}</p>
       <ul className="mt-2 space-y-1 max-h-32 overflow-y-auto">
-        {deposits.map((d, i) => (
+        {items.map((d, i) => (
           <li key={i} className="flex justify-between gap-3">
             <span className="truncate">{d.date} · {d.name}</span>
             <span className="tabular-nums shrink-0">${d.amount.toFixed(2)}</span>
@@ -93,6 +99,21 @@ function UnknownDeposits({ deposits }: { deposits: SyncResult["unknownDeposits"]
         ))}
       </ul>
     </div>
+  );
+}
+
+function LeftOutTransactions({ result }: { result: SyncResult }) {
+  const deposits = result.unknownDeposits;
+  const transfers = result.ownTransfers;
+  return (
+    <>
+      <LeftOutList items={deposits}>
+        We didn&apos;t add {deposits.length === 1 ? "this deposit" : `these ${deposits.length} deposits`} because {deposits.length === 1 ? "it isn't" : "they aren't"} from a booking platform. If any are rental income, add them on the Revenue page.
+      </LeftOutList>
+      <LeftOutList items={transfers}>
+        We didn&apos;t add {transfers.length === 1 ? "this payment" : `these ${transfers.length} payments`} because {transfers.length === 1 ? "it looks" : "they look"} like credit card payments or transfers between your own accounts, not costs. For a card, the purchases on it are the costs: connect the card, or add them on the Expenses page.
+      </LeftOutList>
+    </>
   );
 }
 
@@ -408,7 +429,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 </div>
               )}
 
-              {syncResult && <UnknownDeposits deposits={syncResult.unknownDeposits} />}
+              {syncResult && <LeftOutTransactions result={syncResult} />}
 
               {/* Actions */}
               <div className="space-y-3">
@@ -670,7 +691,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 </div>
               </div>
               <p className="text-xs text-gray-500">{importError ?? (syncResult ? `${syncSummary(syncResult)}.` : "")}</p>
-              {syncResult && <UnknownDeposits deposits={syncResult.unknownDeposits} />}
+              {syncResult && <LeftOutTransactions result={syncResult} />}
               <button onClick={onClose} className="w-full py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-xl transition-colors">
                 Done
               </button>

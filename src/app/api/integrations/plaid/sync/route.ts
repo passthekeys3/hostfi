@@ -33,6 +33,8 @@ interface SyncResult {
   rejected: number;
   /** Money in from somewhere other than a booking platform. Not imported: the host decides. */
   unknownDeposits: { name: string; amount: number; date: string }[];
+  /** Card payments and transfers between the host's own accounts. Not costs, so not imported. */
+  ownTransfers: { name: string; amount: number; date: string }[];
 }
 
 /**
@@ -122,6 +124,7 @@ export async function POST(request: NextRequest) {
       needsReview: 0,
       rejected: 0,
       unknownDeposits: [],
+      ownTransfers: [],
     };
 
     // Process each Plaid item
@@ -290,6 +293,14 @@ async function saveTransaction(
       results.skipped++;
       if (txn.amount < 0) {
         results.unknownDeposits.push({ name: txn.name || txn.merchant_name || 'Deposit', amount: Math.abs(txn.amount), date: txn.date });
+      }
+      return;
+
+    case 'own_transfer':
+      results.skipped++;
+      // The other side of the same payment (money arriving on the card) needs no mention.
+      if (txn.amount > 0) {
+        results.ownTransfers.push({ name: txn.name || txn.merchant_name || 'Transfer', amount: txn.amount, date: txn.date });
       }
       return;
 
