@@ -1,13 +1,38 @@
 # Recurring Expenses
 
-Label the expenses that repeat, such as rent, insurance, or internet.
+Add rent, insurance, internet or any other repeating bill once, and HostFi adds the next ones for you.
 
-## Marking an Expense as Recurring
+## Setting One Up
 
-When you add an expense, turn on **Make this recurring** and choose how often it repeats.
+When you add an expense, turn on **Make this recurring** and choose how often it repeats: weekly, monthly, quarterly, semi-annual or annual.
 
-> **This is a label only.** HostFi doesn't create the next expense for you. Add each one as it's paid, or let [bank sync](/docs/integrations/plaid) or [emailed bills](/docs/features/email-bill-parsing) bring them in.
+How the next ones are added depends on the expense you start from:
+
+- **Already paid**: each one is added on the day, marked as paid. This suits bills on autopay.
+- **I haven't paid this yet**: each one is added a week before it's due, as unpaid. You can get [reminders](/docs/integrations/email-alerts) until you mark it as paid.
+
+HostFi checks once a day, so a new one can take until the next day to show up. A bill due on the 31st is added on the last day of shorter months.
+
+If the expense you start from is old, HostFi begins with the next date from today. It doesn't fill in the ones in between.
+
+## Changing, Pausing or Stopping
+
+Go to **Expenses**, then **Recurring**, and choose the one you want.
+
+- **Edit** the amount, vendor, frequency, next due date, or whether it's added as paid or unpaid. Expenses already added don't change.
+- **Pause** it, and nothing is added until you resume. Dates that passed while it was paused are left out.
+- **Delete** it, and HostFi stops adding it. Expenses already added stay in your list.
+
+Nothing is added to an inactive property.
+
+> Expenses you marked as recurring before January 2027 were only labeled, so they won't repeat. Add the next one with **Make this recurring** on to start.
+
+## If You Also Use Bank Sync
+
+HostFi compares the vendor, amount and date to avoid counting a payment twice. If the payment is already in HostFi, it's linked instead of added again. If the bank brings it in later, it's matched to the expense HostFi added, and an unpaid one is marked as paid.
+
+When the amount changes a lot from month to month, such as an electric bill, a match can be missed. For those, let [bank sync](/docs/integrations/plaid) or [emailed bills](/docs/features/email-bill-parsing) bring them in instead.
 
 ## Regular Bills in Your Cash Flow
 
-The **Cash flow** page finds regular bills from your history, whether or not you marked them as recurring. A bill counts as regular when the same vendor and category appear in at least 3 of the last 4 months for similar amounts. HostFi then includes it in your forecast.
+The **Cash flow** page finds regular bills from your history, whether or not you set them up as recurring. A bill counts as regular when the same vendor and category appear in at least 3 of the last 4 months for similar amounts. HostFi then includes it in your forecast.
