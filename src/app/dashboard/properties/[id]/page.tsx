@@ -38,6 +38,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   const [editLoading, setEditLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Edit form state
   const [editName, setEditName] = useState("");
@@ -97,6 +98,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
       setEditSqft(property.sqft ? String(property.sqft) : "");
       setEditStatus(property.status || "active");
       setEditError(null);
+      setDeleteError(null);
       setShowDeleteConfirm(false);
     }
   }, [property, showEditModal]);
@@ -167,18 +169,19 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
   const handleDelete = async () => {
     setDeleteLoading(true);
+    setDeleteError(null);
     try {
       // Delete through the API so extra-property billing is updated server-side.
       const res = await fetch(`/api/properties?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!res.ok) {
         const result = await res.json().catch(() => ({}));
-        setEditError(result.error || "Failed to delete.");
+        setDeleteError(result.error || "Failed to delete.");
         setDeleteLoading(false);
         return;
       }
       router.push("/dashboard/properties");
     } catch {
-      setEditError("Failed to delete.");
+      setDeleteError("Failed to delete.");
       setDeleteLoading(false);
     }
   };
@@ -532,8 +535,11 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
             {showDeleteConfirm && (
               <div className="border-t border-gray-200 pt-4 mt-2">
                 <p className="text-sm text-red-600 font-medium mb-3">
-                  Delete &ldquo;{property.name}&rdquo;? Expenses and revenue won&apos;t be deleted but will be unlinked from this property.
+                  Delete &ldquo;{property.name}&rdquo;? This can&apos;t be undone. A property with expenses, revenue or other records can&apos;t be deleted; set its status to Inactive instead.
                 </p>
+                {deleteError && (
+                  <div role="alert" className="mb-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">{deleteError}</div>
+                )}
                 <div className="flex gap-3">
                   <button onClick={handleDelete} disabled={deleteLoading} className="px-4 py-2.5 bg-red-600 text-white font-medium rounded-xl hover:bg-red-700 transition-colors min-h-[44px] disabled:opacity-50">
                     {deleteLoading ? "Deleting..." : "Yes, delete"}

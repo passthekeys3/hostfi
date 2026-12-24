@@ -161,7 +161,7 @@ export function AddPropertyForm() {
           <p className="text-amber-700">
             Your {limitInfo.plan} plan supports up to {limitInfo.max} {limitInfo.max === 1 ? 'property' : 'properties'}.
             {limitInfo.billable ? ' Contact support@hostfi.ai to add more.' : ' Upgrade to add more.'}
-            {!limitInfo.billable && ' Inactive properties count toward this limit; delete one you no longer need to free a slot.'}
+            {!limitInfo.billable && ' Inactive properties count toward this limit; deleting a property with no records frees a slot.'}
           </p>
           {!limitInfo.billable && (
           <Link href="/dashboard/billing" className="inline-flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition-colors">

@@ -7,6 +7,7 @@ import {
   reconcileBillingBestEffort,
   setPropertyStatusWithBilling,
 } from '@/lib/property-billing';
+import { recordsLostWithProperty } from '@/lib/property-records';
 import { getServiceClient } from '@/lib/supabase/service';
 
 const isRateLimited = createRateLimiter('properties', 10, 60_000);
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
 }
 
 /**
- * DELETE /api/properties — Delete a property
+ * DELETE /api/properties — Delete a property that has no records
  */
 export async function DELETE(request: NextRequest) {
   try {
@@ -114,6 +115,16 @@ export async function DELETE(request: NextRequest) {
 
     if (!property) {
       return NextResponse.json({ error: 'Property not found' }, { status: 404 });
+    }
+
+    const records = await recordsLostWithProperty(supabase, propertyId);
+    if (records.length > 0) {
+      return NextResponse.json(
+        {
+          error: `This property has ${new Intl.ListFormat('en').format(records)}, and deleting it would erase them. Set its status to Inactive instead to keep them.`,
+        },
+        { status: 409 }
+      );
     }
 
     const { error } = await supabase
