@@ -196,6 +196,33 @@ function calculateAmountScore(txnAmount: number, expenseAmount: number): number 
 // Main Functions
 // ──────────────────────────────────────────────
 
+interface Payment {
+  name: string;
+  amount: number;
+  date: string;
+}
+
+/** Above this score, two records are treated as the same payment without asking the host. */
+const CONFIDENT_SCORE = 1.5;
+
+/** How alike two payments are, or null when they can't be the same one. */
+function paymentScore(payment: Payment, recorded: Payment): number | null {
+  // Skip if amounts are way off (>50% difference)
+  if (Math.abs(payment.amount - recorded.amount) / Math.max(recorded.amount, 1) > 0.5) return null;
+  if (daysApart(payment.date, recorded.date) > MAX_MATCH_DAYS) return null;
+
+  const dateScore = calculateDateScore(payment.date, recorded.date);
+  const nameScore = calculateNameSimilarity(payment.name, recorded.name);
+  // The same amount alone doesn't make it the same payment.
+  if (nameScore === 0 && dateScore < 0.7) return null;
+  return calculateAmountScore(payment.amount, recorded.amount) + dateScore + nameScore;
+}
+
+/** Whether two records are confidently the same payment, by the rule the bank sync uses. */
+export function isSamePayment(payment: Payment, recorded: Payment): boolean {
+  return (paymentScore(payment, recorded) ?? 0) > CONFIDENT_SCORE;
+}
+
 /**
  * Match a Plaid transaction to existing expenses
  * Returns the best match or null if no good match found
@@ -224,21 +251,11 @@ function matchTransactionToExpense(
     // Skip already linked expenses
     if (expense.plaid_transaction_id) continue;
     
-    // Skip if amounts are way off (>50% difference)
-    const amountDiff = Math.abs(Math.abs(transaction.amount) - expense.amount) / Math.max(expense.amount, 1);
-    if (amountDiff > 0.5) continue;
-
-    if (daysApart(transaction.date, expense.date) > MAX_MATCH_DAYS) continue;
-
-    // Calculate scores
-    const amountScore = calculateAmountScore(transaction.amount, expense.amount);
-    const dateScore = calculateDateScore(transaction.date, expense.date);
-    const nameScore = calculateNameSimilarity(merchantName, expense.vendor || expense.description || '');
-
-    // The same amount alone doesn't make it the same payment.
-    if (nameScore === 0 && dateScore < 0.7) continue;
-
-    const totalScore = amountScore + dateScore + nameScore;
+    const totalScore = paymentScore(
+      { name: merchantName, amount: Math.abs(transaction.amount), date: transaction.date },
+      { name: expense.vendor || expense.description || '', amount: expense.amount, date: expense.date }
+    );
+    if (totalScore === null) continue;
 
     if (!bestMatch || totalScore > bestMatch.score) {
       bestMatch = { expense, score: totalScore };
@@ -250,7 +267,7 @@ function matchTransactionToExpense(
   }
 
   // Scoring thresholds
-  if (bestMatch.score > 1.5) {
+  if (bestMatch.score > CONFIDENT_SCORE) {
     return { 
       type: 'confident', 
       expense: bestMatch.expense, 

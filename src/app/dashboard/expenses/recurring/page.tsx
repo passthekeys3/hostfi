@@ -7,8 +7,9 @@ import type { RecurringExpense } from "@/lib/types";
 import { getCategoryConfig, FREQUENCY_LABELS, getCategoryColorClasses, type ExpenseCategory, type ExpenseFrequency } from "@/lib/expense-categories";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { ExpenseEditCommonFields, ExpenseEditFooter } from "@/components/expense-edit-shared";
-import { formatCurrency, formatDate, cn } from "@/lib/utils";
+import { formatCurrency, formatDate, cn, todayDateInput } from "@/lib/utils";
 import { Plus, RefreshCw, X } from "lucide-react";
+import { dayOfMonth, nextFrom, REPEAT_FREQUENCIES } from "@/lib/recurring";
 
 import { PageHeader } from "@/components/page-header";
 interface EditState {
@@ -20,11 +21,13 @@ interface EditState {
   frequency: ExpenseFrequency;
   next_due_date: string;
   is_active: boolean;
+  add_as_paid: boolean;
 }
 
 export default function RecurringExpensesPage() {
   const { properties, loading, refresh } = useDashboardData();
   const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Fetch recurring expenses from Supabase
   useEffect(() => {
@@ -33,9 +36,11 @@ export default function RecurringExpensesPage() {
         const { createClient } = await import("@/lib/supabase/client");
         const supabase = createClient();
         if (!supabase) return;
-        const { data } = await supabase.from('recurring_expenses').select('*').order('created_at', { ascending: false }).limit(200);
-        if (data) setRecurringExpenses(data as RecurringExpense[]);
+        const { data, error } = await supabase.from('recurring_expenses').select('*').order('created_at', { ascending: false }).limit(200);
+        if (error) throw error;
+        setRecurringExpenses(data as RecurringExpense[]);
       } catch (error) {
+        setLoadFailed(true);
         console.error('Failed to fetch recurring expenses:', error);
       }
     })();
@@ -69,6 +74,7 @@ export default function RecurringExpensesPage() {
       frequency: expense.frequency as ExpenseFrequency,
       next_due_date: expense.next_due_date || '',
       is_active: expense.is_active,
+      add_as_paid: expense.add_as_paid,
     });
     setShowEditModal(true);
   };
@@ -79,8 +85,13 @@ export default function RecurringExpensesPage() {
     setEditState(null);
   };
 
+  const editingRule = recurringExpenses.find(e => e.id === editingId);
+  // An active one can't start in the past: that would add every missed date at once.
+  const dateInPast = Boolean(editState?.is_active && editState.next_due_date
+    && editState.next_due_date !== editingRule?.next_due_date && editState.next_due_date < todayDateInput());
+
   const saveEdit = useCallback(async () => {
-    if (!editState || !editingId) {
+    if (!editState || !editingId || !editingRule) {
       closeEdit();
       return;
     }
@@ -88,53 +99,26 @@ export default function RecurringExpensesPage() {
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
-      if (!supabase) {
-        // Update local state if no supabase
-        setRecurringExpenses(prev => prev.map(e => 
-          e.id === editingId 
-            ? {
-                ...e,
-                description: editState.description,
-                category: editState.category,
-                amount: parseFloat(editState.amount) || e.amount,
-                vendor: editState.vendor,
-                property_id: editState.property_id,
-                frequency: editState.frequency,
-                next_due_date: editState.next_due_date,
-                is_active: editState.is_active,
-              }
-            : e
-        ));
-        closeEdit();
-        return;
-      }
-      const { error } = await supabase.from('recurring_expenses').update({
+      const changes = {
         description: editState.description,
         category: editState.category,
         amount: parseFloat(editState.amount),
         vendor: editState.vendor,
         property_id: editState.property_id,
         frequency: editState.frequency,
-        next_due_date: editState.next_due_date,
         is_active: editState.is_active,
-      }).eq('id', editingId);
-      if (error) throw error;
-      // Update local state
-      setRecurringExpenses(prev => prev.map(e => 
-        e.id === editingId 
-          ? {
-              ...e,
-              description: editState.description,
-              category: editState.category,
-              amount: parseFloat(editState.amount) || e.amount,
-              vendor: editState.vendor,
-              property_id: editState.property_id,
-              frequency: editState.frequency,
-              next_due_date: editState.next_due_date,
-              is_active: editState.is_active,
-            }
-          : e
-      ));
+        add_as_paid: editState.add_as_paid,
+        // Sent only when changed, so saving can't undo a date the daily job just moved on.
+        ...(editState.next_due_date !== (editingRule.next_due_date ?? '') && {
+          next_due_date: editState.next_due_date,
+          day_of_month: dayOfMonth(editState.next_due_date),
+        }),
+      };
+      if (supabase) {
+        const { error } = await supabase.from('recurring_expenses').update(changes).eq('id', editingId);
+        if (error) throw error;
+      }
+      setRecurringExpenses(prev => prev.map(e => (e.id === editingId ? { ...e, ...changes } : e)));
       closeEdit();
       if (refresh) refresh();
     } catch (err) {
@@ -143,11 +127,11 @@ export default function RecurringExpensesPage() {
     } finally {
       setSaving(false);
     }
-  }, [editState, editingId, refresh]);
+  }, [editState, editingId, editingRule, refresh]);
 
   const deleteExpense = useCallback(async () => {
     if (!editingId) return;
-    if (!confirm('Delete this recurring expense? This cannot be undone.')) return;
+    if (!confirm('Delete this recurring expense? HostFi stops adding it. Expenses already added stay in your list.')) return;
     
     setSaving(true);
     try {
@@ -172,31 +156,29 @@ export default function RecurringExpensesPage() {
   }, [editingId, refresh]);
 
   const togglePause = useCallback(async () => {
-    if (!editState || !editingId) return;
-    const newIsActive = !editState.is_active;
-    setEditState({ ...editState, is_active: newIsActive });
-    setRecurringExpenses(prev => prev.map(e => 
-      e.id === editingId ? { ...e, is_active: newIsActive } : e
-    ));
-    
+    if (!editState || !editingRule) return;
+    const { id, is_active, next_due_date, frequency, day_of_month } = editingRule;
+    // Resuming carries on from today. Dates that passed while it was paused are not added.
+    const today = todayDateInput();
+    const skipTo = !is_active && next_due_date && next_due_date < today
+      ? nextFrom(next_due_date, frequency, today, day_of_month ?? undefined)
+      : null;
+    const changes = { is_active: !is_active, ...(skipTo && { next_due_date: skipTo }) };
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
       if (supabase) {
-        const { error } = await supabase.from('recurring_expenses').update({ is_active: newIsActive }).eq('id', editingId);
+        const { error } = await supabase.from('recurring_expenses').update(changes).eq('id', id);
         if (error) throw error;
-        if (refresh) refresh();
       }
+      setEditState(prev => (prev ? { ...prev, ...changes } : prev));
+      setRecurringExpenses(prev => prev.map(e => (e.id === id ? { ...e, ...changes } : e)));
+      if (refresh) refresh();
     } catch (err) {
       console.error('Failed to toggle pause:', err);
-      // Put the switch back so the page matches what is saved.
-      setEditState(prev => (prev ? { ...prev, is_active: !newIsActive } : prev));
-      setRecurringExpenses(prev => prev.map(e =>
-        e.id === editingId ? { ...e, is_active: !newIsActive } : e
-      ));
-      alert(entryErrorMessage(err, newIsActive ? 'Could not resume this recurring expense. Please try again.' : 'Could not pause this recurring expense. Please try again.'));
+      alert(entryErrorMessage(err, is_active ? 'Could not pause this recurring expense. Please try again.' : 'Could not resume this recurring expense. Please try again.'));
     }
-  }, [editState, editingId, refresh]);
+  }, [editState, editingRule, refresh]);
 
   if (loading) {
     return (
@@ -216,18 +198,20 @@ export default function RecurringExpensesPage() {
         subtitle={`${activeExpenses.length} active · ~${formatCurrency(totalMonthly)}/mo`}
         back={{ href: "/dashboard/expenses", label: "Back to expenses" }}
         actions={
-          <Link href="/dashboard/expenses/new" className="flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm shadow-sm min-h-[44px] shrink-0">
+          <Link href="/dashboard/expenses/new?recurring=1" className="flex items-center gap-2 px-3 sm:px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 text-sm shadow-sm min-h-[44px] shrink-0">
             <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add recurring</span><span className="sm:hidden">Add</span>
           </Link>
         }
       />
 
-      {recurringExpenses.length === 0 ? (
+      {loadFailed ? (
+        <p role="alert" className="text-center py-16 text-sm text-gray-600 bg-white rounded-2xl border border-gray-100">Could not load your recurring expenses. Reload the page to try again.</p>
+      ) : recurringExpenses.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
           <RefreshCw className="w-10 h-10 text-gray-300 mx-auto mb-3" />
           <p className="font-medium text-gray-700">No recurring expenses yet</p>
-          <p className="text-gray-500 text-sm mt-1">Set up recurring expenses to track monthly bills like utilities, insurance, and subscriptions.</p>
-          <Link href="/dashboard/expenses/new" className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl text-sm hover:bg-teal-700 transition-colors">
+          <p className="text-gray-500 text-sm mt-1">Add rent, insurance or a subscription once, and HostFi adds the next ones for you.</p>
+          <Link href="/dashboard/expenses/new?recurring=1" className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl text-sm hover:bg-teal-700 transition-colors">
             <Plus className="w-4 h-4" /> Add Recurring Expense
           </Link>
         </div>
@@ -254,7 +238,7 @@ export default function RecurringExpensesPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-medium text-sm truncate">{expense.description}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5 truncate">{property?.name} · {expense.vendor}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5 truncate">{[property?.name, expense.vendor].filter(Boolean).join(' · ')}</p>
                   </div>
                   <p className="font-semibold text-sm whitespace-nowrap shrink-0">{formatCurrency(expense.amount)}</p>
                 </div>
@@ -294,8 +278,8 @@ export default function RecurringExpensesPage() {
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1.5">Frequency</label>
                   <select value={editState.frequency} onChange={e => setEditState({ ...editState, frequency: e.target.value as ExpenseFrequency })} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none bg-white">
-                    {Object.entries(FREQUENCY_LABELS).map(([key, label]) => (
-                      <option key={key} value={key}>{label}</option>
+                    {REPEAT_FREQUENCIES.map(key => (
+                      <option key={key} value={key}>{FREQUENCY_LABELS[key]}</option>
                     ))}
                   </select>
                 </div>
@@ -303,6 +287,14 @@ export default function RecurringExpensesPage() {
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1.5">Next due date</label>
                 <input type="date" value={editState.next_due_date} onChange={e => setEditState({ ...editState, next_due_date: e.target.value })} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none" />
+                {dateInPast && <p role="alert" className="mt-1 text-xs text-rose-600">Choose today or a later date. Add missed ones from Add expense.</p>}
+              </div>
+              <div>
+                <label htmlFor="recurring-add-as" className="block text-xs font-medium text-gray-700 mb-1.5">Add it as</label>
+                <select id="recurring-add-as" value={editState.add_as_paid ? 'paid' : 'unpaid'} onChange={e => setEditState({ ...editState, add_as_paid: e.target.value === 'paid' })} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none bg-white">
+                  <option value="paid">Paid, on the day</option>
+                  <option value="unpaid">Unpaid, a week before it&apos;s due</option>
+                </select>
               </div>
               <div className="flex items-center gap-3 pt-2">
                 <button
@@ -318,7 +310,7 @@ export default function RecurringExpensesPage() {
                 </button>
               </div>
             </div>
-            <ExpenseEditFooter saving={saving} saveDisabled={!editState.amount || !editState.next_due_date} onDelete={deleteExpense} onCancel={closeEdit} onSave={saveEdit} />
+            <ExpenseEditFooter saving={saving} saveDisabled={!editState.amount || !editState.next_due_date || dateInPast} onDelete={deleteExpense} onCancel={closeEdit} onSave={saveEdit} />
           </div>
         </div>
       )}

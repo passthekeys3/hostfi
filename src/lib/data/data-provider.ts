@@ -6,22 +6,7 @@
 
 // Types
 // Re-export types from the canonical types file
-export type { Property, Expense } from '@/lib/types';
-
-export interface RecurringExpense {
-  id: string;
-  property_id: string;
-  user_id?: string;
-  category: string;
-  description: string;
-  amount: number;
-  frequency: 'monthly' | 'quarterly' | 'annual';
-  next_due: string;
-  vendor?: string;
-  auto_pay: boolean;
-  created_at?: string;
-  updated_at?: string;
-}
+export type { Property, Expense, RecurringExpense } from '@/lib/types';
 
 export interface RevenueEntry {
   id: string;

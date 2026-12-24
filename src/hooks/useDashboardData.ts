@@ -79,18 +79,18 @@ export function generateAlertsFromExpenses(
   }
 
   // Generate missing_bill alerts from recurring expenses
-  // Check if a recurring expense is overdue based on its next_due date
+  // The daily job adds these, so one that is still days late was not added
   for (const recurring of recurringExpenses) {
-    if (!recurring.next_due) continue;
+    if (!recurring.is_active || !recurring.next_due_date) continue;
     
     const property = properties.find(p => p.id === recurring.property_id);
     const propertyName = property?.name || 'Unknown Property';
-    const nextDue = recurring.next_due.slice(0, 10);
+    const nextDue = recurring.next_due_date.slice(0, 10);
     const daysMissing = daysBetweenDates(nextDue, today);
 
-    // Past the next_due date plus a 3-day grace period: check for a matching expense
+    // Past the next_due_date plus a 3-day grace period: check for a matching expense
     if (daysMissing !== null && daysMissing > 3) {
-      // Look for expenses on or after the next_due date for this category + property
+      // Look for expenses on or after the next_due_date for this category + property
       const hasRecentExpense = expenses.some(
         e => e.property_id === recurring.property_id &&
              e.category === recurring.category &&
@@ -106,7 +106,7 @@ export function generateAlertsFromExpenses(
           description: `Expected ${recurring.frequency} bill at ${propertyName} is ${daysMissing} day${daysMissing === 1 ? '' : 's'} overdue.`,
           severity: daysMissing > 14 ? 'warning' : 'info',
           read: false,
-          created_at: recurring.next_due,
+          created_at: recurring.next_due_date,
           property_id: recurring.property_id,
         });
       }

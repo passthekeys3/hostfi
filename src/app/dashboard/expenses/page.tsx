@@ -4,7 +4,7 @@ import { entryErrorMessage } from "@/lib/property-status";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { getCategoryConfig, EXPENSE_CATEGORY_CONFIG, getCategoryColorClasses, ALL_EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/expense-categories";
 import { formatCurrency, formatDate, cn, getStatusColor, displayBillStatus, todayDateInput } from "@/lib/utils";
-import { Receipt, Plus, X, Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Receipt, Plus, X, Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -263,12 +263,20 @@ export default function ExpensesPage() {
         title="Expenses"
         subtitle={<><span className="tabular-nums">{expenses.length}</span> total expenses</>}
         actions={
+          <>
+          <Link
+            href="/dashboard/expenses/recurring"
+            className="flex items-center gap-2 px-4 py-2.5 bg-white text-foreground font-medium rounded-xl text-sm min-h-[44px] border border-gray-200 transition-colors hover:bg-gray-50 shrink-0"
+          >
+            <RefreshCw className="w-4 h-4" aria-hidden="true" /> Recurring
+          </Link>
           <Link
             href="/dashboard/expenses/new"
             className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-gray-900 text-white font-medium rounded-xl text-sm min-h-[44px] transition-colors hover:bg-gray-800 shrink-0"
           >
             <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Add expense</span><span className="sm:hidden">Add</span>
           </Link>
+          </>
         }
       />
 

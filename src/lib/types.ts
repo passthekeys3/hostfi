@@ -194,6 +194,10 @@ export interface RecurringExpense {
   is_active: boolean;
   next_due_date: string | null;
   last_generated_date: string | null;
+  /** The day it is really due (29 to 31 fall on the last day of shorter months). */
+  day_of_month: number | null;
+  /** True: added on the day, already paid. False: added a week early, unpaid with a due date. */
+  add_as_paid: boolean;
   notes: string | null;
   created_at: string;
   updated_at: string;

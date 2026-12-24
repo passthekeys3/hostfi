@@ -10,6 +10,7 @@ import { RECEIPT_ACCEPT, validateReceiptFile } from "@/lib/receipt-files";
 import { attachReceipt } from "@/lib/receipt-storage";
 import ReceiptUpload from "@/components/receipt-upload";
 import { entryErrorMessage, selectableProperties } from "@/lib/property-status";
+import { dayOfMonth, nextFrom, REPEAT_FREQUENCIES } from "@/lib/recurring";
 
 import { PageHeader } from "@/components/page-header";
 function NewExpenseForm() {
@@ -22,7 +23,7 @@ function NewExpenseForm() {
     : null;
 
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(preselectedCategory);
-  const [isRecurring, setIsRecurring] = useState(false);
+  const [isRecurring, setIsRecurring] = useState(searchParams.get("recurring") === "1");
   const [frequency, setFrequency] = useState<ExpenseFrequency>("monthly");
   const [isUnpaid, setIsUnpaid] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -34,7 +35,7 @@ function NewExpenseForm() {
   // File saved with the expense (picked here, or the scanned image).
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptFileError, setReceiptFileError] = useState<string | null>(null);
-  const [expenseSavedNoReceipt, setExpenseSavedNoReceipt] = useState(false);
+  const [expenseSaved, setExpenseSaved] = useState(false);
   const receiptFileRef = useRef<HTMLInputElement>(null);
   const [todayStr, setTodayStr] = useState("");
 
@@ -117,6 +118,8 @@ function NewExpenseForm() {
       const notes = form.get("notes") as string || null;
       const description = vendor || (selectedCategory ? selectedCategory.charAt(0).toUpperCase() + selectedCategory.slice(1) : "Expense");
 
+      const dueDate = isUnpaid ? (form.get("due_date") as string) || null : null;
+
       const { data: insertedExpense, error: insertError } = await supabase.from("expenses").insert({
         user_id: user.id,
         property_id: propertyId,
@@ -126,7 +129,7 @@ function NewExpenseForm() {
         amount,
         date,
         status: isUnpaid ? "pending" : "paid",
-        due_date: isUnpaid ? (form.get("due_date") as string) || null : null,
+        due_date: dueDate,
         notes,
         is_recurring: isRecurring,
         frequency: isRecurring ? frequency : "one-time",
@@ -135,14 +138,40 @@ function NewExpenseForm() {
 
       if (insertError) { setError(entryErrorMessage(insertError, insertError.message)); setLoading(false); return; }
 
+      // Set up the repeat. The daily job adds the next ones from here.
+      let repeatFailed = false;
+      if (isRecurring) {
+        const firstDate = dueDate ?? date;
+        const { data: rule, error: ruleError } = await supabase.from("recurring_expenses").insert({
+          user_id: user.id,
+          property_id: propertyId,
+          category: selectedCategory,
+          description,
+          vendor,
+          amount,
+          frequency,
+          notes,
+          next_due_date: nextFrom(firstDate, frequency, todayDateInput()),
+          day_of_month: dayOfMonth(firstDate),
+          add_as_paid: !isUnpaid,
+        }).select("id").single();
+        if (ruleError) {
+          console.error("Failed to set up the recurring expense:", ruleError);
+          repeatFailed = true;
+        } else {
+          const { error: linkError } = await supabase.from("expenses").update({ recurring_expense_id: rule.id }).eq("id", insertedExpense.id);
+          if (linkError) console.error("Failed to link the expense to its recurring expense:", linkError);
+        }
+      }
+
       // Save the receipt file with the expense. Straight to Storage with the user's session.
       if (receiptFile && insertedExpense?.id) {
         try {
           await attachReceipt(supabase, { userId: user.id, expenseId: insertedExpense.id, file: receiptFile });
         } catch (uploadError) {
           console.error('Receipt upload failed after the expense was added:', uploadError);
-          setError(`The expense was added, but the receipt file was not saved. ${uploadError instanceof Error ? uploadError.message : ''} You can attach it from the expense in your list.`);
-          setExpenseSavedNoReceipt(true);
+          setError(`The expense was added, but the receipt file was not saved${repeatFailed ? " and it won't repeat" : ""}. ${uploadError instanceof Error ? uploadError.message : ''} You can attach the receipt from the expense in your list.`);
+          setExpenseSaved(true);
           setLoading(false);
           return;
         }
@@ -195,6 +224,12 @@ function NewExpenseForm() {
         }).catch(() => {}); // Ignore errors - Drive backup is optional
       }
 
+      if (repeatFailed) {
+        setError("The expense was added, but it won't repeat. To set that up, add the next one with \"Make this recurring\" on.");
+        setExpenseSaved(true);
+        setLoading(false);
+        return;
+      }
       router.push("/dashboard/expenses");
     } catch (error) {
       console.error('Failed to add expense:', error);
@@ -212,7 +247,7 @@ function NewExpenseForm() {
       {error && (
         <div className="max-w-2xl mb-4 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700 flex items-center gap-2">
           <Info className="w-4 h-4 shrink-0" /> {error}
-          {expenseSavedNoReceipt && (
+          {expenseSaved && (
             <button type="button" onClick={() => router.push("/dashboard/expenses")} className="ml-auto shrink-0 font-medium underline">Go to expenses</button>
           )}
         </div>
@@ -401,10 +436,16 @@ function NewExpenseForm() {
           <div>
             <label className="block text-sm font-medium mb-2">Frequency</label>
             <select value={frequency} onChange={(e) => setFrequency(e.target.value as ExpenseFrequency)} className={inputClass}>
-              {(Object.entries(FREQUENCY_LABELS) as [ExpenseFrequency, string][]).map(([key, label]) => (
-                <option key={key} value={key}>{label}</option>
+              {REPEAT_FREQUENCIES.map((key) => (
+                <option key={key} value={key}>{FREQUENCY_LABELS[key]}</option>
               ))}
             </select>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {isUnpaid
+                ? "HostFi adds the next ones for you as unpaid, a week before each due date."
+                : "HostFi adds the next ones for you on the day, already marked as paid."}
+              {" "}Change or pause it under Expenses, Recurring.
+            </p>
           </div>
         )}
 
@@ -435,7 +476,7 @@ function NewExpenseForm() {
           </button>
           <button
             type="submit"
-            disabled={loading || expenseSavedNoReceipt}
+            disabled={loading || expenseSaved}
             className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-teal-600 text-white font-medium rounded-xl hover:bg-teal-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
           >
             {loading ? "Adding..." : "Add expense"}

@@ -40,12 +40,13 @@ describe('generateAlertsFromExpenses day counts', () => {
     expect(alert.description + alert.title).toMatch(/\b3 days\b/);
   });
   it('flags a missing recurring bill only after the 3-day grace period', () => {
-    const recurring = (next: string) =>
-      ({ id: 'r1', property_id: 'p1', category: 'utilities', vendor: 'Water', frequency: 'monthly', next_due: next }) as unknown as RecurringExpense;
+    const recurring = (next: string, is_active = true) =>
+      ({ id: 'r1', property_id: 'p1', category: 'utilities', vendor: 'Water', frequency: 'monthly', is_active, next_due_date: next }) as unknown as RecurringExpense;
     expect(generateAlertsFromExpenses([], [property], [recurring('2026-12-15')], evening)).toHaveLength(0);
     const [alert] = generateAlertsFromExpenses([], [property], [recurring('2026-12-14')], evening);
     expect(alert.type).toBe('missing_bill');
     expect(alert.description).toContain('4 days overdue');
+    expect(generateAlertsFromExpenses([], [property], [recurring('2026-12-14', false)], evening)).toHaveLength(0);
   });
 });
 
