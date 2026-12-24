@@ -1,6 +1,7 @@
 /**
  * Revenue types and utilities
  */
+import type { RevenueSource } from './types';
 
 export interface RevenueEntry {
   id: string;
@@ -23,19 +24,19 @@ export interface RevenueEntry {
   created_at?: string;
 }
 
-export type RevenueSource = 'airbnb' | 'vrbo' | 'booking' | 'direct' | 'other';
+export type { RevenueSource };
 
 export const REVENUE_SOURCES: { value: RevenueSource; label: string; color: string }[] = [
   { value: 'airbnb', label: 'Airbnb', color: '#FF5A5F' },
   { value: 'vrbo', label: 'VRBO', color: '#3D5A80' },
-  { value: 'booking', label: 'Booking.com', color: '#003580' },
+  { value: 'booking_com', label: 'Booking.com', color: '#003580' },
   { value: 'direct', label: 'Direct booking', color: '#10B981' },
   { value: 'other', label: 'Other', color: '#6B7280' },
 ];
 
 export function getRevenueBySource(entries: RevenueEntry[]): Record<RevenueSource, number> {
   const result: Record<RevenueSource, number> = {
-    airbnb: 0, vrbo: 0, booking: 0, direct: 0, other: 0,
+    airbnb: 0, vrbo: 0, booking_com: 0, direct: 0, other: 0,
   };
   
   for (const entry of entries) {
