@@ -19,6 +19,7 @@ interface EditState {
   amount: string;
   date: string;
   status: string;
+  due_date: string;
   vendor: string;
   property_id: string;
 }
@@ -67,6 +68,7 @@ export default function ExpensesPage() {
       amount: expense.amount.toString(),
       date: expense.date,
       status: expense.status,
+      due_date: expense.due_date ?? '',
       vendor: expense.vendor || '',
       property_id: expense.property_id,
     });
@@ -96,6 +98,7 @@ export default function ExpensesPage() {
           amount: parseFloat(editState.amount),
           date: editState.date,
           status: editState.status,
+          due_date: editState.due_date || null,
           vendor: editState.vendor,
           property_id: editState.property_id,
         })
@@ -493,6 +496,13 @@ export default function ExpensesPage() {
                   <option value="overdue">Overdue</option>
                 </select>
               </div>
+              {editState.status !== 'paid' && (
+                <div>
+                  <label htmlFor="edit-expense-due-date" className="block text-xs font-medium text-gray-700 mb-1.5">Due date</label>
+                  <input id="edit-expense-due-date" type="date" value={editState.due_date} onChange={e => setEditState({ ...editState, due_date: e.target.value })} className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500/20 focus:outline-none" />
+                  <p className="mt-1 text-xs text-gray-500">Needed for due and overdue reminders.</p>
+                </div>
+              )}
               {editingExpense && <ExpenseReceiptField key={editingExpense.id} expense={editingExpense} onChanged={() => refresh && refresh()} />}
             </div>
             <ExpenseEditFooter saving={saving} saveDisabled={!editState.amount || !editState.date} onDelete={deleteExpense} onCancel={closeEdit} onSave={saveEdit} />

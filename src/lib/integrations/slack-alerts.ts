@@ -6,9 +6,11 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
-import { sendSlackMessage, buildAlertBlocks, buildWeeklyDigestBlocks } from './slack';
+import { sendSlackMessage, buildAlertBlocks, buildBillReminderMessage, buildWeeklyDigestBlocks } from './slack';
 import { readCredentials } from '@/lib/crypto';
 import type { SlackConfig } from './types';
+import type { SendAlertResult } from '@/lib/alerts/send';
+import type { ReminderBill } from '@/lib/bill-reminders';
 
 type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'monthly_report';
 
@@ -16,25 +18,26 @@ type AlertType = 'anomaly' | 'bill_due' | 'bill_overdue' | 'weekly_digest' | 'mo
 const ALERT_TO_NOTIFICATION: Record<AlertType, keyof SlackConfig['notifications']> = {
   anomaly: 'anomaly',
   bill_due: 'bill_due',
-  bill_overdue: 'overdue',
+  bill_overdue: 'bill_overdue',
   weekly_digest: 'weekly_digest',
   monthly_report: 'monthly_report',
 };
 
 /**
- * Send an alert to a user's Slack channel if they have it configured
+ * Send an alert to a user's Slack channel if they have it configured.
+ * `reason` means their settings rule it out; `error` means it failed and can be retried.
  */
 export async function sendSlackAlert(
   userId: string,
   alertType: AlertType,
   data: Record<string, unknown>
-): Promise<void> {
+): Promise<SendAlertResult> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceKey) {
     console.warn('[sendSlackAlert] Supabase not configured');
-    return;
+    return { sent: false, error: 'Not configured' };
   }
 
   const supabase = createClient(supabaseUrl, serviceKey);
@@ -46,36 +49,34 @@ export async function sendSlackAlert(
     .eq('user_id', userId)
     .eq('provider', 'slack')
     .eq('active', true)
-    .single();
+    .maybeSingle();
 
-  if (error || !connection) {
-    // User doesn't have Slack connected — silent return
-    return;
-  }
+  if (error) return { sent: false, error: error.message };
+  if (!connection) return { sent: false, reason: 'Slack not connected' };
 
   // Read token through decryption layer
   const creds = readCredentials(connection.credentials);
   const slackToken = creds?.access_token || connection.access_token;
-  if (!slackToken) return;
+  if (!slackToken) return { sent: false, reason: 'No Slack token' };
 
   const metadata = connection.metadata as SlackConfig | null;
   if (!metadata) {
     console.warn('[sendSlackAlert] No Slack metadata for user:', userId);
-    return;
+    return { sent: false, reason: 'No Slack settings' };
   }
 
   // Check if this notification type is enabled
   const notificationKey = ALERT_TO_NOTIFICATION[alertType];
   if (metadata.notifications && !metadata.notifications[notificationKey]) {
     // User has disabled this notification type
-    return;
+    return { sent: false, reason: 'Alert type disabled' };
   }
 
   // Get the alert channel
   const channelId = metadata.alert_channel_id;
   if (!channelId) {
     console.warn('[sendSlackAlert] No alert channel configured for user:', userId);
-    return;
+    return { sent: false, reason: 'No alert channel' };
   }
 
   // Build blocks based on alert type
@@ -94,25 +95,11 @@ export async function sendSlackAlert(
       break;
     }
 
-    case 'bill_due': {
-      blocks = buildAlertBlocks('due_soon', {
-        vendor: data.vendor,
-        amount: data.amount,
-        property: data.property,
-        due_date: data.dueDate,
-      });
-      text = `⏰ Bill due soon: ${data.vendor} — $${Number(data.amount || 0).toFixed(2)} due ${data.dueDate}`;
-      break;
-    }
-
+    case 'bill_due':
     case 'bill_overdue': {
-      blocks = buildAlertBlocks('overdue', {
-        vendor: data.vendor,
-        amount: data.amount,
-        property: data.property,
-        due_date: data.dueDate,
-      });
-      text = `🚨 Bill overdue: ${data.vendor} — $${Number(data.amount || 0).toFixed(2)} was due ${data.dueDate}`;
+      const message = buildBillReminderMessage(data.bills as ReminderBill[], alertType === 'bill_overdue');
+      blocks = message.blocks;
+      text = message.text;
       break;
     }
 
@@ -185,12 +172,14 @@ export async function sendSlackAlert(
     }
 
     default:
-      return;
+      return { sent: false, error: `Unknown alert type: ${alertType}` };
   }
 
   try {
     await sendSlackMessage(slackToken, channelId, text, blocks);
+    return { sent: true };
   } catch (err) {
     console.error('[sendSlackAlert] Failed to send Slack message:', err);
+    return { sent: false, error: 'Slack send failed' };
   }
 }

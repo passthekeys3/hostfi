@@ -72,7 +72,7 @@ export interface SlackConfig {
   notifications: {
     new_bill: boolean;
     bill_due: boolean;
-    overdue: boolean;
+    bill_overdue: boolean;
     anomaly: boolean;
     weekly_digest: boolean;
     monthly_report: boolean;

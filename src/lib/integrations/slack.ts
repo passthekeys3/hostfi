@@ -1,4 +1,6 @@
 import { parseReceipt, type ParsedReceipt } from '@/lib/receipt-parser';
+import { formatDate, plural } from '@/lib/utils';
+import type { ReminderBill } from '@/lib/bill-reminders';
 
 // Slack OAuth configuration
 const SLACK_SCOPES = [
@@ -314,12 +316,10 @@ function buildReceiptResponseBlocks(
  * Build Slack blocks for an expense alert
  */
 export function buildAlertBlocks(
-  type: 'due_soon' | 'overdue' | 'anomaly' | 'new_bill',
+  type: 'anomaly' | 'new_bill',
   data: Record<string, unknown>
 ): Record<string, unknown>[] {
   const headers: Record<string, string> = {
-    due_soon: '⏰ Bill Due Soon',
-    overdue: '🚨 Overdue Bill',
     anomaly: '⚠️ Anomaly Detected',
     new_bill: '📬 New Bill Parsed',
   };
@@ -358,6 +358,45 @@ export function buildAlertBlocks(
       ],
     },
   ];
+}
+
+/** Slack reads <...> and & as links and mentions, so text that came from a bill is escaped. */
+const slackText = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Most bills listed in one message; the rest are counted. Keeps it under Slack's 3,000-character limit. */
+const MAX_SLACK_BILLS = 15;
+
+/** One Slack message listing the bills that are due soon or overdue. */
+export function buildBillReminderMessage(
+  bills: ReminderBill[],
+  overdue: boolean
+): { text: string; blocks: Record<string, unknown>[] } {
+  const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const total = bills.reduce((sum, bill) => sum + bill.amount, 0);
+  const title = `${plural(bills.length, 'bill')} ${overdue ? 'overdue' : 'due soon'}`;
+  const lines = bills.slice(0, MAX_SLACK_BILLS).map(bill =>
+    `• *${slackText(bill.vendor.slice(0, 60))}* ${usd(bill.amount)}, ${slackText(bill.property.slice(0, 60))}: ${overdue ? 'was due' : 'due'} ${formatDate(bill.dueDate)}`
+  );
+  if (bills.length > MAX_SLACK_BILLS) lines.push(`and ${bills.length - MAX_SLACK_BILLS} more`);
+
+  return {
+    text: `${title}: ${usd(total)}`,
+    blocks: [
+      { type: 'header', text: { type: 'plain_text', text: title } },
+      { type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } },
+      {
+        type: 'actions',
+        elements: [
+          {
+            type: 'button',
+            text: { type: 'plain_text', text: 'View in HostFi' },
+            url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://hostfi.ai'}/dashboard/expenses`,
+            action_id: 'view_in_app',
+          },
+        ],
+      },
+    ],
+  };
 }
 
 /**

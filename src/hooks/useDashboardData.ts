@@ -44,9 +44,10 @@ export function generateAlertsFromExpenses(
     const property = properties.find(p => p.id === expense.property_id);
     const propertyName = property?.name || 'Unknown Property';
     const dueDate = expense.due_date;
+    if (expense.status !== 'pending' && expense.status !== 'overdue') continue;
 
-    // Overdue: due_date < today AND status is pending
-    if (dueDate < today && expense.status === 'pending') {
+    // Overdue: an unpaid bill whose due date has passed
+    if (dueDate < today) {
       const daysOverdue = daysBetweenDates(dueDate, today) ?? 0;
       alerts.push({
         id: `overdue-${expense.id}`,
@@ -60,8 +61,8 @@ export function generateAlertsFromExpenses(
         bill_id: expense.id,
       });
     }
-    // Due soon: due_date within 7 days AND status is pending
-    else if (dueDate >= today && dueDate <= sevenDaysFromNow && expense.status === 'pending') {
+    // Due soon: an unpaid bill due within 7 days
+    else if (dueDate <= sevenDaysFromNow) {
       const daysUntilDue = daysBetweenDates(today, dueDate) ?? 0;
       alerts.push({
         id: `due_soon-${expense.id}`,

@@ -42,8 +42,8 @@ function parseThreshold(text: string): number | null {
 
 const ALERT_TYPE_CONFIG = [
   { key: "anomaly", label: "Anomaly alerts", desc: "Unusual charges, spending spikes, possible issues" },
-  { key: "bill_due", label: "Due date reminders", desc: "Bills coming due in 3 days" },
-  { key: "bill_overdue", label: "Overdue alerts", desc: "Bills past their due date" },
+  { key: "bill_due", label: "Due date reminders", desc: "Unpaid bills coming due" },
+  { key: "bill_overdue", label: "Overdue alerts", desc: "Unpaid bills past their due date" },
   { key: "weekly_digest", label: "Weekly digest", desc: "Spending summary every Monday at 9 AM" },
   { key: "monthly_report", label: "Monthly report", desc: "Full P&L summary on the 1st of each month" },
   { key: "low_balance", label: "Low balance", desc: "Linked checking and savings total drops below an amount you choose, checked daily" },
@@ -69,8 +69,8 @@ const FREQUENCY_OPTIONS: Record<string, { label: string; options: { value: strin
   bill_overdue: {
     label: "Overdue alerts",
     options: [
-      { value: "immediately", label: "Immediately" },
-      { value: "daily", label: "Daily at 9 AM" },
+      { value: "immediately", label: "Once, the day after it's due" },
+      { value: "daily", label: "Every day" },
       { value: "every_3_days", label: "Every 3 days" },
     ],
   },

@@ -24,6 +24,7 @@ function NewExpenseForm() {
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory | null>(preselectedCategory);
   const [isRecurring, setIsRecurring] = useState(false);
   const [frequency, setFrequency] = useState<ExpenseFrequency>("monthly");
+  const [isUnpaid, setIsUnpaid] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [loading, setLoading] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -124,7 +125,8 @@ function NewExpenseForm() {
         vendor,
         amount,
         date,
-        status: "paid",
+        status: isUnpaid ? "pending" : "paid",
+        due_date: isUnpaid ? (form.get("due_date") as string) || null : null,
         notes,
         is_recurring: isRecurring,
         frequency: isRecurring ? frequency : "one-time",
@@ -359,6 +361,27 @@ function NewExpenseForm() {
           {receiptFileError && <p role="alert" className="mt-2 text-sm text-rose-600">{receiptFileError}</p>}
           <p className="mt-2 text-xs text-muted-foreground">JPG, PNG, WebP, HEIC or PDF, up to 10 MB. A scanned receipt is attached automatically.</p>
         </div>
+
+        {/* Unpaid bill: the due date drives the due and overdue reminders */}
+        <div className="flex items-center gap-3">
+          <label className="inline-flex items-center gap-3 min-h-[44px] cursor-pointer text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={isUnpaid}
+              onChange={(e) => setIsUnpaid(e.target.checked)}
+              className="w-5 h-5 rounded border-gray-300 accent-teal-600"
+            />
+            I haven&apos;t paid this yet
+          </label>
+        </div>
+
+        {isUnpaid && (
+          <div>
+            <label htmlFor="expense-due-date" className="block text-sm font-medium mb-2">Due date</label>
+            <input id="expense-due-date" name="due_date" type="date" required className={inputClass} />
+            <p className="mt-1.5 text-xs text-muted-foreground">HostFi lists it under Alerts when it&apos;s due soon or overdue. Email and Slack reminders are set up under Integrations.</p>
+          </div>
+        )}
 
         {/* Recurring toggle */}
         <div className="flex items-center gap-3">
