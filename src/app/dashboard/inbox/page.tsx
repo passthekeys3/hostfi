@@ -99,7 +99,7 @@ function getRelativeTime(receivedAt: string): string {
 
 interface InboxCardProps {
   item: InboxItem;
-  onConfirm: (propertyOverride?: string | null) => void;
+  onConfirm: (propertyOverride?: string | null, unpaid?: boolean) => void;
   onReject: () => void;
   onUpdate: (updates: Partial<InboxItem['parsed']> & { property_id?: string | null }) => void;
   properties: { id: string; name: string }[];
@@ -331,8 +331,18 @@ function InboxCard({ item, onConfirm, onReject, onUpdate, properties, allPropert
               disabled={!assignedProperty && item.match.match_type === 'none'}
               aria-describedby={!assignedProperty && item.match.match_type === 'none' ? `${cardId}-confirm-hint` : undefined}
             >
-              <Check className="w-3.5 h-3.5" aria-hidden="true" /> Confirm
+              <Check className="w-3.5 h-3.5" aria-hidden="true" /> {item.parsed.due_date ? "Confirm as paid" : "Confirm"}
             </button>
+            {item.parsed.due_date && (
+              <button
+                type="button"
+                onClick={() => onConfirm(assignedProperty, true)}
+                disabled={!assignedProperty && item.match.match_type === 'none'}
+                className="flex items-center gap-1.5 px-4 py-2 min-h-[44px] bg-white text-foreground rounded-xl hover:bg-gray-100 transition-all duration-200 text-xs font-medium border border-gray-200 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2"
+              >
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" /> Not paid yet
+              </button>
+            )}
             {!assignedProperty && item.match.match_type === 'none' && (
               <span id={`${cardId}-confirm-hint`} className="text-xs text-amber-600">← Assign a property first</span>
             )}
@@ -650,7 +660,7 @@ export default function InboxPage() {
   const processedTotalPages = Math.ceil(processedItems.length / ITEMS_PER_PAGE);
 
   /** Saves the review decision. Returns an error message to show, or null when it saved. */
-  const persistStatus = useCallback(async (id: string, status: "approved" | "dismissed", item?: InboxItem, propertyId?: string | null): Promise<string | null> => {
+  const persistStatus = useCallback(async (id: string, status: "approved" | "dismissed", item?: InboxItem, propertyId?: string | null, unpaid = false): Promise<string | null> => {
     try {
       const { createClient } = await import("@/lib/supabase/client");
       const supabase = createClient();
@@ -686,7 +696,8 @@ export default function InboxPage() {
             category: categoryMap[item.parsed.utility_type] || "utility",
             date: item.parsed.due_date || todayDateInput(),
             source: "email_parse",
-            status: "paid",
+            status: unpaid ? "pending" : "paid",
+            due_date: item.parsed.due_date,
             description: vendorName,
           });
           if (insertError) {
@@ -722,10 +733,10 @@ export default function InboxPage() {
     }
   }, [allProperties]);
 
-  const handleConfirm = useCallback((id: string, propertyOverride?: string | null) => {
+  const handleConfirm = useCallback((id: string, propertyOverride?: string | null, unpaid = false) => {
     const item = items.find((i) => i.id === id);
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: "confirmed" as const } : i)));
-    persistStatus(id, "approved", item, propertyOverride ?? item?.match.property_id).then(message => {
+    persistStatus(id, "approved", item, propertyOverride ?? item?.match.property_id, unpaid).then(message => {
       if (!message) return;
       setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: "pending_review" as const } : i)));
       alert(message);
@@ -845,7 +856,7 @@ export default function InboxPage() {
               aria-busy={bulkConfirming}
             >
               <Check className="w-3.5 h-3.5" aria-hidden="true" />
-              {bulkConfirming ? "Confirming..." : `Confirm all matched (${confirmableItems.length})`}
+              {bulkConfirming ? "Confirming..." : `Confirm all matched as paid (${confirmableItems.length})`}
             </button>
           )}
           {pendingItems.length > 0 && (
@@ -884,7 +895,7 @@ export default function InboxPage() {
               item={item}
               properties={allProperties}
               allProperties={allProperties}
-              onConfirm={(propertyOverride) => handleConfirm(item.id, propertyOverride)}
+              onConfirm={(propertyOverride, unpaid) => handleConfirm(item.id, propertyOverride, unpaid)}
               onReject={() => handleReject(item.id)}
               onUpdate={(updates) => handleUpdate(item.id, updates)}
             />
