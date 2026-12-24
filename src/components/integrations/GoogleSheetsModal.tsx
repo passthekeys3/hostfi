@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Check, ArrowRight, RefreshCw, ExternalLink, Shield, Unlink, FileSpreadsheet } from "lucide-react";
 import { GoogleModalShell, useGooglePickerAccessToken, deactivateGoogleConnection, formatRelativeTime } from "./GoogleModalShell";
 import type { GoogleSheetsModalProps } from "./types";
+import { syncedLabel, syncSheets } from "./sheets-sync";
 import { GooglePicker, type GooglePickerFile } from "@/components/google-picker";
 
 export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDisconnect }: GoogleSheetsModalProps) {
@@ -14,6 +15,7 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
     lastSynced: string | null;
   } | null>(null);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "success" | "error">("idle");
+  const [syncMessage, setSyncMessage] = useState("");
   const [changingSpreadsheet, setChangingSpreadsheet] = useState(false);
   const accessToken = useGooglePickerAccessToken(initialConnected);
 
@@ -67,58 +69,14 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
 
   const handleSyncAll = async () => {
     setSyncStatus("syncing");
+    setSyncMessage("");
     try {
-      // Fetch all expenses and sync
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) {
-        setSyncStatus("error");
-        return;
-      }
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        setSyncStatus("error");
-        return;
-      }
-
-      // Fetch expenses with property names
-      const { data: expenses } = await supabase
-        .from("expenses")
-        .select("date, amount, category, description, notes, properties(name)")
-        .eq("user_id", user.id)
-        .order("date", { ascending: false })
-        .limit(500);
-
-      if (!expenses || expenses.length === 0) {
-        setSyncStatus("success");
-        return;
-      }
-
-      // Transform to sync format
-      const formatted = expenses.map((e: Record<string, unknown>) => ({
-        date: e.date as string,
-        property_name: (e.properties as { name: string } | null)?.name || "Unknown",
-        category: e.category as string,
-        amount: e.amount as number,
-        description: e.description as string,
-        notes: (e.notes as string) || "",
-      }));
-
-      const res = await fetch("/api/integrations/google/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expenses: formatted }),
-      });
-
-      if (res.ok) {
-        setSyncStatus("success");
-        // Update last synced
-        setConnectionInfo((prev) => prev ? { ...prev, lastSynced: new Date().toISOString() } : prev);
-      } else {
-        setSyncStatus("error");
-      }
+      setSyncMessage(syncedLabel(await syncSheets()));
+      setSyncStatus("success");
+      setConnectionInfo((prev) => prev ? { ...prev, lastSynced: new Date().toISOString() } : prev);
     } catch (error) {
       console.error('Google Sheets sync failed:', error);
+      setSyncMessage(error instanceof Error ? error.message : "Could not sync your spreadsheet. Please try again.");
       setSyncStatus("error");
     }
   };
@@ -143,10 +101,10 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
               <div className="space-y-4">
                 <h4 className="text-sm font-semibold text-gray-900">Auto-export expense data</h4>
                 {[
-                  { label: "Expenses", desc: "Date, property, category, amount, vendor — all synced automatically" },
-                  { label: "Real-time sync", desc: "Spreadsheet updates as new expenses are added" },
+                  { label: "Expenses", desc: "Date, property, category, amount, vendor and notes, one row each" },
+                  { label: "Added as you go", desc: "Expenses you enter or confirm in your inbox are added right away" },
                   { label: "Share with CPA", desc: "Give view-only access to anyone who needs it" },
-                  { label: "Custom columns", desc: "Map HostFi fields to your preferred column layout" },
+                  { label: "Sync the rest", desc: "One click adds bank, imported and recurring expenses that are missing" },
                 ].map((item, i) => (
                   <div key={i} className="flex items-start gap-3">
                     <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center shrink-0 mt-0.5">
@@ -227,10 +185,6 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
                   <span className="text-gray-500">Last synced</span>
                   <span className="font-medium text-gray-700">{formatRelativeTime(connectionInfo?.lastSynced || null)}</span>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-gray-500">Sync mode</span>
-                  <span className="font-medium text-gray-700">Real-time</span>
-                </div>
               </div>
 
               {/* Action buttons */}
@@ -243,11 +197,13 @@ export function GoogleSheetsModal({ onClose, isConnected: initialConnected, onDi
                   {syncStatus === "syncing" ? (
                     <><RefreshCw className="w-4 h-4 animate-spin" /> Syncing...</>
                   ) : syncStatus === "success" ? (
-                    <><Check className="w-4 h-4" /> Synced!</>
+                    <><Check className="w-4 h-4" /> {syncMessage}</>
                   ) : (
                     <><RefreshCw className="w-4 h-4" /> Sync all expenses</>
                   )}
                 </button>
+                {syncStatus === "error" && <p role="alert" className="text-xs text-red-600">{syncMessage}</p>}
+                <p className="text-xs text-gray-500">Adds the expenses that aren&apos;t in your spreadsheet yet. Rows already there aren&apos;t changed.</p>
 
                 <button
                   onClick={handleDisconnect}

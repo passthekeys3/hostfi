@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { syncExpenseToSheets } from '@/lib/integrations/google-sync';
+import { syncExpensesToSheets } from '@/lib/integrations/google-sync';
 
 const isRateLimited = createRateLimiter('google-sync-expense', 30, 60_000);
 
 /**
  * POST /api/integrations/google/sync-expense
- * Sync a single expense to Google Sheets (fire-and-forget from client)
+ * Add one saved expense to Google Sheets (fire-and-forget from client)
+ * Body: { expense_id }
  */
 export async function POST(request: NextRequest) {
   try {
@@ -18,24 +19,12 @@ export async function POST(request: NextRequest) {
 
     const auth = await authenticateRequest();
 
-    const body = await request.json();
-    const { expense } = body as {
-      expense: {
-        date: string;
-        property_name: string;
-        category: string;
-        amount: number;
-        description: string;
-        notes?: string;
-      };
-    };
-
-    if (!expense || !expense.date || !expense.amount) {
-      return NextResponse.json({ error: 'Invalid expense data' }, { status: 400 });
+    const { expense_id } = (await request.json()) as { expense_id?: unknown };
+    if (typeof expense_id !== 'string' || !expense_id) {
+      return NextResponse.json({ error: 'Missing expense_id' }, { status: 400 });
     }
 
-    // Sync to Google Sheets (non-blocking conceptually, but we wait for response)
-    await syncExpenseToSheets(auth.userId, expense);
+    await syncExpensesToSheets(auth.userId, expense_id);
 
     return NextResponse.json({ success: true });
   } catch (error) {

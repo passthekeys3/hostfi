@@ -11,15 +11,21 @@ HostFi creates a spreadsheet called **HostFi Expenses** in your Google account. 
 
 ## What's Added
 
-New expenses are added to the sheet when you enter them on the **Add expense** page or confirm a bill in your **Inbox**. Each row has the date, property, category, amount, description, and notes.
+New expenses are added to the sheet when you enter them on the **Add expense** page or confirm a bill in your **Inbox**. Each row has the date, property, category, amount, vendor, and notes, plus a **HostFi ID** in the last column.
 
-Revenue, bank transactions, and imported expenses aren't added on their own. Changes you make to an expense later aren't updated in the sheet either.
+Bank, imported, and recurring expenses aren't added on their own. Use **Sync all expenses** to bring them in. Revenue isn't added. Changes you make to an expense later aren't updated in the sheet either.
 
 ## Sync All Expenses
 
-**Sync all expenses** adds your 500 most recent expenses to the sheet.
+**Sync all expenses** adds every expense that isn't in the sheet yet. You can use it as often as you like: rows already there are left alone, including any changes you made to them.
 
-> It adds rows without checking what's already there, so clicking it twice gives you each expense twice. Use it once, right after connecting.
+HostFi recognizes its rows by the **HostFi ID** column, so keep that column if you want to avoid doubles. Rows added before the column existed are matched by date, property, amount, and vendor instead.
+
+If you delete a row from the sheet, the next sync adds it back while the expense is still in HostFi.
+
+> Doubles that are already in your sheet stay there. To clear them, delete the extra rows, or delete every row below the headings and sync again.
+
+If you chose your own spreadsheet, it needs a tab named **Expenses**.
 
 ## Disconnecting
 
