@@ -1,23 +1,26 @@
 # Make (formerly Integromat)
 
-Connect HostFi to Make for advanced automation workflows.
+Start a Make scenario when something happens in HostFi.
+
+> **Pro feature**: Make is available on Pro and Business plans.
 
 ## Setting Up
 
-1. Go to **Integrations** and find Make
-2. Click **Connect**
-3. Copy your unique webhook URL
-4. In Make, create a new scenario with a **Webhook** trigger
-5. Paste your HostFi webhook URL
+1. In Make, create a scenario that starts with **Webhooks → Custom webhook**
+2. Copy the webhook address Make gives you
+3. In HostFi, go to **Integrations** and click **Connect** next to Make
+4. Pick a template or a custom webhook, then paste the address
+5. Choose the events to send, and create the webhook
+6. Copy the signing secret if you want to check that messages come from HostFi
 
-## Available Events
+## Events
 
-Same events as Zapier:
+- **expense.created**: an expense was added on the Add expense page
+- **anomaly.detected**: an expense was [flagged as unusual](/docs/features/anomaly-detection)
+- **receipt.parsed**: a bill you sent by email was read
 
-- **expense.created** — New expense added
-- **anomaly.detected** — Spending anomaly flagged
-- **receipt.parsed** — Bill read from a forwarded email
+Expenses from bank sync, CSV import, Slack, or your Inbox don't send **expense.created**.
 
-## Disconnecting
+## Turning It Off
 
-Click **Disconnect** to deactivate the webhook.
+Turn off the scenario in Make. To have the webhook removed from HostFi as well, email kevin@hostfi.ai.

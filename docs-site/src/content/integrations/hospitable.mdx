@@ -1,49 +1,28 @@
 # Hospitable
 
-Connect your Hospitable account to automatically sync properties, reservations, and financial data.
+Connect your Hospitable account to bring in properties and bookings.
 
 ## Connecting
 
-1. Go to **Integrations** and find Hospitable
-2. Click **Connect**
-3. You'll be redirected to Hospitable to authorize HostFi
-4. Grant the requested permissions (property, reservation, and financial data access)
-5. You'll be redirected back to HostFi
-6. Select which properties you want to sync
+1. Go to **Integrations** and click **Connect** next to Hospitable
+2. Sign in to Hospitable and approve access
+3. Back in HostFi, choose which properties to import
 
-## What Syncs
+## What Comes In
 
-### Properties
-All properties from your Hospitable account are imported. You can choose which ones to track in HostFi.
+- **Properties**: the ones you choose, up to your plan's limit
+- **Bookings**, added to your revenue: dates, guest, platform, and amount, with the platform's fee where Hospitable reports it. The first import covers about the last 2 years
 
-### Reservations & Revenue
-For each booking, HostFi imports:
-- Gross booking amount
-- Platform fees
-- Cleaning fees
-- Owner payout
-- Check-in and check-out dates
-- Platform (Airbnb, VRBO, Booking.com, etc.)
-- Confirmation code
+Your cleaning costs and other expenses aren't imported, so add those yourself or [link your bank](/docs/integrations/plaid).
 
-### Expenses
-Booking-related costs are automatically extracted as expenses:
-- Cleaning fees (categorized as Cleaning)
-- Platform commissions (categorized as Management)
+## Staying Up to Date
 
-## Real-Time Sync
+HostFi updates once a day, and also when Hospitable tells it that a booking or property has changed.
 
-HostFi receives webhooks from Hospitable for:
-- New reservations
-- Updated reservations
-- Property changes
+To sync by hand, open the integration with **Manage** and sync again.
 
-This means your data stays up to date automatically without manual syncing.
-
-## Manual Sync
-
-You can trigger a manual sync at any time from the integration card on the Integrations page.
+If you correct a booking in HostFi, syncing keeps your change unless the booking's dates change. **Re-import all bookings** replaces your changes with the original details.
 
 ## Disconnecting
 
-Click **Disconnect** on the Hospitable integration card. This removes the connection but all previously synced properties, revenue, and expenses are preserved.
+Click **Manage**, then **Disconnect**. Everything already imported stays in HostFi.
