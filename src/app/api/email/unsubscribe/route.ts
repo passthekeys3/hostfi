@@ -11,7 +11,6 @@ const OFF_PREFS = {
   email_monthly_report: false,
   email_monthly_pnl: false,
   email_tips: false,
-  email_anomaly_alerts: false,
 };
 
 /**
