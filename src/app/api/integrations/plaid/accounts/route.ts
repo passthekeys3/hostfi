@@ -41,7 +41,7 @@ export async function GET() {
     // Get Plaid items to show connection status
     const { data: items } = await supabase
       .from('plaid_items')
-      .select('item_id, institution_name, status, last_synced_at')
+      .select('item_id, institution_name, status, last_synced_at, left_out')
       .eq('user_id', auth.userId);
 
     return NextResponse.json({

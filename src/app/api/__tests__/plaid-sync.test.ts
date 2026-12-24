@@ -5,6 +5,7 @@ type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   fail: null as null | { table: string; op: string; code: string },
+  during: null as null | (() => Promise<unknown>),
   sync: { added: [], modified: [], removed: [], nextCursor: 'c2', accounts: [] } as Record<string, unknown>,
 }));
 
@@ -27,13 +28,20 @@ function makeDb() {
         return { data: op === 'insert' ? null : one ? data[0] ?? null : data, error: null };
       };
       const q: Record<string, unknown> = {
-        select: () => q, single: () => { one = true; return q; }, order: () => q, range: () => q, limit: () => q, gte: () => q,
+        select: () => q, single: () => { one = true; return q; }, maybeSingle: () => { one = true; return q; }, order: () => q, range: () => q, limit: () => q, gte: () => q,
         insert: (r: Row) => { op = 'insert'; payload = r; return q; },
         update: (r: Row) => { op = 'update'; payload = r; return q; },
         upsert: () => { op = 'upsert'; return q; },
         delete: () => { op = 'delete'; return q; },
         eq: (c: string, v: unknown) => { tests.push(r => r[c] === v); return q; },
         is: (c: string, v: unknown) => { tests.push(r => (r[c] ?? null) === v); return q; },
+        // Only understands the one filter the sync uses: "column.is.null,column.lt.<time>"
+        or: (f: string) => {
+          const [, c, before] = /^(\w+)\.is\.null,\w+\.lt\.(.+)$/.exec(f)!;
+          tests.push(r => r[c] == null || String(r[c]) < before);
+          return q;
+        },
+        not: (c: string) => { tests.push(r => r[c] != null); return q; },
         in: (c: string, v: unknown[]) => { tests.push(r => v.includes(r[c])); return q; },
         then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve().then(run).then(res, rej),
       };
@@ -48,10 +56,12 @@ vi.mock('@/lib/supabase/service', () => ({ getServiceClient: () => makeDb() }));
 vi.mock('@/lib/integrations/plaid', () => ({
   isPlaidConfigured: () => true,
   mapPlaidCategory: () => 'other',
-  fetchAllTransactions: async () => h.sync,
+  fetchAllTransactions: async () => { await h.during?.(); return h.sync; },
 }));
 
 import { POST } from '../integrations/plaid/sync/route';
+import { GET as CRON } from '../integrations/plaid/cron/route';
+import { syncAllBanks, type ServiceClient } from '@/lib/integrations/plaid-sync';
 
 const sync = async () => {
   const res = await POST(new NextRequest('https://hostfi.ai/api/integrations/plaid/sync', { method: 'POST' }));
@@ -60,11 +70,14 @@ const sync = async () => {
 const txn = (transaction_id: string, o: Row = {}) => ({
   transaction_id, account_id: 'a', amount: 40, date: '2026-12-10', name: 'Ace Hardware', merchant_name: 'Ace Hardware', pending: false, ...o,
 });
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const leftOut = () => h.tables.plaid_items[0].left_out;
 const cursor = () => h.tables.plaid_items[0].sync_cursor;
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   h.fail = null;
+  h.during = null;
   h.sync = { added: [], modified: [], removed: [], nextCursor: 'c2', accounts: [] };
   h.tables = {
     plaid_items: [{ id: 'i1', user_id: 'u1', status: 'active', access_token: 'access-x', sync_cursor: 'c1', institution_name: 'Chase' }],
@@ -153,20 +166,21 @@ describe('plaid sync', () => {
   });
 
   it('reports an unknown deposit instead of adding it as income', async () => {
-    h.sync.added = [txn('r1', { amount: -25, name: 'HOME DEPOT REFUND', merchant_name: 'Home Depot' })];
-    const { body } = await sync();
+    h.sync.added = [txn('r1', { amount: -25, name: 'HOME DEPOT REFUND', merchant_name: 'Home Depot', date: daysAgo(3) })];
+    await sync();
     expect(h.tables.revenue).toHaveLength(0);
-    expect(body.unknownDeposits).toEqual([{ name: 'HOME DEPOT REFUND', amount: 25, date: '2026-12-10' }]);
+    expect(leftOut()).toEqual([{ id: 'r1', kind: 'deposit', name: 'HOME DEPOT REFUND', amount: 25, date: daysAgo(3) }]);
   });
 
   it('lists a card payment instead of adding it as an expense', async () => {
     h.sync.added = [
-      txn('c1', { amount: 900, name: 'Payment to Chase card ending in 1234', merchant_name: null }),
+      txn('c1', { amount: 900, name: 'Payment to Chase card ending in 1234', merchant_name: null, date: daysAgo(3) }),
       txn('c2', { amount: 40 }),
     ];
     const { body } = await sync();
     expect(h.tables.expenses).toHaveLength(1);
-    expect(body).toMatchObject({ added: 1, ownTransfers: [{ name: 'Payment to Chase card ending in 1234', amount: 900, date: '2026-12-10' }] });
+    expect(body).toMatchObject({ added: 1 });
+    expect(leftOut()).toMatchObject([{ kind: 'transfer', name: 'Payment to Chase card ending in 1234', amount: 900 }]);
     expect(cursor()).toBe('c2');
   });
 
@@ -175,5 +189,82 @@ describe('plaid sync', () => {
     h.tables.integration_connections = [{ user_id: 'u1', provider: 'plaid', active: true, access_token: 'stored_in_plaid_items', metadata: {} }];
     expect((await sync()).status).toBe(409);
     expect(h.tables.plaid_items[0].access_token).toBe('access-x');
+  });
+
+  it('keeps the left-out list between syncs, and drops old entries and ones the bank took back', async () => {
+    const entry = (id: string, date: string) => ({ id, kind: 'deposit', name: id, amount: 5, date });
+    h.tables.plaid_items[0].left_out = [entry('kept', daysAgo(9)), entry('gone', daysAgo(5)), entry('old', daysAgo(120))];
+    h.sync.added = [txn('new', { amount: -7, name: 'Zelle', merchant_name: null, date: daysAgo(1) })];
+    h.sync.removed = [{ transaction_id: 'gone' }];
+    await sync();
+    expect((leftOut() as Row[]).map(t => t.id)).toEqual(['new', 'kept']);
+  });
+
+  it('refuses a second sync while one is running, so nothing is added twice', async () => {
+    h.sync.added = [txn('t1')];
+    let second: { status: number } | undefined;
+    h.during = async () => { h.during = null; second = await sync(); };
+    expect((await sync()).body.added).toBe(1);
+    expect(second?.status).toBe(409);
+    expect(h.tables.expenses).toHaveLength(1);
+    expect((await sync()).status).toBe(200);
+  });
+
+  it('runs again after a crashed sync, and after a failed one', async () => {
+    h.tables.plaid_items[0].sync_started_at = new Date(Date.now() - 5 * 60_000).toISOString();
+    expect((await sync()).status).toBe(409);
+    h.tables.plaid_items[0].sync_started_at = new Date(Date.now() - 11 * 60_000).toISOString();
+    h.during = async () => { throw new Error('bank is down'); };
+    expect((await sync()).body.errors).toHaveLength(1);
+    expect(h.tables.plaid_items[0].sync_started_at).toBeNull();
+  });
+});
+
+describe('daily bank sync', () => {
+  const daily = (budget = 1000) => syncAllBanks(makeDb() as unknown as ServiceClient, budget);
+  const cron = (authorization?: string) =>
+    CRON(new NextRequest('https://hostfi.ai/api/integrations/plaid/cron', { headers: authorization ? { authorization } : {} }));
+
+  beforeEach(() => {
+    h.tables.profiles = [{ id: 'u1', plan: 'pro' }];
+    h.sync.added = [txn('t1')];
+  });
+
+  it('imports new transactions once', async () => {
+    expect(await daily()).toEqual({ synced: 1, skipped: 0, failed: 0, postponed: 0 });
+    await daily();
+    expect(h.tables.expenses).toHaveLength(1);
+  });
+
+  it('leaves a bank alone until the host has done its first import', async () => {
+    h.tables.plaid_items.push({ ...h.tables.plaid_items[0], id: 'i2', sync_cursor: null });
+    await daily();
+    expect(h.tables.plaid_items.map(i => i.sync_cursor)).toEqual(['c2', null]);
+    h.tables.plaid_items.shift();
+    expect(await daily()).toEqual({ synced: 0, skipped: 0, failed: 0, postponed: 0 });
+  });
+
+  it('skips the Free plan', async () => {
+    h.tables.profiles[0].plan = 'free';
+    expect(await daily()).toMatchObject({ synced: 0, skipped: 1 });
+    expect(h.tables.expenses).toHaveLength(0);
+  });
+
+  it('carries on after a host fails, and stops when time is up', async () => {
+    h.tables.profiles.push({ id: 'u2', plan: 'business' });
+    h.tables.properties.push({ id: 'p2', user_id: 'u2' });
+    h.tables.plaid_items.push({ ...h.tables.plaid_items[0], id: 'i2', user_id: 'u2' });
+    h.during = async () => { h.during = null; throw new Error('bank is down'); };
+    expect(await daily()).toEqual({ synced: 1, skipped: 0, failed: 1, postponed: 0 });
+    expect(await daily(0)).toMatchObject({ synced: 0, postponed: 2 });
+  });
+
+  it('only runs for the scheduler', async () => {
+    vi.stubEnv('CRON_SECRET', 's');
+    expect((await cron()).status).toBe(401);
+    expect((await cron('Bearer nope')).status).toBe(401);
+    expect(h.tables.expenses).toHaveLength(0);
+    expect(await (await cron('Bearer s')).json()).toMatchObject({ success: true, synced: 1 });
+    vi.unstubAllEnvs();
   });
 });

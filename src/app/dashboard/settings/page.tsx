@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Copy, Check, RotateCcw, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { resetOnboarding } from "@/lib/onboarding";
@@ -24,7 +25,6 @@ export default function SettingsPage() {
     email_weekly_digest: true,
     email_monthly_pnl: false,
     email_tips: true,
-    email_anomaly_alerts: true,
   });
   const [prefsLoaded, setPrefsLoaded] = useState(false);
 
@@ -320,7 +320,8 @@ export default function SettingsPage() {
       <div className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.08)] border border-gray-100 p-7 space-y-5">
         <h2 className="text-base font-semibold uppercase tracking-wide">Email preferences</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          Choose which emails you receive from HostFi.
+          Choose which emails you receive from HostFi. For alerts about unusual expenses, bills, and low balances, open Email alerts on the{" "}
+          <Link href="/dashboard/integrations" className="text-teal-700 underline">Integrations page</Link>.
         </p>
         {!prefsLoaded ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -332,7 +333,6 @@ export default function SettingsPage() {
               { id: 'email_weekly_digest', label: 'Weekly digest', desc: 'Expense summary every Monday' },
               { id: MONTHLY_PNL_PREF, label: 'Email me a monthly P&L', desc: pnlLocked ? "Last month's profit and loss by property on the 1st of each month. Requires the Pro plan." : "Last month's profit and loss by property, with a CSV, on the 1st of each month" },
               { id: 'email_tips', label: 'Tips and updates', desc: 'Product tips and feature announcements' },
-              { id: 'email_anomaly_alerts', label: 'Anomaly alerts', desc: 'Unusual expense notifications' },
             ].map((pref) => (
               <label key={pref.id} className="flex items-start gap-3 cursor-pointer">
                 <input
