@@ -249,6 +249,21 @@ describe('hospitable-connect webhook: reservation events', () => {
     expect(del.filters).toContainEqual(['hospitable_connect_reservation_id', 'R1']);
   });
 
+  it('records taxes paid out to the host, and removes them when the booking is cancelled', async () => {
+    state.property = { id: 'p1' };
+    await send('reservation.created', {
+      ...RESERVATION,
+      financials: { host: { accommodation: { amount: 46350 }, service_fee: { amount: 1350 }, taxes: [{ amount: 5000, label: 'Tax' }], payout: { amount: 50000 } } },
+    });
+    const [insert] = writes(state, 'expenses');
+    expect(insert.row).toMatchObject({ user_id: 'u1', category: 'taxes', amount: 50, description: 'Taxes — Booking HM123', status: 'paid' });
+
+    await send('reservation.cancelled', { id: 'R1', platform_id: 'HM123' });
+    const removal = writes(state, 'expenses')[1];
+    expect(removal.op).toBe('delete');
+    expect(removal.filters).toEqual([['user_id', 'u1'], ['source', 'pms_sync'], ['description', 'Taxes — Booking HM123']]);
+  });
+
   it('ignores bookings on listings HostFi has not imported', async () => {
     state.property = null;
     await send('reservation.created', RESERVATION);

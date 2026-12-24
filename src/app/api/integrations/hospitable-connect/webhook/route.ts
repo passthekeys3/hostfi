@@ -26,6 +26,7 @@ import {
   type HospitableConnectListing,
   type HospitableConnectReservation,
 } from '@/lib/integrations/hospitable-connect';
+import { removeBookingTaxExpense } from '@/lib/integrations/booking-taxes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Supabase = SupabaseClient<any>;
@@ -250,12 +251,19 @@ async function handleReservationEvent(
   const status = typeof reservation.status === 'string' ? reservation.status : '';
   if (isRemoval(eventType) || /cancel|declined|denied/i.test(status)) {
     // Same as the Hostaway webhook: a cancelled booking's revenue entry is removed.
-    const { error } = await supabase
+    const { data: removed, error } = await supabase
       .from('revenue')
       .delete()
       .eq('user_id', userId)
-      .eq('hospitable_connect_reservation_id', String(reservationId));
-    if (error) console.error('Hospitable Connect webhook: revenue delete failed:', error.message);
+      .eq('hospitable_connect_reservation_id', String(reservationId))
+      .select('confirmation_code');
+    if (error) {
+      console.error('Hospitable Connect webhook: revenue delete failed:', error.message);
+      return;
+    }
+    await removeBookingTaxExpense(
+      supabase, userId, removed?.[0]?.confirmation_code || reservation.platform_id || String(reservationId)
+    );
     return;
   }
 

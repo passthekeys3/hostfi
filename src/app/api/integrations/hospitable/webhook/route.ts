@@ -13,6 +13,7 @@ import {
   type HospitableReservation,
 } from '@/lib/integrations/hospitable';
 import { readCredentials } from '@/lib/crypto';
+import { removeBookingTaxExpense } from '@/lib/integrations/booking-taxes';
 import { isCancelledStatus } from '@/lib/integrations/booking-sync';
 import { reconcileBillingBestEffort } from '@/lib/property-billing';
 
@@ -257,12 +258,19 @@ export async function POST(request: NextRequest) {
 
       for (const prop of properties) {
         if (cancelled) {
-          const { error } = await supabase
+          const { data: removed, error } = await supabase
             .from('revenue')
             .delete()
             .eq('user_id', prop.user_id)
-            .eq('hospitable_reservation_id', hospReservationId);
-          if (error) console.error('Hospitable webhook: failed to remove a cancelled reservation:', error.message);
+            .eq('hospitable_reservation_id', hospReservationId)
+            .select('confirmation_code');
+          if (error) {
+            console.error('Hospitable webhook: failed to remove a cancelled reservation:', error.message);
+            continue;
+          }
+          await removeBookingTaxExpense(
+            supabase, prop.user_id, removed?.[0]?.confirmation_code || reservation.platform_id || hospReservationId
+          );
           continue;
         }
 
@@ -303,10 +311,10 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        // Extract host-side fees/taxes as expenses (cleaning fees, host taxes)
+        // Record taxes paid out to the host as an expense
         const expenses = extractExpensesFromReservation(reservation, prop.id);
         for (const expense of expenses) {
-          // Upsert by reservation ID + description to avoid duplicates
+          // Match on the description, which holds the booking code, to avoid duplicates
           const { data: existingExpense } = await supabase
             .from('expenses')
             .select('id')
@@ -321,9 +329,10 @@ export async function POST(request: NextRequest) {
               .update({ amount: expense.amount, date: expense.date, category: expense.category })
               .eq('id', existingExpense.id);
           } else {
-            await supabase
+            const { error } = await supabase
               .from('expenses')
               .insert({ user_id: prop.user_id, ...expense });
+            if (error) console.error('Hospitable webhook: expense insert failed:', error.message);
           }
         }
       }
