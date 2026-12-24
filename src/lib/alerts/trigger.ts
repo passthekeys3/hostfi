@@ -50,38 +50,6 @@ export function triggerAnomalyAlert(
 }
 
 /**
- * Trigger bill due reminder
- */
-export function triggerBillDueAlert(
-  userId: string,
-  data: {
-    vendor: string;
-    amount: number;
-    property: string;
-    dueDate: string;
-    daysUntilDue: number;
-  }
-): Promise<void> {
-  return triggerAlert(userId, 'bill_due', data);
-}
-
-/**
- * Trigger bill overdue alert
- */
-export function triggerBillOverdueAlert(
-  userId: string,
-  data: {
-    vendor: string;
-    amount: number;
-    property: string;
-    dueDate: string;
-    daysOverdue: number;
-  }
-): Promise<void> {
-  return triggerAlert(userId, 'bill_overdue', data);
-}
-
-/**
  * Trigger weekly digest
  */
 export function triggerWeeklyDigest(

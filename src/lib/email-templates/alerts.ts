@@ -5,6 +5,8 @@
 
 import { escapeHtml } from '@/lib/escape-html';
 import { isHttpUrl } from '@/lib/permits';
+import { formatDate, plural } from '@/lib/utils';
+import type { ReminderBill } from '@/lib/bill-reminders';
 
 interface EmailTemplate {
   subject: string;
@@ -103,88 +105,54 @@ export function anomalyAlertEmail(data: {
   };
 }
 
-/**
- * Bill due reminder
- */
-export function billDueEmail(data: {
-  vendor: string;
-  amount: number;
-  property: string;
-  dueDate: string;
-  daysUntilDue: number;
-}): EmailTemplate {
+const billDays = (bill: ReminderBill, overdue: boolean): string => {
+  if (overdue) return `${plural(bill.days, 'day')} late`;
+  if (bill.days === 0) return 'due today';
+  return bill.days === 1 ? 'due tomorrow' : `due in ${bill.days} days`;
+};
+
+/** One email for all of a host's bills, so several bills on one day don't mean several emails. */
+function billReminderEmail(bills: ReminderBill[], overdue: boolean): EmailTemplate {
+  const total = bills.reduce((sum, bill) => sum + bill.amount, 0);
+  const [first] = bills;
+  const subject = bills.length === 1
+    ? `${overdue ? 'Overdue: ' : ''}${first.vendor} bill for $${fmtUSD(first.amount)}${overdue ? '' : ` is ${billDays(first, false)}`}`
+    : `${bills.length} bills ${overdue ? 'are overdue' : 'are due soon'}: $${fmtUSD(total)} in total`;
+  const color = overdue ? '#dc2626' : '#92400e';
+
+  const rows = bills.map(bill => `
+    <tr>
+      <td style="padding:12px 0;border-bottom:1px solid #f3f4f6;">
+        <p style="font-size:14px;font-weight:600;color:#111827;margin:0;">${escapeHtml(bill.vendor)}</p>
+        <p style="font-size:13px;color:#6b7280;margin:2px 0 0;">${escapeHtml(bill.property)}</p>
+      </td>
+      <td style="padding:12px 0;border-bottom:1px solid #f3f4f6;text-align:right;">
+        <p style="font-size:14px;font-weight:600;color:#111827;margin:0;">$${fmtUSD(bill.amount)}</p>
+        <p style="font-size:13px;color:${color};margin:2px 0 0;">${formatDate(bill.dueDate)}, ${billDays(bill, overdue)}</p>
+      </td>
+    </tr>`).join('');
+
   return {
-    subject: `${data.vendor} bill of $${fmtUSD(data.amount)} due in ${data.daysUntilDue} days`,
+    subject,
     html: `${HEADER}
-      <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:20px;margin:0 0 20px;">
-        <p style="font-size:14px;font-weight:600;color:#92400e;margin:0 0 4px;">📅 Bill Due Soon</p>
-        <p style="font-size:13px;color:#78350f;margin:0;">
-          Due in ${data.daysUntilDue} day${data.daysUntilDue !== 1 ? 's' : ''} — ${data.dueDate}
-        </p>
-      </div>
-
-      <div style="background:#f9fafb;border-radius:12px;padding:20px;margin:0 0 20px;">
-        <div style="margin-bottom:12px;">
-          <span style="font-size:12px;color:#6b7280;">Amount Due</span>
-          <p style="font-size:24px;font-weight:700;color:#111827;margin:4px 0 0;">$${fmtUSD(data.amount)}</p>
-        </div>
-        <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">
-          <tr>
-            <td style="font-size:13px;color:#6b7280;padding-bottom:8px;">Vendor</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${data.vendor}</td>
-          </tr>
-          <tr>
-            <td style="font-size:13px;color:#6b7280;">Property</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;">${data.property}</td>
-          </tr>
-        </table>
-      </div>
-
-      ${BUTTON('View All Bills', 'https://hostfi.ai/dashboard/expenses')}
+      <h1 style="font-size:22px;font-weight:700;margin:0 0 8px;">${plural(bills.length, 'bill')} ${overdue ? 'overdue' : 'due soon'}</h1>
+      <p style="font-size:14px;color:#6b7280;margin:0 0 16px;">
+        $${fmtUSD(total)} in total. Already paid? Mark ${bills.length === 1 ? 'it' : 'them'} as paid in HostFi and the reminders stop.
+      </p>
+      <table cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 20px;">${rows}</table>
+      ${BUTTON(bills.length === 1 ? 'View bill' : 'View bills', 'https://hostfi.ai/dashboard/expenses')}
     ${FOOTER}`,
   };
 }
 
-/**
- * Bill overdue alert
- */
-export function billOverdueEmail(data: {
-  vendor: string;
-  amount: number;
-  property: string;
-  dueDate: string;
-  daysOverdue: number;
-}): EmailTemplate {
-  return {
-    subject: `OVERDUE: ${data.vendor} bill of $${fmtUSD(data.amount)} for ${data.property}`,
-    html: `${HEADER}
-      <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:20px;margin:0 0 20px;">
-        <p style="font-size:14px;font-weight:600;color:#991b1b;margin:0 0 4px;">🚨 Bill Overdue</p>
-        <p style="font-size:13px;color:#7f1d1d;margin:0;">
-          ${data.daysOverdue} day${data.daysOverdue !== 1 ? 's' : ''} past due (was due ${data.dueDate})
-        </p>
-      </div>
+/** Bills coming due */
+export function billDueEmail(data: { bills: ReminderBill[] }): EmailTemplate {
+  return billReminderEmail(data.bills, false);
+}
 
-      <div style="background:#f9fafb;border-radius:12px;padding:20px;margin:0 0 20px;">
-        <div style="margin-bottom:12px;">
-          <span style="font-size:12px;color:#6b7280;">Amount Due</span>
-          <p style="font-size:24px;font-weight:700;color:#dc2626;margin:4px 0 0;">$${fmtUSD(data.amount)}</p>
-        </div>
-        <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">
-          <tr>
-            <td style="font-size:13px;color:#6b7280;padding-bottom:8px;">Vendor</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${data.vendor}</td>
-          </tr>
-          <tr>
-            <td style="font-size:13px;color:#6b7280;">Property</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;">${data.property}</td>
-          </tr>
-        </table>
-      </div>
-
-      ${BUTTON('Pay Now', 'https://hostfi.ai/dashboard/expenses')}
-    ${FOOTER}`,
-  };
+/** Bills past their due date */
+export function billOverdueEmail(data: { bills: ReminderBill[] }): EmailTemplate {
+  return billReminderEmail(data.bills, true);
 }
 
 /**
