@@ -1,34 +1,24 @@
 # Anomaly Detection
 
-HostFi monitors your spending patterns and alerts you when something looks unusual.
+HostFi flags expenses that look unusually high.
 
 ## How It Works
 
-The system compares each new expense against your recent spending history for that category and property. If an expense is significantly higher than your rolling average, it's flagged as an anomaly.
+When you add an expense on the **Add expense** page, HostFi compares it with your average for the same category over the last 90 days, across all your properties. If it's more than double that average, it's flagged.
 
-## Types of Anomalies
+HostFi needs at least 3 earlier expenses in that category before it can compare. Expenses from bank sync, CSV import, emailed bills, and Slack aren't checked.
 
-- **Spending spike** — An expense that's unusually high compared to recent months
-- **New vendor** — A charge from a vendor you haven't seen before
-- **Duplicate charge** — A potential duplicate expense (same amount, same vendor, close dates)
+## Reviewing Flags
 
-## Viewing Anomalies
+Flagged expenses appear on the **Alerts** page, and your dashboard shows how many there are. For each one you can:
 
-Anomalies appear in two places:
+- **Acknowledge** it, to mark that you've seen it
+- **Dismiss** it, if nothing is wrong
 
-- **Dashboard** — The Anomalies stat card shows the count of active anomalies
-- **Alerts** — The full alerts page shows details of each anomaly
+## Getting Notified
 
-## Managing Anomalies
+To be emailed when an expense is flagged, set up [Email Alerts](/docs/integrations/email-alerts) on the Integrations page (Pro and Business). On Business, you can also get flags in [Slack](/docs/integrations/slack).
 
-For each anomaly, you can:
+## Duplicates
 
-- **Acknowledge** — Mark it as seen but keep it active
-- **Resolve** — Confirm it's legitimate and close it
-- **Dismiss** — Mark it as a false positive
-
-## Alert Notifications
-
-If you have email alerts enabled, you'll receive notifications when new anomalies are detected. Configure alert preferences in **Settings**.
-
-> **Tip:** The anomaly detection gets more accurate over time as it builds a history of your spending patterns. The first few months may have more false positives.
+Looking for charges entered twice? Those show on your dashboard. See [Possible Duplicates](/docs/features/expense-tracking#possible-duplicates).
