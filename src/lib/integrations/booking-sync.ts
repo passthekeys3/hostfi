@@ -28,7 +28,7 @@ type RevenueRow = {
 
 export type SyncedBooking =
   | { id: string; state: 'active'; row: RevenueRow; onImported?: () => Promise<void> }
-  | { id: string; state: 'cancelled' }
+  | { id: string; state: 'cancelled'; onRemoved?: () => Promise<void> }
   | { id: string; state: 'skip'; reason: string };
 
 export interface BookingSyncResult {
@@ -93,8 +93,9 @@ export async function saveBookings(
     if (booking.state === 'cancelled') {
       if (!current) { skip('cancelled'); continue; }
       const { error } = await supabase.from('revenue').delete().eq('user_id', userId).eq(idColumn, booking.id);
-      if (error) failed('removal', booking.id, error.message);
-      else result.removed++;
+      if (error) { failed('removal', booking.id, error.message); continue; }
+      result.removed++;
+      await booking.onRemoved?.();
       continue;
     }
 

@@ -9,6 +9,7 @@
  */
 
 import { amountsFromPayout } from './booking-sync';
+import { bookingTaxExpense, sumCents, type BookingExpense } from './booking-taxes';
 
 const HOSPITABLE_API_BASE = 'https://public.api.hospitable.com';
 const HOSPITABLE_AUTH_BASE = 'https://auth.hospitable.com';
@@ -460,9 +461,9 @@ export function mapReservationToRevenue(
 }
 
 /**
- * Extract host-side costs from a reservation as HostFi expense entries.
- * Only includes actual costs deducted from the host payout (taxes, adjustments).
- * 
+ * Extract host-side costs from a reservation as HostFi expense entries: only taxes paid out to
+ * the host.
+ *
  * NOTE: guest_fees (cleaning fee, etc.) are NOT expenses — they are fees the host
  * charges guests and are included in the host's revenue total. The host's actual
  * cleaning cost (what they pay their cleaner) is a separate expense entered manually
@@ -471,41 +472,19 @@ export function mapReservationToRevenue(
 export function extractExpensesFromReservation(
   reservation: HospitableReservation,
   propertyId: string
-): Array<{
-  property_id: string;
-  category: string;
-  description: string;
-  amount: number;
-  date: string;
-  source: 'pms_sync';
-}> {
-  const expenses: Array<{
-    property_id: string;
-    category: string;
-    description: string;
-    amount: number;
-    date: string;
-    source: 'pms_sync';
-  }> = [];
+): BookingExpense[] {
   const host = reservation.financials?.host;
-  if (!host) return expenses;
+  if (!host) return [];
 
-  const checkIn = reservation.arrival_date?.split('T')[0] || new Date().toISOString().split('T')[0];
-  const code = reservation.platform_id || reservation.id;
-
-  // Host taxes (occupancy tax, VAT, etc. — actual costs deducted from payout)
-  for (const tax of host.taxes || []) {
-    const amt = Math.abs(tax.amount) / 100;
-    if (amt === 0) continue;
-    expenses.push({
-      property_id: propertyId,
-      category: 'tax',
-      description: `${tax.label || 'Tax'} — Booking ${code}`,
-      amount: amt,
-      date: checkIn,
-      source: 'pms_sync',
-    });
-  }
-
-  return expenses;
+  return bookingTaxExpense({
+    payout: host.revenue?.amount || 0,
+    beforeTax: host.accommodation
+      ? host.accommodation.amount + sumCents(host.guest_fees) + sumCents(host.adjustments)
+        - Math.abs(sumCents(host.host_fees)) - Math.abs(sumCents(host.discounts))
+      : null,
+    taxes: sumCents(host.taxes),
+    code: reservation.platform_id || reservation.id,
+    propertyId,
+    date: reservation.arrival_date?.split('T')[0] || new Date().toISOString().split('T')[0],
+  });
 }

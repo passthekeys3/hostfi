@@ -24,6 +24,7 @@ import {
   type HospitableConnectListing,
   type HospitableConnectReservation,
 } from '@/lib/integrations/hospitable-connect';
+import { removeBookingTaxExpense } from '@/lib/integrations/booking-taxes';
 import { isCancelledStatus, loadPropertyMap, saveBookings, type BookingSyncResult, type SyncedBooking } from '@/lib/integrations/booking-sync';
 
 export async function POST(request: NextRequest) {
@@ -199,7 +200,9 @@ export async function POST(request: NextRequest) {
           const listingId = String((reservation.listing_id || reservation.listing?.id) ?? '');
           const propertyId = propertyMap.get(listingId);
           if (selected && !selected.has(listingId)) return { id, state: 'skip', reason: 'not_selected' };
-          if (isCancelledStatus(reservation.status)) return { id, state: 'cancelled' };
+          if (isCancelledStatus(reservation.status)) {
+            return { id, state: 'cancelled', onRemoved: () => removeBookingTaxExpense(supabase, userId, reservation.platform_id || id) };
+          }
           if (!propertyId) return { id, state: 'skip', reason: 'no_matching_property' };
           return {
             id,

@@ -10,6 +10,7 @@
  */
 
 import { amountsFromPayout } from './booking-sync';
+import { bookingTaxExpense, sumCents, type BookingExpense } from './booking-taxes';
 
 const HOSPITABLE_CONNECT_BASE = 'https://connect.hospitable.com/api/v1';
 
@@ -473,57 +474,37 @@ export function mapReservationToRevenue(
 }
 
 /**
- * Extract host-side costs from a reservation as expense entries.
- * Only includes actual costs deducted from the host payout (taxes).
- * 
+ * Extract host-side costs from a reservation as expense entries: taxes paid out to the host, and
+ * extra host fees.
+ *
  * NOTE: cleaning_fee is NOT an expense — it's what the host charges guests and is
  * included in the host's revenue total. The actual cleaning cost (what you pay your
  * cleaner) is a separate expense entered manually or via bank sync (Plaid).
- * 
+ *
  * Note: expenses table has CHECK constraint requiring source = 'pms_sync'
  * Note: Do NOT include hospitable_reservation_id on expenses (column doesn't exist)
  */
 export function extractExpenses(
   reservation: HospitableConnectReservation,
   propertyId: string
-): Array<{
-  property_id: string;
-  category: string;
-  description: string;
-  amount: number;
-  date: string;
-  source: 'pms_sync';
-}> {
-  const expenses: Array<{
-    property_id: string;
-    category: string;
-    description: string;
-    amount: number;
-    date: string;
-    source: 'pms_sync';
-  }> = [];
-
+): BookingExpense[] {
   const hostFinancials = reservation.financials?.host;
-  if (!hostFinancials) return expenses;
+  if (!hostFinancials) return [];
 
   const checkIn = reservation.arrival_date?.split('T')[0] || new Date().toISOString().split('T')[0];
   const code = reservation.platform_id || reservation.id;
 
-  // NOTE: cleaning_fee deliberately excluded — it's guest-facing revenue, not a host expense
-
-  // Host taxes
-  for (const tax of hostFinancials.taxes || []) {
-    const amt = Math.abs(tax.amount) / 100;
-    if (amt === 0) continue;
-    expenses.push({
-      property_id: propertyId,
-      category: 'tax',
-      description: `${tax.label || 'Tax'} — Booking ${code}`,
-      amount: amt,
-      date: checkIn,
-      source: 'pms_sync',
-    });
-  }
+  const expenses = bookingTaxExpense({
+    payout: hostFinancials.payout?.amount || 0,
+    beforeTax: hostFinancials.accommodation
+      ? hostFinancials.accommodation.amount + (hostFinancials.cleaning_fee?.amount || 0) + sumCents(hostFinancials.fees)
+        - Math.abs(hostFinancials.service_fee?.amount || 0) - Math.abs(sumCents(hostFinancials.discounts))
+      : null,
+    taxes: sumCents(hostFinancials.taxes),
+    code,
+    propertyId,
+    date: checkIn,
+  });
 
   // Additional host fees (pass-through fees, etc. — NOT cleaning or guest-facing fees)
   for (const fee of hostFinancials.fees || []) {
