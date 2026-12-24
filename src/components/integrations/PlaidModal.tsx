@@ -19,6 +19,7 @@ interface PlaidItem {
   institution_name: string | null;
   status: string;
   last_synced_at: string | null;
+  left_out: LeftOut[] | null;
 }
 
 interface MappedAccount {
@@ -36,6 +37,8 @@ interface Property {
 }
 
 interface LeftOut {
+  id: string;
+  kind: "deposit" | "transfer";
   name: string;
   amount: number;
   date: string;
@@ -47,8 +50,6 @@ interface SyncResult {
   revenue: number;
   errors: string[];
   rejected: number;
-  unknownDeposits: LeftOut[];
-  ownTransfers: LeftOut[];
 }
 
 /** Imports new bank transactions. Throws with a message to show when the sync can't run. */
@@ -68,8 +69,6 @@ async function runSync(): Promise<SyncResult> {
     revenue: data.revenue ?? 0,
     errors: data.errors ?? [],
     rejected: data.rejected ?? 0,
-    unknownDeposits: data.unknownDeposits ?? [],
-    ownTransfers: data.ownTransfers ?? [],
   };
 }
 
@@ -91,8 +90,8 @@ function LeftOutList({ items, children }: { items: LeftOut[]; children: React.Re
     <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-left text-xs text-amber-800">
       <p>{children}</p>
       <ul className="mt-2 space-y-1 max-h-32 overflow-y-auto">
-        {items.map((d, i) => (
-          <li key={i} className="flex justify-between gap-3">
+        {items.map(d => (
+          <li key={d.id} className="flex justify-between gap-3">
             <span className="truncate">{d.date} · {d.name}</span>
             <span className="tabular-nums shrink-0">${d.amount.toFixed(2)}</span>
           </li>
@@ -102,16 +101,17 @@ function LeftOutList({ items, children }: { items: LeftOut[]; children: React.Re
   );
 }
 
-function LeftOutTransactions({ result }: { result: SyncResult }) {
-  const deposits = result.unknownDeposits;
-  const transfers = result.ownTransfers;
+function LeftOutTransactions({ banks }: { banks: PlaidItem[] }) {
+  const all = banks.flatMap(b => b.left_out ?? []).sort((a, b) => b.date.localeCompare(a.date));
+  const deposits = all.filter(t => t.kind === "deposit");
+  const transfers = all.filter(t => t.kind === "transfer");
   return (
     <>
       <LeftOutList items={deposits}>
-        We didn&apos;t add {deposits.length === 1 ? "this deposit" : `these ${deposits.length} deposits`} because {deposits.length === 1 ? "it isn't" : "they aren't"} from a booking platform. If any are rental income, add them on the Revenue page.
+        In the last 90 days we didn&apos;t add {deposits.length === 1 ? "this deposit" : `these ${deposits.length} deposits`} because {deposits.length === 1 ? "it isn't" : "they aren't"} from a booking platform. If any are rental income, add them on the Revenue page.
       </LeftOutList>
       <LeftOutList items={transfers}>
-        We didn&apos;t add {transfers.length === 1 ? "this payment" : `these ${transfers.length} payments`} because {transfers.length === 1 ? "it looks" : "they look"} like credit card payments or transfers between your own accounts, not costs. For a card, the purchases on it are the costs: connect the card, or add them on the Expenses page.
+        In the last 90 days we didn&apos;t add {transfers.length === 1 ? "this payment" : `these ${transfers.length} payments`} because {transfers.length === 1 ? "it looks" : "they look"} like credit card payments or transfers between your own accounts, not costs. For a card, the purchases on it are the costs: connect the card, or add them on the Expenses page.
       </LeftOutList>
     </>
   );
@@ -138,6 +138,14 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
 
   const titleId = useId();
   const modalRef = useFocusTrap<HTMLDivElement>(true, { onEscape: onClose });
+
+  const refreshConnections = async () => {
+    const res = await fetch("/api/integrations/plaid/accounts").catch(() => null);
+    if (!res?.ok) return;
+    const data = await res.json();
+    setExistingItems(data.items?.filter((i: PlaidItem) => i.status !== "disconnected") || []);
+    setExistingAccounts(data.accounts || []);
+  };
 
   // Check for existing connections on mount
   useEffect(() => {
@@ -237,6 +245,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
       const result = await runSync();
       setSyncResult(result);
       setImportError(result.errors[0] ?? null);
+      await refreshConnections();
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "Sync failed. Please try again.");
     }
@@ -253,13 +262,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
       const result = await runSync();
       setSyncResult(result);
       if (result.errors.length > 0) setError(result.errors[0]);
-      // Refresh accounts list
-      const acctRes = await fetch("/api/integrations/plaid/accounts");
-      if (acctRes.ok) {
-        const acctData = await acctRes.json();
-        setExistingItems(acctData.items?.filter((i: PlaidItem) => i.status !== "disconnected") || []);
-        setExistingAccounts(acctData.accounts || []);
-      }
+      await refreshConnections();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed. Please try again.");
     }
@@ -283,13 +286,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
             setExistingAccounts([]);
             setStep("intro");
           } else {
-            // Refresh from server
-            const acctRes = await fetch("/api/integrations/plaid/accounts");
-            if (acctRes.ok) {
-              const acctData = await acctRes.json();
-              setExistingItems(acctData.items?.filter((i: PlaidItem) => i.status !== "disconnected") || []);
-              setExistingAccounts(acctData.accounts || []);
-            }
+            await refreshConnections();
           }
         } else {
           setExistingItems([]);
@@ -358,7 +355,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 <div>
                   <p className="text-sm font-semibold text-teal-900">Connected</p>
                   <p className="text-xs text-teal-700">
-                    {existingItems.length} bank{existingItems.length !== 1 ? "s" : ""} linked
+                    {existingItems.length} bank{existingItems.length !== 1 ? "s" : ""} linked. New transactions are added once a day.
                   </p>
                 </div>
               </div>
@@ -385,9 +382,13 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                         ? "bg-red-50 text-red-700"
                         : "bg-gray-100 text-gray-600"
                     }`}>
-                      {item.status === "good" || item.status === "active" ? "Active" : item.status}
+                      {item.status === "good" || item.status === "active" ? "Active" : item.status === "error" ? "Not syncing" : item.status}
                     </span>
                   </div>
+
+                  {item.status === "error" && (
+                    <p className="text-xs text-red-700">Your bank needs you to sign in again. Until then, no new transactions are added. Use Connect Another Bank to link it again.</p>
+                  )}
 
                   {/* Accounts under this institution */}
                   {existingAccounts.length > 0 && (
@@ -429,7 +430,7 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 </div>
               )}
 
-              {syncResult && <LeftOutTransactions result={syncResult} />}
+              <LeftOutTransactions banks={existingItems} />
 
               {/* Actions */}
               <div className="space-y-3">
@@ -473,8 +474,8 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
               <div className="space-y-4">
                 <h4 className="text-sm font-semibold text-gray-900">Auto-import bank transactions</h4>
                 {[
-                  { icon: CreditCard, label: "Automatic categorization", desc: "Transactions are matched to properties and categorized by AI" },
-                  { icon: ArrowRight, label: "Real-time sync", desc: "New transactions appear within hours — no manual entry" },
+                  { icon: CreditCard, label: "Automatic categorization", desc: "Transactions get a category and the property you linked the account to" },
+                  { icon: ArrowRight, label: "Daily sync", desc: "New transactions are added every day, or right away when you click Sync" },
                   { icon: Shield, label: "Bank-level security", desc: "Plaid connects to 12,000+ institutions with 256-bit encryption" },
                 ].map((item, i) => (
                   <div key={i} className="flex items-start gap-3">
@@ -687,11 +688,11 @@ export function PlaidModal({ onClose, onConnected }: ModalProps & { onConnected?
                 )}
                 <div className="flex justify-between">
                   <span className="text-gray-500">Sync</span>
-                  <span className="font-medium text-teal-600">Active -- real-time</span>
+                  <span className="font-medium text-teal-600">Every day</span>
                 </div>
               </div>
               <p className="text-xs text-gray-500">{importError ?? (syncResult ? `${syncSummary(syncResult)}.` : "")}</p>
-              {syncResult && <LeftOutTransactions result={syncResult} />}
+              <LeftOutTransactions banks={existingItems} />
               <button onClick={onClose} className="w-full py-3 text-sm font-semibold text-white bg-teal-500 hover:bg-teal-600 rounded-xl transition-colors">
                 Done
               </button>

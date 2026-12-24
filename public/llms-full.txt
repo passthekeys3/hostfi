@@ -68,7 +68,7 @@ Import revenue from:
 See per-property P/L statements with revenue, expenses, and net profit. Export to CSV (free) or PDF (Pro+).
 
 ### Bank Sync via Plaid
-Connect bank accounts through Plaid to automatically import transactions. HostFi's 7-step rule-based matching engine categorizes transactions and maps them to properties. No AI is used for bank transaction categorization — it's all deterministic matching for reliability.
+Connect bank accounts through Plaid to import transactions automatically, once a day. HostFi's 7-step rule-based matching engine categorizes transactions and maps them to properties. No AI is used for bank transaction categorization — it's all deterministic matching for reliability.
 
 ### Ask AI
 Pro users can ask questions about their financial data in natural language:
