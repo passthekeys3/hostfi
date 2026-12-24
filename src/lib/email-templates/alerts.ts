@@ -67,7 +67,7 @@ export function anomalyAlertEmail(data: {
       <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:20px;margin:0 0 20px;">
         <p style="font-size:14px;font-weight:600;color:#991b1b;margin:0 0 4px;">⚠️ Unusual Charge Detected</p>
         <p style="font-size:13px;color:#7f1d1d;margin:0;">
-          This expense is ${percentHigher}% higher than your average for ${data.category}.
+          This expense is ${percentHigher}% higher than your average for ${escapeHtml(data.category)}.
         </p>
       </div>
 
@@ -79,25 +79,25 @@ export function anomalyAlertEmail(data: {
         <table cellpadding="0" cellspacing="0" border="0" style="width:100%;">
           <tr>
             <td style="font-size:13px;color:#6b7280;padding-bottom:8px;">Vendor</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${data.vendor}</td>
+            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${escapeHtml(data.vendor)}</td>
           </tr>
           <tr>
             <td style="font-size:13px;color:#6b7280;padding-bottom:8px;">Property</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${data.property}</td>
+            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${escapeHtml(data.property)}</td>
           </tr>
           <tr>
             <td style="font-size:13px;color:#6b7280;padding-bottom:8px;">Category</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${data.category}</td>
+            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;padding-bottom:8px;">${escapeHtml(data.category)}</td>
           </tr>
           <tr>
             <td style="font-size:13px;color:#6b7280;">Date</td>
-            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;">${data.date}</td>
+            <td style="font-size:13px;font-weight:600;color:#111827;text-align:right;">${escapeHtml(data.date)}</td>
           </tr>
         </table>
       </div>
 
       <p style="font-size:14px;color:#6b7280;margin:0 0 20px;">
-        Your average ${data.category} expense is $${fmtUSD(data.averageAmount)}. This one is significantly higher.
+        Your average ${escapeHtml(data.category)} expense is $${fmtUSD(data.averageAmount)}. This one is significantly higher.
       </p>
 
       ${BUTTON('Review Expense', 'https://hostfi.ai/dashboard/expenses')}
