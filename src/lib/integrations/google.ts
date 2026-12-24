@@ -120,6 +120,38 @@ export async function createSpreadsheet(
   };
 }
 
+/** Google has no tab with the name we asked for in this spreadsheet. */
+export class MissingTabError extends Error {}
+
+/**
+ * Read a range. Dates and amounts come back as plain numbers, whatever format the host chose.
+ */
+export async function readRows(accessToken: string, spreadsheetId: string, range: string): Promise<unknown[][]> {
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!res.ok) {
+    const message = await res.text();
+    if (/Unable to parse range/i.test(message)) throw new MissingTabError(range);
+    throw new Error(`Failed to read rows (${res.status})`);
+  }
+  return (await res.json()).values ?? [];
+}
+
+/** Write one cell as plain text. */
+export async function writeCell(accessToken: string, spreadsheetId: string, range: string, value: string): Promise<void> {
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
+    {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values: [[value]] }),
+    }
+  );
+  if (!res.ok) throw new Error(`Failed to write a cell (${res.status})`);
+}
+
 /**
  * Append rows to a spreadsheet
  */

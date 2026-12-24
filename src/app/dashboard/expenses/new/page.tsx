@@ -179,20 +179,11 @@ function NewExpenseForm() {
 
       // Fire-and-forget: sync to Google Sheets if connected
       const selectedProperty = properties.find(p => p.id === propertyId);
-      if (selectedProperty) {
+      if (insertedExpense?.id) {
         fetch("/api/integrations/google/sync-expense", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            expense: {
-              date,
-              property_name: selectedProperty.name,
-              category: selectedCategory || "other",
-              amount,
-              description,
-              notes: notes || "",
-            },
-          }),
+          body: JSON.stringify({ expense_id: insertedExpense.id }),
         }).catch(() => {}); // Ignore errors - sync is optional
       }
 

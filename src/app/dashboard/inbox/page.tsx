@@ -688,7 +688,7 @@ export default function InboxPage() {
             await backToReview();
             return "You are signed out. Sign in again, then confirm this bill.";
           }
-          const { error: insertError } = await supabase.from("expenses").insert({
+          const { data: inserted, error: insertError } = await supabase.from("expenses").insert({
             user_id: authUser.id,
             property_id: propId,
             vendor: vendorName,
@@ -699,26 +699,17 @@ export default function InboxPage() {
             status: unpaid ? "pending" : "paid",
             due_date: item.parsed.due_date,
             description: vendorName,
-          });
+          }).select("id").single();
           if (insertError) {
             console.error("Failed to create expense from confirmed bill:", insertError);
             await backToReview();
             return entryErrorMessage(insertError, "Could not add this bill as an expense. It is back in review.");
           } else {
             // Fire-and-forget: sync to Google Sheets
-            const prop = allProperties.find(p => p.id === propId);
             fetch("/api/integrations/google/sync-expense", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                expense: {
-                  date: item.parsed.due_date || todayDateInput(),
-                  property_name: prop?.name || "Unknown",
-                  category: categoryMap[item.parsed.utility_type] || "utility",
-                  amount: item.parsed.amount,
-                  description: vendorName,
-                },
-              }),
+              body: JSON.stringify({ expense_id: inserted.id }),
             }).catch(() => {});
           }
         } else {
@@ -731,7 +722,7 @@ export default function InboxPage() {
       console.error("Failed to persist status:", err);
       return "Could not save this bill. Please try again.";
     }
-  }, [allProperties]);
+  }, []);
 
   const handleConfirm = useCallback((id: string, propertyOverride?: string | null, unpaid = false) => {
     const item = items.find((i) => i.id === id);

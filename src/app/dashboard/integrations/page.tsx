@@ -7,6 +7,7 @@ import { Zap, ExternalLink, RefreshCw, Check } from "lucide-react";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { PageHeader } from "@/components/page-header";
 import { OwnAiCallout } from "@/components/own-ai";
+import { syncedLabel, syncSheets } from "@/components/integrations/sheets-sync";
 import {
   IntegrationCard,
   type Integration,
@@ -38,7 +39,7 @@ const INTEGRATIONS: Integration[] = [
   { id: "hospitable_connect", name: "Hospitable Connect", description: "Connect Airbnb & VRBO directly (no PMS needed)", category: "Property management", status: "available", logo: "HC", logoColor: "bg-[#10B981]", logoUrl: "/logos/hospitable-connect.svg", tier: "pro" },
   { id: "lodgify", name: "Lodgify", description: "Import properties, bookings, and revenue", category: "Property management", status: "available", logo: "L", logoColor: "bg-[#3B82F6]", logoUrl: "/logos/lodgify.svg", tier: "pro" },
   { id: "breezeway", name: "Breezeway", description: "Sync maintenance costs and work orders — coming soon", category: "Operations", status: "coming_soon", logo: "BW", logoColor: "bg-[#00B4D8]", logoUrl: "/logos/breezeway.svg", tier: "pro" },
-  { id: "google_sheets", name: "Google Sheets", description: "Live sync expenses and P&L to Sheets", category: "Productivity", status: "disconnected", logo: "GS", logoColor: "bg-[#0F9D58]", logoUrl: "/logos/googlesheets.svg", tier: "pro" },
+  { id: "google_sheets", name: "Google Sheets", description: "Add your expenses to a spreadsheet", category: "Productivity", status: "disconnected", logo: "GS", logoColor: "bg-[#0F9D58]", logoUrl: "/logos/googlesheets.svg", tier: "pro" },
   { id: "google_drive", name: "Google Drive", description: "Auto-backup receipts and reports", category: "Productivity", status: "disconnected", logo: "GD", logoColor: "bg-[#4285F4]", logoUrl: "/logos/googledrive.svg", tier: "pro" },
   { id: "dropbox", name: "Dropbox", description: "Sync receipts and reports by property", category: "Productivity", status: "coming_soon", logo: "DB", logoColor: "bg-[#0061FF]", logoUrl: "/logos/dropbox.svg", tier: "pro" },
   { id: "slack", name: "Slack", description: "Upload receipts, get alerts and summaries", category: "Team", status: "disconnected", logo: "SL", logoColor: "bg-[#4A154B]", logoUrl: "/logos/slack.svg", tier: "business" },
@@ -69,8 +70,8 @@ function IntegrationsPageContent() {
   const [googleSheetsUrl, setGoogleSheetsUrl] = useState<string | null>(null);
   const [googleDriveFolderUrl, setGoogleDriveFolderUrl] = useState<string | null>(null);
   const [sheetsSyncing, setSheetsSyncing] = useState(false);
-  const [sheetsSyncSuccess, setSheetsSyncSuccess] = useState(false);
-  const [oauthError, setOauthError] = useState<string | null>(null);
+  const [sheetsSynced, setSheetsSynced] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [openModal, setOpenModal] = useState<string | null>(null);
 
   // Check URL params for OAuth redirect results
@@ -100,7 +101,7 @@ function IntegrationsPageContent() {
       setOpenModal("ownerrez");
       window.history.replaceState({}, "", "/dashboard/integrations");
     } else if (ownerrezStatus === "denied") {
-      setOauthError("OwnerRez authorization was denied. Please try again.");
+      setPageError("OwnerRez authorization was denied. Please try again.");
       window.history.replaceState({}, "", "/dashboard/integrations");
     } else if (ownerrezStatus === "error") {
       const reason = searchParams.get("reason") || "unknown";
@@ -114,7 +115,7 @@ function IntegrationsPageContent() {
         no_token: "OwnerRez did not return an access token. Please try again.",
         db_error: "Failed to save connection. Please try again.",
       };
-      setOauthError(reasonMessages[reason] || `OwnerRez connection failed (${reason}). Please try again.`);
+      setPageError(reasonMessages[reason] || `OwnerRez connection failed (${reason}). Please try again.`);
       window.history.replaceState({}, "", "/dashboard/integrations");
     }
 
@@ -125,7 +126,7 @@ function IntegrationsPageContent() {
       setOpenModal("hospitable");
       window.history.replaceState({}, "", "/dashboard/integrations");
     } else if (hospitableStatus === "denied") {
-      setOauthError("Hospitable authorization was denied. Please try again.");
+      setPageError("Hospitable authorization was denied. Please try again.");
       window.history.replaceState({}, "", "/dashboard/integrations");
     } else if (hospitableStatus === "error") {
       const reason = searchParams.get("reason") || "unknown";
@@ -139,7 +140,7 @@ function IntegrationsPageContent() {
         no_token: "Hospitable did not return an access token. Please try again.",
         db_error: "Failed to save connection. Please try again.",
       };
-      setOauthError(reasonMessages[reason] || `Hospitable connection failed (${reason}). Please try again.`);
+      setPageError(reasonMessages[reason] || `Hospitable connection failed (${reason}). Please try again.`);
       window.history.replaceState({}, "", "/dashboard/integrations");
     }
 
@@ -155,7 +156,7 @@ function IntegrationsPageContent() {
         not_configured: "Hospitable Connect is not configured. Please contact support.",
         db_error: "Failed to save connection. Please try again.",
       };
-      setOauthError(reasonMessages[reason] || `Hospitable Connect failed (${reason}). Please try again.`);
+      setPageError(reasonMessages[reason] || `Hospitable Connect failed (${reason}). Please try again.`);
       window.history.replaceState({}, "", "/dashboard/integrations");
     }
   }, [searchParams]);
@@ -206,51 +207,17 @@ function IntegrationsPageContent() {
   // Handle Google Sheets sync all
   const handleSheetsSyncAll = useCallback(async () => {
     setSheetsSyncing(true);
-    setSheetsSyncSuccess(false);
+    setSheetsSynced(null);
+    setPageError(null);
     try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      if (!supabase) return;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      // Fetch expenses with property names
-      const { data: expenses } = await supabase
-        .from("expenses")
-        .select("date, amount, category, description, notes, properties(name)")
-        .eq("user_id", user.id)
-        .order("date", { ascending: false })
-        .limit(500);
-
-      if (!expenses || expenses.length === 0) {
-        setSheetsSyncSuccess(true);
-        setTimeout(() => setSheetsSyncSuccess(false), 3000);
-        return;
-      }
-
-      const formatted = expenses.map((e: Record<string, unknown>) => ({
-        date: e.date as string,
-        property_name: (e.properties as { name: string } | null)?.name || "Unknown",
-        category: e.category as string,
-        amount: e.amount as number,
-        description: e.description as string,
-        notes: (e.notes as string) || "",
-      }));
-
-      const res = await fetch("/api/integrations/google/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expenses: formatted }),
-      });
-
-      if (res.ok) {
-        setSheetsSyncSuccess(true);
-        setTimeout(() => setSheetsSyncSuccess(false), 3000);
-      }
+      setSheetsSynced(syncedLabel(await syncSheets()));
+      setTimeout(() => setSheetsSynced(null), 4000);
     } catch (error) {
       console.error("Failed to sync Google Sheets:", error);
+      setPageError(error instanceof Error ? error.message : "Could not sync your spreadsheet. Please try again.");
+    } finally {
+      setSheetsSyncing(false);
     }
-    setSheetsSyncing(false);
   }, []);
 
   // Modal states
@@ -288,14 +255,14 @@ function IntegrationsPageContent() {
 
       <OwnAiCallout />
 
-      {/* OAuth error banner */}
-      {oauthError && (
+      {/* Error banner: a failed connection or spreadsheet sync */}
+      {pageError && (
         <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-xl">
           <span className="text-red-500 mt-0.5">⚠️</span>
           <div className="flex-1">
-            <p className="text-sm font-medium text-red-800">{oauthError}</p>
+            <p className="text-sm font-medium text-red-800">{pageError}</p>
           </div>
-          <button onClick={() => setOauthError(null)} className="text-red-400 hover:text-red-600 text-sm">✕</button>
+          <button onClick={() => setPageError(null)} className="text-red-400 hover:text-red-600 text-sm">✕</button>
         </div>
       )}
 
@@ -331,8 +298,8 @@ function IntegrationsPageContent() {
                       >
                         {sheetsSyncing ? (
                           <><RefreshCw className="w-3 h-3 animate-spin" /> Syncing...</>
-                        ) : sheetsSyncSuccess ? (
-                          <><Check className="w-3 h-3 text-teal-500" /> Synced!</>
+                        ) : sheetsSynced ? (
+                          <><Check className="w-3 h-3 text-teal-500" /> {sheetsSynced}</>
                         ) : (
                           <><RefreshCw className="w-3 h-3" /> Sync all</>
                         )}

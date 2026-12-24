@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { exchangeGoogleCode, createSpreadsheet, appendRows } from '@/lib/integrations/google';
+import { EXPENSE_HEADERS } from '@/lib/integrations/sheet-rows';
 import { tokenColumns } from '@/lib/crypto';
 import { authenticateRequest } from '@/lib/auth';
 import { loginUrlFor } from '@/lib/safe-next';
@@ -69,9 +70,7 @@ export async function GET(request: NextRequest) {
     const spreadsheet = await createSpreadsheet(tokens.access_token, 'HostFi Expenses');
 
     // Add header row
-    await appendRows(tokens.access_token, spreadsheet.spreadsheetId, 'Expenses', [
-      ['Date', 'Property', 'Category', 'Amount', 'Vendor', 'Notes', 'Receipt'],
-    ]);
+    await appendRows(tokens.access_token, spreadsheet.spreadsheetId, 'Expenses', [EXPENSE_HEADERS]);
     await appendRows(tokens.access_token, spreadsheet.spreadsheetId, 'Revenue', [
       ['Date', 'Property', 'Source', 'Amount', 'Booking ID', 'Notes'],
     ]);
