@@ -1,44 +1,33 @@
 # Email Bill Parsing
 
-Forward your property bills to HostFi and AI automatically extracts the vendor, amount, category, and due date.
+Forward your bills to HostFi and AI reads the vendor, amount, category, and due date.
 
 ## How It Works
 
-1. Every HostFi account gets a unique billing email address (e.g., `ab3kx92m@in.hostfi.ai`)
-2. Forward any bill or invoice to that address
-3. AI parses the email and extracts the key details
-4. The parsed bill appears in your **Inbox** for review
-5. Confirm the details and it becomes an expense
+1. Your account has its own billing email address, such as `ab3kx92m@in.hostfi.ai`
+2. Forward a bill to that address, or add it to your account with the utility or vendor so bills arrive on their own
+3. AI reads the email and the bill appears in your **Inbox**
+4. You check it and confirm, and it becomes an expense
 
-## Finding Your Billing Email
+Find your address in **Settings**, under **Your HostFi billing email**.
 
-Go to **Settings** to see your unique billing email address. You can copy it and add it as a forwarding address in your regular email, or just forward bills manually.
+## What Gets Read
 
-## What Gets Parsed
+- **Vendor**, **amount**, **category**, and **due date**
+- **Account number**, **billing period**, and **service address**, when the bill shows them
+- **Property**: HostFi tries to match the bill to the right one
 
-The AI extracts:
+## Reviewing Bills
 
-- **Vendor** — Who the bill is from
-- **Amount** — How much is owed
-- **Category** — Automatically suggested based on the vendor and content
-- **Due Date** — When payment is due
-- **Property Match** — Attempts to match the bill to the right property
+For each bill in your **Inbox** you can:
 
-## Reviewing Parsed Bills
+- **Confirm** to create the expense. The bill needs a property first
+- **Edit** to correct the details, then save and confirm
+- **Reject** to discard it
 
-In your **Inbox**, each parsed bill shows:
+Open the details to see who sent the bill and a preview of the email.
 
-- The extracted details with a confidence score
-- The original email content
-- Options to edit any field before confirming
+## Limits
 
-You can:
-- **Confirm** — Creates an expense with the parsed details
-- **Edit and Confirm** — Adjust any fields first, then create the expense
-- **Reject** — Discard the parsed bill
-
-## Tips
-
-- Forward bills as soon as they arrive for real-time tracking
-- The AI gets better at categorizing as it learns your typical bills
-- Works with most utility companies, insurance providers, property managers, and service vendors
+- **Free:** 5 bills read by AI per month
+- **Pro and Business:** unlimited
