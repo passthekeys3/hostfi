@@ -52,6 +52,8 @@ interface DbState {
   statusUpdates: string[];
   inserted: Record<string, unknown>[];
   deleted: number;
+  /** Records on property 'p1' by table; null means the count failed. */
+  records: Record<string, number | null>;
 }
 
 function makeDb(state: DbState) {
@@ -87,6 +89,10 @@ function makeDb(state: DbState) {
           }
           return { data: { id: 'p1' }, error: null };
         }
+        if (ctx.head && table !== 'properties') {
+          const count = table in state.records ? state.records[table] : 0;
+          return { count, error: count === null ? { message: 'down' } : null };
+        }
         if (ctx.head) return { count: ctx.billedOnly ? state.properties - state.inactive : state.properties, error: null };
         return { data: { id: 'p1', status: state.p1Status }, error: null };
       };
@@ -121,6 +127,7 @@ function freshState(over: Partial<DbState> = {}): DbState {
     statusUpdates: [],
     inserted: [],
     deleted: 0,
+    records: {},
     ...over,
   };
 }
@@ -303,6 +310,41 @@ describe('POST /api/properties (extra properties)', () => {
     expect(res.status).toBe(403);
     expect(state.inserted).toHaveLength(0);
     expect(h.reconcile).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /api/properties', () => {
+  const del = async (records: DbState['records']) => {
+    const state = freshState({ properties: 2, records });
+    h.db = makeDb(state);
+    const { DELETE } = await import('../properties/route');
+    const res = await DELETE(new NextRequest('https://hostfi.ai/api/properties?id=p1', { method: 'DELETE' }));
+    return { state, res, body: await res.json() };
+  };
+
+  it('deletes a property with no records', async () => {
+    const { state, res } = await del({});
+    expect(res.status).toBe(200);
+    expect(state.deleted).toBe(1);
+  });
+
+  it('keeps a property that has records, and says what would be lost', async () => {
+    const { state, res, body } = await del({ expenses: 12, revenue: 1, property_permits: 2 });
+    expect(res.status).toBe(409);
+    expect(body.error).toContain('12 expenses, 1 revenue entry, and 2 permits');
+    expect(body.error).toContain('Inactive');
+    expect(state.deleted).toBe(0);
+  });
+
+  it.each(['expenses', 'expense_splits', 'revenue', 'depreciation_assets', 'participation_hours', 'property_permits', 'occupancy_tax_remittances'])(
+    'is stopped by %s alone', async (table) => {
+      expect((await del({ [table]: 1 })).state.deleted).toBe(0);
+    });
+
+  it('deletes nothing when the records cannot be counted', async () => {
+    const { state, res } = await del({ revenue: null });
+    expect(res.status).toBe(500);
+    expect(state.deleted).toBe(0);
   });
 });
 
