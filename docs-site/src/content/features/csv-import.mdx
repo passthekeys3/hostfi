@@ -1,34 +1,35 @@
 # CSV Import
 
-Bulk import expenses or revenue from a spreadsheet.
+Bring in many expenses or bookings at once from a spreadsheet.
 
 ## Importing Expenses
 
-1. Go to **Expenses** and click **Import CSV**
-2. Upload your CSV file
-3. Map columns to HostFi fields (amount, date, category, description, property)
-4. Review the imported data
-5. Confirm to create all expenses at once
+1. Go to **Import** in the sidebar
+2. Upload your CSV file. You can download a sample file there to see the format
+3. Match your columns to HostFi's fields. HostFi guesses from your column names
+4. Review the rows, then import
+
+| Field | Required |
+|-------|----------|
+| Date | Yes |
+| Amount | Yes |
+| Description | Yes |
+| Property | Yes |
+| Category | No. HostFi suggests one from the description |
+| Vendor | No |
+| Notes | No |
 
 ## Importing Revenue
 
 1. Go to **Revenue** and click **Import CSV**
-2. Follow the same mapping and review process
+2. Add your file and check the results before importing
 
-## CSV Format
-
-Your CSV should include headers. HostFi will try to auto-detect common column names. At minimum, you need:
-
-- **Amount** — The dollar amount
-- **Date** — In a recognizable date format (MM/DD/YYYY, YYYY-MM-DD, etc.)
-
-Optional but recommended:
-- **Category** — Expense category
-- **Description** — Notes or vendor name
-- **Property** — Property name (HostFi will attempt to match to your existing properties)
+This works with the earnings file you can download from Airbnb. There's no column matching here: HostFi looks for common names such as "Amount", "Start date", "End date", "Host payout", "Service fee", "Guest", "Listing", and "Confirmation code".
 
 ## Tips
 
-- Export from your bank or accounting tool as CSV
-- Clean up the data before importing — remove unrelated transactions
-- The property matching works best when the names in your CSV match your HostFi property names exactly
+- Write dates as MM/DD/YYYY or YYYY-MM-DD
+- Use the same property names as in HostFi. Rows that don't match one of your properties are skipped
+- Remove rows that aren't rental expenses before importing
+- Entries that are already in HostFi are skipped as duplicates
+- One file can hold up to 10,000 rows

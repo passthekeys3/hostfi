@@ -11,14 +11,13 @@ HostFi takes the security of your financial data seriously.
 ## Authentication
 
 - Authentication is handled by **Supabase Auth**
-- Sign in with email/password, Google, or GitHub
-- Session tokens are stored in secure, HttpOnly cookies
+- Sign in with Google, or with your email and a password
 
 ## OAuth Security
 
 - All OAuth flows use **CSRF state validation** with HttpOnly cookies
 - OAuth callbacks verify the authenticated user matches the flow initiator
-- Webhook endpoints verify signatures using **HMAC-SHA256**
+- Webhooks are checked to confirm they come from the service they claim to
 
 ## Infrastructure
 
@@ -29,10 +28,7 @@ HostFi takes the security of your financial data seriously.
 
 ## Rate Limiting
 
-Public-facing endpoints are rate-limited to prevent abuse:
-- Ask AI: 50 requests per day per account
-- Receipt parsing: rate-limited per IP
-- API endpoints: rate-limited per user
+Requests are rate-limited to prevent abuse. For example, Ask AI allows up to 50 questions per day per account.
 
 ## Reporting Security Issues
 

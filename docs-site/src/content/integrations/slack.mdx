@@ -1,35 +1,33 @@
 # Slack
 
-Get HostFi notifications in Slack, parse receipts via file uploads, and query your data with slash commands.
+Send receipts, check your spending, and get alerts in Slack.
 
-> **Business feature** — Slack integration requires a Business plan.
+> **Business feature**: Slack needs a Business plan.
 
 ## Connecting
 
-1. Go to **Integrations** and find Slack
-2. Click **Connect**
-3. Authorize HostFi in your Slack workspace
-4. Select which channel to receive notifications in
+1. Go to **Integrations** and click **Connect** next to Slack
+2. Approve HostFi in your Slack workspace
+3. Choose your channels and notifications, then save
+4. In Slack, invite HostFi to the channels you want to use
+
+## Sending Receipts
+
+Upload a receipt (JPG, PNG, WebP, or PDF, up to 10 MB) in a public channel that HostFi has joined. HostFi replies with the vendor, amount, date, and category. Click **Approve** to save it as an expense, or **Discard**.
+
+> Approved receipts are saved to your oldest active property. If the expense belongs to another one, change it on the Expenses page. The receipt file itself isn't kept in HostFi.
+
+## Commands
+
+- `/hostfi` or `/hostfi spending`: your spending for the last 7 days. Everyone in the channel can see the answer
+- `/hostfi properties`: your properties
+- `/hostfi alerts`: recent flags for unusual expenses
+- `/hostfi help`: the list of commands
 
 ## Notifications
 
-HostFi sends notifications to your connected Slack channel for:
-
-- New bills parsed from email
-- Anomalies detected
-- Overdue expenses
-
-## Receipt Parsing
-
-Upload a receipt image directly in the connected Slack channel. HostFi will parse it and create an expense, just like the in-app receipt scanner.
-
-## Slash Command
-
-Type `/hostfi` in any channel to interact with HostFi:
-
-- `/hostfi spending` — Quick spending summary
-- `/hostfi status` — Account and sync status
+HostFi posts to your alert channel when an expense is [flagged as unusual](/docs/features/anomaly-detection).
 
 ## Disconnecting
 
-Click **Disconnect** on the Slack card. Notifications will stop but all data is preserved.
+Click **Manage**, then **Disconnect**. Your expenses stay in HostFi.

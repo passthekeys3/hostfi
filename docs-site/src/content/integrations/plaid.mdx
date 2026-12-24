@@ -1,28 +1,45 @@
-# Plaid (Bank Sync)
+# Bank Accounts (Plaid)
 
-Connect your bank accounts to automatically import transactions and match them to properties.
+Link your bank and credit cards to bring in transactions.
 
-> **Coming soon** — Plaid integration is built and awaiting production access approval. This page describes the functionality that will be available at launch.
+> **Pro feature**: bank sync is available on Pro and Business plans.
 
-## How It Will Work
+## Connecting
 
-1. Go to **Integrations** and find Plaid
-2. Click **Connect**
-3. Search for your bank and sign in securely through Plaid
-4. Select which accounts to connect
-5. Map each bank account to a property
+Add at least one property first, then:
 
-## What Syncs
+1. Go to **Integrations** and click **Connect** next to Bank accounts (Plaid)
+2. Find your bank and sign in through Plaid
+3. Choose which accounts to use
+4. Link each account to a property, if you can
+5. Click **Import transactions**
 
-- Bank transactions are imported automatically
-- Transactions are matched to the appropriate property based on your account mapping
-- HostFi suggests categories based on the transaction description
-- Credit card payments and transfers between your own accounts are left out, because they aren't costs. The purchases on the card are, so connect the card too or add those expenses yourself. Each sync lists what was left out
+The first import covers up to about the last 90 days.
 
-## Property-to-Account Mapping
+## Getting New Transactions
 
-During setup, you'll assign each bank account to a property. This is how HostFi knows which transactions belong to which property. If you use one account for multiple properties, you can manually assign transactions after import.
+New transactions aren't added on their own. When you want the latest ones, open the integration with **Manage** and click **Sync transactions**.
+
+## What Happens to Each Transaction
+
+- **Purchases** become expenses with a suggested category
+- **Expenses you already entered** are matched to the bank transaction, so they aren't added twice
+- **Deposits from booking platforms** are added to your revenue
+- **Other deposits** are left out, because they could be refunds, transfers, or a paycheck
+- **Credit card payments and transfers between your own accounts** are left out, because they aren't costs. The purchases on the card are, so link the card too or add those expenses yourself
+
+Each sync lists what was left out, so you can add anything that belongs.
+
+> **Use one source per booking.** If your bookings already come from a property management system, check your Revenue page for payouts counted twice.
+
+## Which Property a Transaction Goes To
+
+Transactions go to the property you linked the account to. If you didn't link one, they go to one of your existing properties. Check them after each sync and change the property on any that belong elsewhere.
+
+## Disconnecting
+
+Click **Manage**, then disconnect one bank or all of them. Imported transactions stay in HostFi.
 
 ## Security
 
-Plaid is a trusted financial data provider used by thousands of apps. HostFi never sees or stores your bank credentials. All communication happens through Plaid's encrypted infrastructure. Access tokens are encrypted with AES-256-GCM.
+You sign in to your bank through Plaid, so HostFi never sees or stores your bank login. The access keys HostFi holds are encrypted with AES-256-GCM.

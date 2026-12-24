@@ -1,29 +1,29 @@
 # Guesty
 
-Connect your Guesty account to sync properties, reservations, and revenue.
+Connect your Guesty account to bring in properties and bookings.
 
 ## Connecting
 
-1. Go to **Integrations** and find Guesty
-2. Click **Connect**
-3. Enter your Guesty API credentials (Client ID and Client Secret)
-4. Click **Save**
-5. Select which properties to sync
+1. In Guesty, go to **Marketplace → Open API** to find your client ID and client secret
+2. In HostFi, go to **Integrations** and click **Connect** next to Guesty
+3. Enter your client ID and client secret
+4. Choose which properties to import
 
-## Finding Your API Credentials
+## What Comes In
 
-In Guesty, go to **Marketplace > API** to generate your client credentials.
+- **Properties**: the ones you choose, up to your plan's limit
+- **Bookings**, added to your revenue: dates, guest, platform, and amount, with the platform's fee where Guesty reports it
 
-## What Syncs
+Your cleaning costs and other expenses aren't imported, so add those yourself or [link your bank](/docs/integrations/plaid).
 
-- **Properties** — All listings from your Guesty account
-- **Reservations** — Booking details with financial data
-- **Revenue** — Booking amounts, fees, and payouts
+## Staying Up to Date
 
-## Sync Schedule
+HostFi updates once a day.
 
-HostFi syncs with Guesty daily via an automated cron job. You can also trigger a manual sync at any time.
+To sync by hand, open the integration with **Manage** and sync again.
+
+If you correct a booking in HostFi, syncing keeps your change unless the booking's dates change. **Re-import all bookings** replaces your changes with the original details.
 
 ## Disconnecting
 
-Click **Disconnect** on the Guesty card. Previously synced data is preserved.
+Click **Manage**, then **Disconnect**. Everything already imported stays in HostFi.

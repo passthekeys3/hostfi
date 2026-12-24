@@ -1,37 +1,35 @@
 # Revenue Tracking
 
-Track income from every booking across all your properties and platforms.
+Track income from every booking, across all your properties and platforms.
 
 ## Adding Revenue
 
 1. Go to **Revenue** in the sidebar
-2. Click **Add Revenue**
+2. Click **Add revenue**
 3. Fill in the details:
-   - **Property** — Which property earned this revenue
-   - **Platform** — Airbnb, VRBO, Booking.com, Direct, or Other
-   - **Amount** — Gross booking amount
-   - **Date** — Check-in date
-   - **Nights** — Number of nights (optional)
-   - **Payout Date** — When you received payment (optional)
-   - **Confirmation Code** — Booking confirmation number (optional)
-   - **Platform Fee** — Fee charged by the platform (optional)
-4. Click **Save**
+   - **Property** and **Platform**
+   - **Total amount**: the booking amount before the platform's fee
+   - **Platform fee**: what the platform kept (optional)
+   - **Check-in** and **Check-out**. HostFi works out the nights
+   - **Guest name**, **Payout date**, and **Confirmation code** (optional)
+4. Save the entry
 
-## Automatic Revenue Import
+## Automatic Import
 
-If you connect a PMS integration (Hospitable, OwnerRez, Hostaway, or Guesty), revenue from bookings is imported automatically. This includes:
+Connect [Hospitable, OwnerRez, Hostaway, Guesty, or Lodgify](/docs/integrations) and your bookings are added for you. You can also [import a CSV](/docs/features/csv-import), or [sync your bank](/docs/integrations/plaid) to add payouts from booking platforms.
 
-- Gross booking amount
-- Platform fees
-- Cleaning fees
-- Owner payout amount
-- Check-in/check-out dates
-- Platform attribution
+> **Use one source per booking.** If your bookings already come from a property management system, a bank deposit for the same booking can count that income twice.
 
 ## Search, Sort, and Filter
 
-The Revenue page supports the same search, sort, filter, and pagination as Expenses.
+- **Search** by guest, confirmation code, or platform
+- **Sort** by check-in, amount, guest, or platform
+- **Filter** by property or platform
 
 ## Editing and Deleting
 
-Click any revenue row to open the edit modal. You can update any field or delete the entry.
+Click any entry to change it or delete it.
+
+## Profit & Loss
+
+The Revenue page also shows profit and loss for each property. See [P&L Reports](/docs/features/pnl-reports).

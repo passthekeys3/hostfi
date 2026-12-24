@@ -1,30 +1,26 @@
 # Zapier
 
-Connect HostFi to thousands of apps through Zapier webhooks.
+Start a Zap when something happens in HostFi.
+
+> **Pro feature**: Zapier is available on Pro and Business plans.
 
 ## Setting Up
 
-1. Go to **Integrations** and find Zapier
-2. Click **Connect**
-3. Copy your unique webhook URL
-4. In Zapier, create a new Zap and use **Webhooks by Zapier** as the trigger
-5. Paste your HostFi webhook URL
+1. In Zapier, create a Zap that starts with **Webhooks by Zapier → Catch Hook**
+2. Copy the webhook address Zapier gives you
+3. In HostFi, go to **Integrations** and click **Connect** next to Zapier
+4. Pick a template or a custom webhook, then paste the address
+5. Choose the events to send, and create the webhook
+6. Copy the signing secret if you want to check that messages come from HostFi
 
-## Available Events
+## Events
 
-HostFi sends webhook events for:
+- **expense.created**: an expense was added on the Add expense page
+- **anomaly.detected**: an expense was [flagged as unusual](/docs/features/anomaly-detection)
+- **receipt.parsed**: a bill you sent by email was read
 
-- **expense.created** — New expense added
-- **anomaly.detected** — Spending anomaly flagged
-- **receipt.parsed** — Bill read from a forwarded email
+Expenses from bank sync, CSV import, Slack, or your Inbox don't send **expense.created**.
 
-## Use Cases
+## Turning It Off
 
-- Send expense data to Google Sheets or Airtable
-- Get Slack or Discord notifications on specific events
-- Log expenses to your accounting software
-- Create custom workflows with any Zapier-supported app
-
-## Disconnecting
-
-Click **Disconnect** to deactivate the webhook. No more events will be sent.
+Turn off the Zap in Zapier. To have the webhook removed from HostFi as well, email kevin@hostfi.ai.
