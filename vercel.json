@@ -5,6 +5,10 @@
       "schedule": "0 12 * * *"
     },
     {
+      "path": "/api/expenses/recurring/cron",
+      "schedule": "0 11 * * *"
+    },
+    {
       "path": "/api/permits/cron",
       "schedule": "0 13 * * *"
     },
