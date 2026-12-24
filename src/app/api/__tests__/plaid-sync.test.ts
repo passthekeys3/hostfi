@@ -104,6 +104,20 @@ describe('plaid sync', () => {
     expect(cursor()).toBe('c2');
   });
 
+  it('marks an unpaid bill as paid when the bank shows the payment, without adding it again', async () => {
+    h.tables.expenses = [{ id: 'e1', user_id: 'u1', property_id: 'p1', vendor: 'Ace Hardware', description: null, amount: 40, date: '2026-12-11', status: 'pending', source: 'recurring_auto', plaid_transaction_id: null }];
+    h.sync.added = [txn('t1')];
+    expect((await sync()).body).toMatchObject({ added: 0, matched: 1 });
+    expect(h.tables.expenses).toMatchObject([{ id: 'e1', status: 'paid', plaid_transaction_id: 't1' }]);
+  });
+
+  it('leaves a bill unpaid when the match is only possible', async () => {
+    h.tables.expenses = [{ id: 'e1', user_id: 'u1', property_id: 'p1', vendor: 'Ace Hardware', description: null, amount: 48, date: '2026-12-30', status: 'pending', source: 'manual', plaid_transaction_id: null }];
+    h.sync.added = [txn('t1')];
+    expect((await sync()).body).toMatchObject({ added: 0, matched: 1, needsReview: 1 });
+    expect(h.tables.expenses).toMatchObject([{ id: 'e1', status: 'pending' }]);
+  });
+
   it('does not touch the cursor when there is no property yet', async () => {
     h.tables.properties = [];
     h.sync.added = [txn('t1')];

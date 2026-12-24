@@ -308,7 +308,12 @@ async function saveTransaction(
       const expense = result.matched_expense!;
       check(await supabase
         .from('expenses')
-        .update({ plaid_transaction_id: txn.transaction_id, verification_status: 'verified' })
+        .update({
+          plaid_transaction_id: txn.transaction_id,
+          verification_status: 'verified',
+          // The bank shows it was paid, so an unpaid bill stops being due.
+          ...(!result.needs_review && { status: 'paid' }),
+        })
         .eq('id', expense.id));
       expense.plaid_transaction_id = txn.transaction_id;
       results.matched++;
